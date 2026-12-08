@@ -1,0 +1,2011 @@
+use super::{AppModel, Message, APPLET_UPDATE_COUNT, solar_input_ains, popup_available_height, fetch_latest_release_version};
+use super::device_list::{device_order_position, toggle_collapsible_state, hue_device_id};
+use super::panel_layout::{move_panel_order, set_panel_item_visibility};
+use super::lifecycle::{netatmo_co2_above_limit, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, newly_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, recovered_device_names, notify_recovered_devices, refresh_interval_with_inactive_devices};
+use super::debug_report::{record_diagnostic_event, build_debug_report};
+use crate::device::DeviceId;
+use crate::fritz::{collect_fritzbox_debug_dump, discover_devices, fetch_fritz_data};
+use crate::weather::{fetch_weather, fetch_weather_forecast};
+use cosmic::iced::{Limits, window::Id, platform_specific::shell::wayland::commands::popup::{destroy_popup, get_popup}};
+use cosmic::prelude::*;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+impl AppModel {
+    pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
+        if crate::diagnostics::enabled() {
+            APPLET_UPDATE_COUNT.fetch_add(1, Ordering::Relaxed);
+        }
+        match message {
+            Message::SliderHovered(target) => {
+                self.hovered_slider = Some(target);
+            }
+            Message::SliderExited(target) => {
+                if self.hovered_slider.as_ref() == Some(&target) {
+                    self.hovered_slider = None;
+                }
+                if target == super::SliderTarget::DailyEnergyRetention && self.retention_keyboard_pending {
+                    self.retention_keyboard_pending = false;
+                    return self.handle_message(Message::CommitDailyEnergyRetention);
+                }
+            }
+            Message::SliderArrow(id, increase) => {
+                if self.popup != Some(id) || !self.settings_open { return Task::none(); }
+                let Some(target) = self.hovered_slider.clone() else { return Task::none(); };
+                use super::SliderTarget;
+                let direction = if increase { 1 } else { -1 };
+                let nudge = |value: i32, step: i32, min: i32, max: i32| {
+                    let next = (value + direction * step).clamp(min, max);
+                    (next != value).then_some(next)
+                };
+                let message = match target {
+                    SliderTarget::PanelTextSize => nudge(i32::from(self.settings.panel_text_size), 1, 10, 24).map(|v| Message::PanelTextSizeChanged(v as u8)),
+                    SliderTarget::PanelItemSpacing => nudge(i32::from(self.settings.panel_item_spacing), 1, 0, 16).map(|v| Message::PanelItemSpacingChanged(v as u8)),
+                    SliderTarget::DeviceRefresh => nudge(self.settings.refresh_interval_seconds as i32, 10, 10, 1800).map(|v| Message::RefreshIntervalChanged(v as u32)),
+                    SliderTarget::HueRefresh => nudge(self.settings.hue_refresh_interval_seconds as i32, 10, 10, 1800).map(|v| Message::HueRefreshIntervalChanged(v as u32)),
+                    SliderTarget::RouterInfoRefresh => nudge(i32::from(self.settings.router_info_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::RouterInfoRefreshIntervalChanged(v as u16)),
+                    SliderTarget::ForecastRefresh => nudge(i32::from(self.settings.forecast_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::ForecastRefreshIntervalChanged(v as u16)),
+                    SliderTarget::NetatmoRefresh => nudge(i32::from(self.settings.netatmo_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::NetatmoRefreshIntervalChanged(v as u16)),
+                    SliderTarget::WeatherRefresh => nudge(i32::from(self.settings.weather_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::WeatherRefreshIntervalChanged(v as u16)),
+                    SliderTarget::DailyEnergyRetention => {
+                        let next = nudge(self.daily_energy_retention_preview as i32, 60, crate::energy_ledger::MIN_RETENTION_MINUTES as i32, crate::energy_ledger::MAX_RETENTION_MINUTES as i32);
+                        if next.is_some() { self.retention_keyboard_pending = true; }
+                        next.map(|v| Message::DailyEnergyRetentionPreview(v as u32))
+                    }
+                    SliderTarget::Co2(id) => self.settings.netatmo_co2_alerts.get(&id).and_then(|v| nudge(i32::from(*v), 100, 600, 5000)).map(|v| Message::NetatmoCo2ThresholdChanged(id, v as u16)),
+                    SliderTarget::TemperatureHigh(id) => self.settings.temperature_alerts.get(&DeviceId::parse(&crate::fritz::normalize_ain_for_selection(&id)))
+                        .and_then(|v| nudge(i32::from(v.high_c), 1, i32::from(v.low_c + 1).max(0), 40))
+                        .map(|v| Message::TemperatureAlertHighChanged(id, v as i16)),
+                    SliderTarget::TemperatureLow(id) => self.settings.temperature_alerts.get(&DeviceId::parse(&crate::fritz::normalize_ain_for_selection(&id)))
+                        .and_then(|v| nudge(i32::from(v.low_c), 1, -10, i32::from(v.high_c - 1).min(30)))
+                        .map(|v| Message::TemperatureAlertLowChanged(id, v as i16)),
+                };
+                if let Some(message) = message { return self.handle_message(message); }
+            }
+            Message::SliderArrowReleased(id) => {
+                if self.popup == Some(id) && self.retention_keyboard_pending {
+                    self.retention_keyboard_pending = false;
+                    return self.handle_message(Message::CommitDailyEnergyRetention);
+                }
+            }
+            Message::Refresh => {
+                // Explicit reload bypasses deadlines, but never duplicates in-flight requests.
+                let mut tasks = Vec::new();
+                if self.refresh_started_at.is_none() && !self.settings.ains.is_empty()
+                {
+                    self.refresh_started_at = Some(Instant::now());
+                    self.next_refresh_at = None;
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        "FRITZ!Box refresh started: requesting live readings for the saved device selection.",
+                    );
+                    tasks.push(Task::perform(fetch_fritz_data(true), |result| {
+                        cosmic::Action::App(Message::Updated(Box::new(result)))
+                    }));
+                }
+
+                if !self.netatmo_loading
+                    && crate::monitoring::netatmo_configured(&self.settings)
+                {
+                    self.netatmo_loading = true;
+                    self.netatmo_next_refresh_at = None;
+                    let generation = self.netatmo_generation;
+                    tasks.push(Task::perform(
+                        crate::netatmo::fetch_stations(
+                            self.settings.netatmo_client_id.clone(),
+                            self.settings.netatmo_client_secret.clone(),
+                            self.settings.netatmo_refresh_token.clone(),
+                            true,
+                        ),
+                        move |result| {
+                            cosmic::Action::App(Message::NetatmoLoaded(generation, result))
+                        },
+                    ));
+                }
+                if crate::monitoring::hue_configured(&self.settings)
+                    && !self.hue_loading
+                {
+                    self.hue_loading = true;
+                    self.hue_next_refresh_at = None;
+                    tasks.push(Task::perform(
+                        crate::hue::fetch_snapshot(
+                            self.settings.hue_bridge_ip.clone(),
+                            self.settings.hue_application_key.clone(),
+                            true,
+                        ),
+                        |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                    ));
+                }
+
+                // Device discovery is deliberately separate from normal refreshes
+                // and is available only through the explicit action in Settings → Devices.
+
+                if self.settings.weather_enabled
+                    && !self.weather_request_in_flight
+                    && !self.settings.openweathermap_api_key.trim().is_empty()
+                    && !self.settings.weather_location.trim().is_empty()
+                {
+                    self.weather_request_in_flight = true;
+                    self.next_weather_refresh_at = None;
+                    let api_key = self.settings.openweathermap_api_key.clone();
+                    let location = self.settings.weather_location.clone();
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!("Manual OpenWeatherMap refresh started for {location}."),
+                    );
+                    tasks.push(Task::perform(
+                        fetch_weather(api_key, location, true),
+                        |result| cosmic::Action::App(Message::WeatherUpdated(Box::new(result))),
+                    ));
+                }
+                return Task::batch(tasks);
+            }
+
+            Message::EnergySnapshotReady(generation, snapshot) => {
+                self.energy_cache_running = false;
+                self.invalidate_energy_cache_if_needed();
+                if generation == self.energy_cache_generation {
+                    if let Some(snapshot) = snapshot {
+                        self.menu_energy_cache = *snapshot;
+                    } else {
+                        crate::diagnostics::warn("Background energy calculation failed");
+                        return Task::none();
+                    }
+                }
+            }
+            Message::FlowAnimationTick => {
+                self.flow_animation_frame = (self.flow_animation_frame + 1) % 4;
+                return Task::none();
+            }
+            Message::ClockTick => {
+                let now = Instant::now();
+                if crate::diagnostics::enabled() && self.last_liveness_logged_at.is_none_or(|previous| {
+                    now.saturating_duration_since(previous) >= Duration::from_secs(60)
+                }) {
+                    self.last_liveness_logged_at = Some(now);
+                    crate::diagnostics::debug(format!(
+                        "applet event loop alive (readings: {}, Hue lights: {}, Hue sensors: {}, menu open: {}, connection error: {})",
+                        self.readings.len(),
+                        self.hue_lights.len(),
+                        self.hue_sensors.len(),
+                        self.popup.is_some(),
+                        self.error.is_some()
+                    ));
+                }
+                if self.devices_loading {
+                    for diagnostic in crate::tasmota::take_discovery_diagnostics() {
+                        let progress = diagnostic.contains("IP scan: scanning ")
+                            || diagnostic.contains("IP scan prepared ")
+                            || diagnostic.contains("probing ")
+                            || diagnostic.contains("scan progress: completed ")
+                            || diagnostic.contains("discovery complete:");
+                        if progress {
+                            self.settings_status = Some(diagnostic.clone());
+                        }
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!("Tasmota discovery: {diagnostic}"),
+                        );
+                    }
+                }
+                if self
+                    .settings_save_at
+                    .is_some_and(|deadline| Instant::now() >= deadline)
+                {
+                    self.persist_settings();
+                }
+                if self.popup.is_some() && self.settings.weather_enabled && self.settings.weather_forecast_expanded
+                    && !self.weather_forecast_loading && self.forecast_next_refresh_at.is_some_and(|at| now >= at)
+                    && !self.settings.weather_location.trim().is_empty()
+                {
+                    self.weather_forecast_loading = true;
+                    self.forecast_next_refresh_at = None;
+                    let location = self.settings.weather_location.clone();
+                    let days = self.weather_forecast_days.unwrap_or(7);
+                    return Task::perform(fetch_weather_forecast(location, days), move |result| {
+                        cosmic::Action::App(Message::WeatherForecastUpdated(days, result))
+                    });
+                }
+                if !self.netatmo_loading
+                    && self.netatmo_next_refresh_at.is_some_and(|at| now >= at)
+                    && crate::monitoring::netatmo_configured(&self.settings)
+                {
+                    self.netatmo_loading = true;
+                    self.netatmo_next_refresh_at = None;
+                    let generation = self.netatmo_generation;
+                    return Task::perform(
+                        crate::netatmo::fetch_stations(
+                            self.settings.netatmo_client_id.clone(),
+                            self.settings.netatmo_client_secret.clone(),
+                            self.settings.netatmo_refresh_token.clone(),
+                            false,
+                        ),
+                        move |result| {
+                            cosmic::Action::App(Message::NetatmoLoaded(generation, result))
+                        },
+                    );
+                }
+                if !self.hue_loading
+                    && !self.settings.hue_application_key.trim().is_empty()
+                    && !self.settings.hue_bridge_ip.trim().is_empty()
+                    && self
+                        .hue_next_refresh_at
+                        .is_some_and(|deadline| Instant::now() >= deadline)
+                {
+                    self.hue_loading = true;
+                    self.hue_next_refresh_at = None;
+                    return Task::perform(
+                        crate::hue::fetch_snapshot(
+                            self.settings.hue_bridge_ip.clone(),
+                            self.settings.hue_application_key.clone(),
+                            false,
+                        ),
+                        |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                    );
+                }
+                if self.settings.weather_enabled
+                    && !self.weather_request_in_flight
+                    && self.next_weather_refresh_at.is_none()
+                    && !self.settings.openweathermap_api_key.trim().is_empty()
+                    && !self.settings.weather_location.trim().is_empty()
+                {
+                    self.next_weather_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                }
+                if self.settings.weather_enabled
+                    && !self.weather_request_in_flight
+                    && self
+                        .next_weather_refresh_at
+                        .is_some_and(|deadline| Instant::now() >= deadline)
+                {
+                    self.weather_request_in_flight = true;
+                    self.next_weather_refresh_at = None;
+                    let api_key = self.settings.openweathermap_api_key.clone();
+                    let location = self.settings.weather_location.clone();
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!("Scheduled OpenWeatherMap refresh started for {location}."),
+                    );
+                    return Task::perform(fetch_weather(api_key, location, false), move |result| {
+                        cosmic::Action::App(Message::WeatherUpdated(Box::new(result)))
+                    });
+                }
+                if self
+                    .next_refresh_at
+                    .is_some_and(|deadline| Instant::now() >= deadline)
+                {
+                    self.refresh_started_at = Some(Instant::now());
+                    self.next_refresh_at = None;
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        "Scheduled FRITZ!Box refresh started.",
+                    );
+                    return Task::perform(fetch_fritz_data(false), |result| {
+                        cosmic::Action::App(Message::Updated(Box::new(result)))
+                    });
+                }
+            }
+            Message::SetDevicePower(ain, on) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                if key.is_empty() || self.pending_power_targets.contains_key(&key) {
+                    return Task::none();
+                }
+                if !self.readings.iter().any(|reading| {
+                    crate::fritz::normalize_ain_for_selection(&reading.ain) == key
+                        && reading.power_state.is_some()
+                }) {
+                    return Task::none();
+                }
+                self.pending_power_targets.insert(key, on);
+                return Task::perform(
+                    crate::fritz::set_device_power(ain.clone(), on),
+                    move |result| {
+                        cosmic::Action::App(Message::PowerCommandFinished(ain, on, result))
+                    },
+                );
+            }
+            Message::PowerCommandFinished(ain, on, result) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                match result {
+                    Ok(()) => {
+                        // Keep the control pending until a subsequent full refresh
+                        // supplies the confirmed state and fresh meter readings.
+                        self.error = None;
+                        self.refresh_started_at = Some(Instant::now());
+                        self.next_refresh_at = None;
+                        return Task::perform(fetch_fritz_data(false), |result| {
+                            cosmic::Action::App(Message::Updated(Box::new(result)))
+                        });
+                    }
+                    Err(error) => {
+                        self.pending_power_targets.remove(&key);
+                        let device_name = self
+                            .readings
+                            .iter()
+                            .find(|reading| {
+                                crate::fritz::normalize_ain_for_selection(&reading.ain)
+                                    == crate::fritz::normalize_ain_for_selection(&ain)
+                            })
+                            .map(|reading| reading.name.as_str())
+                            .unwrap_or("device");
+                        self.error = Some(format!(
+                            "Could not turn {} {device_name}: {error}",
+                            if on { "on" } else { "off" },
+                        ));
+                    }
+                }
+            }
+            Message::Updated(result) => {
+                crate::diagnostics::debug(format!(
+                    "FRITZ/Tasmota device refresh returned ({})",
+                    if result.is_ok() { "success" } else { "error" }
+                ));
+                self.refresh_started_at = None;
+                match *result {
+                    Ok(result) => {
+                        self.device_diagnostics = result.device_diagnostics;
+                        self.fritz_diagnostic_error = result.fritz_error;
+                        self.tasmota_diagnostic_error = result.tasmota_error;
+                        let previously_missing = self.missing_device_ains.clone();
+                        let recovered =
+                            recovered_device_names(&previously_missing, &result.readings);
+                        let newly_missing = newly_missing_devices(
+                            &mut self.missing_device_ains,
+                            &result.missing_devices,
+                            &self.pending_power_targets,
+                        );
+                        if !newly_missing.is_empty() && allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-missing".into(), Instant::now()) { notify_missing_devices(&newly_missing, &self.settings.language); }
+                        if !recovered.is_empty() && allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-recovered".into(), Instant::now()) { notify_recovered_devices(&recovered, &self.settings.language); }
+                        self.internet_bandwidth = result.internet_bandwidth;
+                        self.fritzbox_system_info = result.system_info;
+                        let readings = result.readings;
+                        let mut capabilities_changed = false;
+                        for reading in &readings {
+                            if reading.has_power_meter {
+                                if let Some(device) = self.settings.known_devices.iter_mut().find(|device| {
+                                    crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(&reading.ain)
+                                }) {
+                                    if device.power_meter_capability != Some(true) {
+                                        device.power_meter_capability = Some(true);
+                                        capabilities_changed = true;
+                                    }
+                                }
+                            }
+                        }
+                        if capabilities_changed { self.schedule_settings_save(); }
+
+                        let router_history = result.native_history;
+                        clear_confirmed_power_changes(
+                            &mut self.pending_power_targets,
+                            &readings,
+                        );
+                        if readings.is_empty() {
+                            self.energy_ledger.clear_observation();
+                            // An empty successful fetch means every selected device
+                            // is missing. Do not leave old values visible as live data.
+                            self.readings.clear();
+                            // Individual reachability failures belong to the
+                            // inactive list rather than a global connection error.
+                            self.error = if self.missing_device_ains.is_empty() {
+                                Some("No selected devices returned usable readings".into())
+                            } else {
+                                None
+                            };
+                            record_diagnostic_event(
+                                &mut self.diagnostic_events,
+                                "Refresh succeeded, but no device supplied a live reading; showing confirmed inactive devices.",
+                            );
+                        } else {
+                            self.energy_ledger.observe(&readings, &self.settings.input_ains, self.settings.refresh_interval_seconds, chrono::Local::now());
+                            for reading in &readings {
+                                self.observe_temperature(&reading.ain, &reading.name, Some(reading.temperature_c));
+                            }
+                            // Refresh authoritative energy for each device.
+                            // Keep previously retrieved days if a device is
+                            // temporarily offline or does not support stats.
+                            for source in &router_history {
+                                let key = crate::fritz::normalize_ain_for_selection(&source.ain);
+                                if key.is_empty() {
+                                    continue;
+                                }
+                                for (date, wh) in &source.daily_wh {
+                                    self.energy_ledger.native_day(&key, *date, *wh);
+                                }
+                            }
+                            self.readings = readings;
+                            self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes);
+                            self.energy_ledger.queue_save();
+
+                            self.error = None;
+                            record_diagnostic_event(
+                                &mut self.diagnostic_events,
+                                format!(
+                                    "FRITZ!Box refresh succeeded: {} reading(s) loaded; {} configured device(s) unavailable.",
+                                    self.readings.len(),
+                                    result.missing_devices.len()
+                                ),
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        self.device_diagnostics.clear();
+                        self.fritz_diagnostic_error = None;
+                        self.tasmota_diagnostic_error = None;
+                        self.energy_ledger.clear_observation();
+                        self.internet_bandwidth = None;
+                        self.fritzbox_system_info = None;
+                        // A failed global refresh must not leave old measurements
+                        // visible as if they were live readings.
+                        self.readings.clear();
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!("FRITZ!Box refresh failed: {error}"),
+                        );
+                        self.error = if self.settings.ains.is_empty()
+                            && ((!self.settings.hue_application_key.is_empty()
+                                && !self.settings.hue_bridge_ip.is_empty())
+                                || (!self.settings.netatmo_client_id.is_empty()
+                                    && !self.settings.netatmo_client_secret.is_empty()
+                                    && !self.settings.netatmo_refresh_token.is_empty()))
+                        {
+                            None
+                        } else {
+                            Some(error)
+                        };
+                    }
+                }
+                self.next_refresh_at = Some(
+                    Instant::now()
+                        + Duration::from_secs(refresh_interval_with_inactive_devices(
+                            self.settings.refresh_interval_seconds,
+                            !self.missing_device_ains.is_empty() || self.error.is_some(),
+                        )),
+                );
+                crate::diagnostics::debug(format!(
+                    "FRITZ/Tasmota state applied (readings: {}, inactive: {})",
+                    self.readings.len(),
+                    self.missing_device_ains.len()
+                ));
+            }
+            Message::CopyDiagnostic(text) => {
+                return cosmic::iced::clipboard::write(text);
+            }
+            Message::WriteDebugFile => {
+                record_diagnostic_event(
+                    &mut self.diagnostic_events,
+                    "Debug report export requested; collecting a fresh FRITZ!Box endpoint dump.",
+                );
+                let settings = self.settings.clone();
+                return Task::perform(
+                    async move {
+                        let dump = collect_fritzbox_debug_dump(settings).await;
+                        serde_json::to_string_pretty(&dump).unwrap_or_else(|error| {
+                            format!("Could not serialize FRITZ!Box dump: {error}")
+                        })
+                    },
+                    |dump| cosmic::Action::App(Message::DebugDumpGenerated(dump)),
+                );
+            }
+            Message::DebugDumpGenerated(fritzbox_dump) => {
+                let report = build_debug_report(self, &fritzbox_dump);
+                let path = std::env::var_os("HOME")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+                    .join("debug.txt");
+                match std::fs::write(&path, report) {
+                    Ok(()) => record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!(
+                            "Debug report with FRITZ!Box endpoint dump written to {}.",
+                            path.display()
+                        ),
+                    ),
+                    Err(error) => record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!(
+                            "Could not write debug report to {}: {error}",
+                            path.display()
+                        ),
+                    ),
+                }
+            }
+            Message::NotificationsMutedChanged(muted) => {
+                self.settings.notifications_muted = muted;
+                self.persist_settings();
+            }
+            Message::TestNotification => {
+                if self.settings.notifications_muted { return Task::none(); }
+                record_diagnostic_event(
+                    &mut self.diagnostic_events,
+                    "Desktop notification test requested.",
+                );
+                let _ = notify_rust::Notification::new()
+                    .summary(crate::i18n::tr(
+                        &self.settings.language,
+                        "COSMIC SmartEnergy Monitor notification test",
+                    ))
+                    .body(crate::i18n::tr(
+                        &self.settings.language,
+                        "Notifications are working correctly.",
+                    ))
+                    .show();
+            }
+            Message::CheckLatestVersion => {
+                if self.latest_version_loading {
+                    return Task::none();
+                }
+                self.latest_version_loading = true;
+                self.latest_version = None;
+                record_diagnostic_event(
+                    &mut self.diagnostic_events,
+                    "Release check started: querying the latest stable GitHub release.",
+                );
+                return Task::perform(fetch_latest_release_version(), |result| {
+                    cosmic::Action::App(Message::LatestVersionChecked(result))
+                });
+            }
+            Message::LatestVersionChecked(result) => {
+                self.latest_version_loading = false;
+                match &result {
+                    Ok(version) => record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!(
+                            "Release check succeeded: latest stable version is {version}; installed version is {}.",
+                            env!("CARGO_PKG_VERSION")
+                        ),
+                    ),
+                    Err(error) => record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!("Release check failed: {error}"),
+                    ),
+                }
+                self.latest_version = Some(result);
+                self.update_status = None;
+            }
+            Message::InstallLatestUpdate => {
+                if self.update_installing {
+                    return Task::none();
+                }
+                let Some(Ok(version)) = self.latest_version.as_ref() else {
+                    return Task::none();
+                };
+                self.update_installing = true;
+                self.update_status = None;
+                record_diagnostic_event(
+                    &mut self.diagnostic_events,
+                    format!("Update installation started for version {version}."),
+                );
+                let version = version.clone();
+                return Task::perform(crate::updater::install_update(version), |result| {
+                    cosmic::Action::App(Message::LatestUpdateInstalled(result))
+                });
+            }
+            Message::LatestUpdateInstalled(result) => {
+                self.update_installing = false;
+                match &result {
+                    Ok(message) => record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!("Update installation completed: {message}"),
+                    ),
+                    Err(error) => record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!("Update installation failed: {error}"),
+                    ),
+                }
+                self.update_status = Some(match result {
+                    Ok(message) => message,
+                    Err(error) => format!(
+                        "{}: {error}",
+                        crate::i18n::tr(&self.settings.language, "Update installation failed")
+                    ),
+                });
+            }
+            Message::FetchForecastFromDiagnostics => {
+                let days = 7;
+                record_diagnostic_event(
+                    &mut self.diagnostic_events,
+                    format!(
+                        "Open-Meteo forecast check started: resolving {} for {days} days.",
+                        self.settings.weather_location
+                    ),
+                );
+                self.weather_forecast_days = Some(days);
+                self.weather_forecast = None;
+                self.weather_forecast_error = None;
+                self.weather_forecast_loading = true;
+                let location = self.settings.weather_location.clone();
+                return Task::perform(fetch_weather_forecast(location, days), move |result| {
+                    cosmic::Action::App(Message::WeatherForecastUpdated(days, result))
+                });
+            }
+            Message::ToggleWeatherForecast => {
+                self.settings.weather_forecast_expanded = !self.settings.weather_forecast_expanded;
+                self.schedule_settings_save();
+                if self.settings.weather_forecast_expanded
+                    && self.weather_forecast.is_none()
+                    && !self.weather_forecast_loading
+                {
+                    self.weather_forecast_loading = true;
+                    self.weather_forecast_error = None;
+                    let location = self.settings.weather_location.clone();
+                    let days = self.weather_forecast_days.unwrap_or(7);
+                    self.weather_forecast_days = Some(days);
+                    return Task::perform(fetch_weather_forecast(location, days), move |result| {
+                        cosmic::Action::App(Message::WeatherForecastUpdated(days, result))
+                    });
+                }
+            }
+            Message::SelectWeatherForecast(requested_days) => {
+                let days = if requested_days == 14 { 14 } else { 7 };
+                if self.weather_forecast_days != Some(days)
+                    || (self.weather_forecast.is_none() && !self.weather_forecast_loading)
+                {
+                    self.weather_forecast_days = Some(days);
+                    self.weather_forecast = None;
+                    self.weather_forecast_error = None;
+                    self.weather_forecast_loading = true;
+                    let location = self.settings.weather_location.clone();
+                    return Task::perform(fetch_weather_forecast(location, days), move |result| {
+                        cosmic::Action::App(Message::WeatherForecastUpdated(days, result))
+                    });
+                }
+            }
+            Message::WeatherForecastUpdated(days, result) => {
+                self.forecast_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.forecast_refresh_interval_minutes));
+                if self.weather_forecast_days.unwrap_or(7) != days {
+                    return Task::none();
+                }
+                self.weather_forecast_loading = false;
+                match result {
+                    Ok(forecast) => {
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!(
+                                "Open-Meteo forecast succeeded: {} day(s) received.",
+                                forecast.days.len()
+                            ),
+                        );
+                        self.weather_forecast = Some(forecast);
+                        self.weather_forecast_error = None;
+                    }
+                    Err(error) => {
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!("Open-Meteo forecast failed: {error}"),
+                        );
+                        self.weather_forecast_error = Some(error);
+                    }
+                }
+            }
+            Message::MoveMenuElement(element, move_up) => {
+                let Some(index) = self
+                    .settings
+                    .menu_order
+                    .iter()
+                    .position(|item| item == element)
+                else {
+                    return Task::none();
+                };
+                let target = if move_up {
+                    index.checked_sub(1)
+                } else if index + 1 < self.settings.menu_order.len() {
+                    Some(index + 1)
+                } else {
+                    None
+                };
+                if let Some(target) = target {
+                    self.settings.menu_order.swap(index, target);
+                    self.schedule_settings_save();
+                }
+            }
+            Message::ToggleMenuElementVisibility(element, visible) => {
+                self.settings
+                    .hidden_menu_elements
+                    .retain(|hidden| hidden != element);
+                if !visible {
+                    self.settings.hidden_menu_elements.push(element.to_string());
+                }
+                self.persist_settings();
+            }
+            Message::TogglePanelItemVisibility(item, visible) => {
+                set_panel_item_visibility(&mut self.settings.hidden_panel_items, item, visible);
+                if item == "internet-bandwidth" {
+                    self.settings.panel_internet_bandwidth = visible;
+                }
+                self.persist_settings();
+                if item == "internet-bandwidth" && visible
+                    && self.refresh_started_at.is_none()
+                    && self.next_refresh_at.is_none_or(|at| at <= Instant::now())
+                {
+                    self.refresh_started_at = Some(Instant::now());
+                    self.next_refresh_at = None;
+                    return Task::perform(fetch_fritz_data(false), |result| {
+                        cosmic::Action::App(Message::Updated(Box::new(result)))
+                    });
+                }
+            }
+            Message::MovePanelItem(item, move_up) => {
+                if move_panel_order(
+                    &mut self.settings.panel_order,
+                    item,
+                    move_up,
+                    self.settings.panel_multiline,
+                ) {
+                    self.schedule_settings_save();
+                }
+            }
+            Message::SortDeviceList(column) => {
+                if self.settings.device_sort == column && column != "saved" {
+                    self.settings.device_sort_descending = !self.settings.device_sort_descending;
+                } else {
+                    self.settings.device_sort = column.to_string();
+                    self.settings.device_sort_descending = false;
+                }
+                self.schedule_settings_save();
+            }
+            Message::GroupNameChanged(name) => self.new_group_name = name,
+            Message::AddGroup => {
+                let name = self.new_group_name.trim().to_owned();
+                if !name.is_empty() && !self.settings.device_groups.contains(&name) {
+                    self.settings.device_groups.push(name);
+                    self.new_group_name.clear();
+                    self.schedule_settings_save();
+                }
+            }
+            Message::GroupRenameChanged(old, new) => {
+                self.group_rename_drafts.insert(old, new);
+            }
+            Message::RenameGroup(old) => {
+                let new = self.group_rename_drafts.get(&old).map(|name| name.trim().to_owned()).unwrap_or_default();
+                if !new.is_empty() && !self.settings.device_groups.contains(&new) {
+                    if let Some(name) = self.settings.device_groups.iter_mut().find(|name| **name == old) {
+                        *name = new.clone();
+                        self.group_rename_drafts.remove(&old);
+                        for group in self.settings.device_group_assignments.values_mut() {
+                            if *group == old { *group = new.clone(); }
+                        }
+                        if self.settings.expanded_groups.remove(&old) { self.settings.expanded_groups.insert(new); }
+                        self.schedule_settings_save();
+                    }
+                }
+            }
+            Message::DeleteGroup(name) => {
+                self.settings.device_groups.retain(|group| group != &name);
+                self.settings.device_group_assignments.retain(|_, group| group != &name);
+                self.settings.expanded_groups.remove(&name);
+                self.group_rename_drafts.remove(&name);
+                self.schedule_settings_save();
+            }
+            Message::AssignGroup(id, name) => {
+                let id = crate::fritz::canonical_device_key(&id);
+                if self.settings.device_groups.contains(&name) {
+                    self.settings.device_group_assignments.insert(id, name);
+                } else {
+                    self.settings.device_group_assignments.remove(&id);
+                }
+                self.schedule_settings_save();
+            }
+            Message::ToggleGroup(name) => {
+                if !self.settings.expanded_groups.remove(&name) { self.settings.expanded_groups.insert(name); }
+                self.schedule_settings_save();
+            }
+            Message::SetTemperatureDeviceOutdoor(id, outdoor) => {
+                self.settings.set_temperature_device_outdoor(&id, outdoor);
+                self.schedule_settings_save();
+            }
+            Message::MoveGroup(name, up) => {
+                if let Some(index) = self.settings.device_groups.iter().position(|group| group == &name) {
+                    let target = if up { index.checked_sub(1) } else { (index + 1 < self.settings.device_groups.len()).then_some(index + 1) };
+                    if let Some(target) = target {
+                        self.settings.device_groups.swap(index, target);
+                        self.schedule_settings_save();
+                    }
+                }
+            }
+            Message::MoveTemperatureDevice(id, up) => {
+                let mut order: Vec<_> = self.ordered_group_devices().into_iter().map(|(id, _)| id).collect();
+                if let Some(index) = order.iter().position(|saved| saved == &id) {
+                    let target = if up { index.checked_sub(1) } else { (index + 1 < order.len()).then_some(index + 1) };
+                    if let Some(target) = target {
+                        order.swap(index, target);
+                        // Preserve saved positions for temporarily unavailable devices.
+                        let mut saved = self.settings.temperature_order.clone();
+                        for id in &order {
+                            if !saved.contains(id) { saved.push(id.clone()); }
+                        }
+                        let mut reordered = order.iter();
+                        for id in &mut saved {
+                            if order.contains(id) {
+                                *id = reordered.next().expect("one entry per position").clone();
+                            }
+                        }
+                        self.settings.temperature_order = saved;
+                        self.schedule_settings_save();
+                    }
+                }
+            }
+            Message::MoveDevice(ain, move_up) => {
+                // One saved ordering for FRITZ!Box, Tasmota and Hue.
+                let mut order: Vec<String> = self
+                    .settings.known_devices
+                    .iter()
+                    .map(|device| device.ain.clone())
+                    .chain(
+                        self.hue_lights
+                            .iter()
+                            .map(|light| hue_device_id("light", &light.id)),
+                    )
+                    .chain(
+                        self.hue_sensors
+                            .iter()
+                            .map(|sensor| hue_device_id("sensor", &sensor.id)),
+                    )
+                    .chain(
+                        self.netatmo_sensors
+                            .iter()
+                            .map(|sensor| format!("NETATMO:{}", sensor.id)),
+                    )
+                    .collect();
+                order.sort_by_key(|device_ain| {
+                    device_order_position(&self.settings.device_order, device_ain)
+                });
+                let normalized = crate::fritz::canonical_device_key(&ain);
+                let Some(index) = order.iter().position(|device_ain| {
+                    crate::fritz::canonical_device_key(device_ain) == normalized
+                }) else {
+                    return Task::none();
+                };
+                let target = if move_up {
+                    index.checked_sub(1)
+                } else if index + 1 < order.len() {
+                    Some(index + 1)
+                } else {
+                    None
+                };
+                if let Some(target) = target {
+                    order.swap(index, target);
+                    self.settings.device_order = order;
+                    self.settings.device_sort = "saved".into();
+                    self.settings.device_sort_descending = false;
+                    self.schedule_settings_save();
+                }
+            }
+            Message::ToggleDeviceDetails(ain) => {
+                toggle_collapsible_state(
+                    &mut self.settings.expanded_devices,
+                    crate::fritz::canonical_device_key(&ain),
+                );
+                self.schedule_settings_save();
+            }
+            Message::ToggleMenuSection(section) => {
+                toggle_collapsible_state(&mut self.settings.collapsed_menu_sections, section);
+                self.schedule_settings_save();
+            }
+            Message::WeatherUpdated(result) => {
+                self.weather_request_in_flight = false;
+                match *result {
+                    Ok(weather) => {
+                        record_diagnostic_event(&mut self.diagnostic_events, "OpenWeatherMap refresh succeeded.");
+                        self.weather = Some(weather);
+                        self.weather_error = None;
+                    }
+                    Err(error) => {
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!("OpenWeatherMap refresh failed: {error}"),
+                        );
+                        self.weather_error = Some(error);
+                    }
+                }
+                if self.settings.weather_enabled {
+                    self.next_weather_refresh_at = Some(
+                        Instant::now()
+                            + crate::monitoring::weather_refresh_delay(self.settings.weather_refresh_interval_minutes, self.weather_error.is_some()),
+                    );
+                }
+            }
+            Message::PrometheusEnabledChanged(enabled) => {
+                // Never enable the persisted exporter with a malformed
+                // address, which might otherwise revert to loopback on restart.
+                self.settings.prometheus_enabled = enabled
+                    && crate::prometheus::parse_bind_address(
+                        &self.settings.prometheus_bind_address,
+                    )
+                    .is_some();
+                self.persist_settings();
+            }
+            Message::PrometheusBindChanged(bind_address) => {
+                self.settings.prometheus_bind_address = bind_address;
+                // Permit partial text while editing, but never persist an
+                // invalid socket address. The worker closes its old listener
+                // until the configured address becomes valid again.
+                if crate::prometheus::parse_bind_address(&self.settings.prometheus_bind_address)
+                    .is_some()
+                {
+                    self.persist_settings();
+                }
+            }
+            Message::WeatherNetatmoExtraMetricsChanged(enabled) => {
+                self.settings.weather_netatmo_extra_metrics = enabled;
+                self.persist_settings();
+            }
+            Message::WeatherEnabledChanged(enabled) => {
+                self.settings.weather_enabled = enabled;
+                self.next_weather_refresh_at = None;
+                if !enabled {
+                    self.weather = None;
+                    self.weather_error = None;
+                    self.weather_forecast = None;
+                    self.weather_forecast_error = None;
+                    self.weather_forecast_loading = false;
+                    self.settings.weather_forecast_expanded = false;
+                }
+                self.persist_settings();
+            }
+            Message::OpenWeatherMapApiKeyChanged(value) => {
+                self.settings.openweathermap_api_key = value;
+                self.weather_error = None;
+                self.next_weather_refresh_at = None;
+                self.persist_settings();
+            }
+            Message::WeatherLocationChanged(value) => {
+                self.settings.weather_location = value;
+                self.weather_forecast = None;
+                self.weather_forecast_error = None;
+                self.weather_forecast_loading = false;
+                self.weather_error = None;
+                self.next_weather_refresh_at = None;
+                self.persist_settings();
+            }
+            Message::WeatherRefreshIntervalChanged(value) => {
+                self.settings.weather_refresh_interval_minutes = value.clamp(5, 1440);
+                self.next_weather_refresh_at = Some(
+                    Instant::now() + crate::monitoring::weather_refresh_delay(
+                        self.settings.weather_refresh_interval_minutes,
+                        self.weather_error.is_some(),
+                    ),
+                );
+                self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
+            }
+            Message::LanguageChanged(language) => {
+                self.settings.language = crate::i18n::language_setting(&language).to_string();
+                self.persist_settings();
+            }
+            Message::ToggleSettings => {
+                self.expanded_device_settings.clear();
+                self.settings_open = !self.settings_open;
+                self.settings_status = None;
+            }
+            Message::SetupNext => {
+                self.setup_step = self.setup_step.saturating_add(1).min(4);
+                // Device discovery is started explicitly from Settings → Devices.
+            }
+            Message::SetupBack => {
+                self.setup_step = self.setup_step.saturating_sub(1);
+            }
+            Message::SetupFinish => {
+                self.settings.setup_completed = true;
+                self.setup_step = 0;
+                self.settings_open = true;
+                self.settings.settings_section.clear();
+                self.persist_settings();
+            }
+            Message::ToggleDeviceSettings(id) => {
+                super::device_list::toggle_collapsible_state(&mut self.expanded_device_settings, id);
+            }
+            Message::ToggleDiagnosticReadings(provider) => {
+                if !self.expanded_diagnostic_readings.remove(provider) {
+                    self.expanded_diagnostic_readings.insert(provider);
+                }
+            }
+            Message::ToggleSettingsSection(section) => {
+                self.expanded_device_settings.clear();
+                self.settings.settings_section = section.into();
+                self.schedule_settings_save();
+                if section == "connection" && !self.hue_discovering {
+                    self.hue_discovering = true;
+                    self.hue_discovery_note = None;
+                    return Task::perform(crate::hue::discover_bridges(), |result| {
+                        cosmic::Action::App(Message::HueBridgesDiscovered(result))
+                    });
+                }
+                if section == "diagnostics" {
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        "Diagnostics opened: showing the latest recorded service states; no automatic network probes are started.",
+                    );
+                }
+                if section == "diagnostics"
+                    && self.latest_version.is_none()
+                    && !self.latest_version_loading
+                {
+                    self.latest_version_loading = true;
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        "Initial release check started while opening Diagnostics.",
+                    );
+                    return Task::perform(fetch_latest_release_version(), |result| {
+                        cosmic::Action::App(Message::LatestVersionChecked(result))
+                    });
+                }
+            }
+            Message::BackToSettingsCategories => {
+                self.expanded_device_settings.clear();
+                self.settings.settings_section.clear();
+                self.schedule_settings_save();
+            }
+            Message::UrlChanged(value) => {
+                self.settings.url = value;
+                self.persist_settings();
+            }
+            Message::UsernameChanged(value) => {
+                self.settings.username = value;
+                self.persist_settings();
+            }
+            Message::PasswordChanged(value) => {
+                self.settings.password = value;
+                self.persist_settings();
+            }
+            Message::NetatmoRefreshIntervalChanged(value) => {
+                self.settings.netatmo_refresh_interval_minutes = value.clamp(5, 1440);
+                self.netatmo_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.netatmo_refresh_interval_minutes));
+                self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
+            }
+            Message::NetatmoClientIdChanged(value) => {
+                self.settings.netatmo_client_id = value;
+                self.netatmo_generation = self.netatmo_generation.wrapping_add(1);
+                self.netatmo_loading = false;
+                self.netatmo_sensors.clear();
+                self.netatmo_error = None;
+                self.netatmo_next_refresh_at = None;
+                self.persist_settings();
+            }
+            Message::NetatmoClientSecretChanged(value) => {
+                self.settings.netatmo_client_secret = value;
+                self.netatmo_generation = self.netatmo_generation.wrapping_add(1);
+                self.netatmo_loading = false;
+                self.netatmo_sensors.clear();
+                self.netatmo_error = None;
+                self.netatmo_next_refresh_at = None;
+                self.persist_settings();
+            }
+            Message::NetatmoRefreshTokenChanged(value) => {
+                self.settings.netatmo_refresh_token = value;
+                self.netatmo_generation = self.netatmo_generation.wrapping_add(1);
+                self.netatmo_loading = false;
+                self.netatmo_sensors.clear();
+                self.netatmo_error = None;
+                self.netatmo_next_refresh_at = None;
+                self.persist_settings();
+            }
+            Message::RefreshNetatmo => {
+                if self.netatmo_loading || self.netatmo_next_refresh_at.is_some_and(|at| at > Instant::now()) {
+                    return Task::none();
+                }
+                if self.settings.netatmo_client_id.trim().is_empty()
+                    || self.settings.netatmo_client_secret.trim().is_empty()
+                    || self.settings.netatmo_refresh_token.trim().is_empty()
+                {
+                    self.netatmo_error = Some(
+                        "Enter the Netatmo client ID, client secret and refresh token first".into(),
+                    );
+                    return Task::none();
+                }
+                self.netatmo_loading = true;
+                self.netatmo_next_refresh_at = None;
+                let generation = self.netatmo_generation;
+                return Task::perform(
+                    crate::netatmo::fetch_stations(
+                        self.settings.netatmo_client_id.clone(),
+                        self.settings.netatmo_client_secret.clone(),
+                        self.settings.netatmo_refresh_token.clone(),
+                        false,
+                    ),
+                    move |result| cosmic::Action::App(Message::NetatmoLoaded(generation, result)),
+                );
+            }
+            Message::NetatmoLoaded(generation, result) => {
+                if generation != self.netatmo_generation {
+                    return Task::none();
+                }
+                self.netatmo_loading = false;
+                // Slow down cloud polling to a five-minute interval.
+                self.netatmo_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.netatmo_refresh_interval_minutes));
+                match result {
+                    Ok(snapshot) => {
+                        // Netatmo rotates refresh tokens. Save a newly returned
+                        // token even when the separate station request fails.
+                        if snapshot.refresh_token != self.settings.netatmo_refresh_token {
+                            self.settings.netatmo_refresh_token = snapshot.refresh_token;
+                            self.persist_settings();
+                        }
+                        match snapshot.stations {
+                            Ok(sensors) => {
+                                for sensor in &sensors {
+                                    if let Some(threshold) =
+                                        self.settings.netatmo_co2_alerts.get(&sensor.id).copied()
+                                    {
+                                        if let Some(above) = netatmo_co2_above_limit(
+                                            sensor.reachable.then_some(sensor.co2_ppm).flatten(),
+                                            threshold,
+                                        ) {
+                                            if should_notify_temperature_alert(
+                                                self.netatmo_co2_alert_state
+                                                    .get(&sensor.id)
+                                                    .copied(),
+                                                above,
+                                             ) && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("co2:{}", sensor.id), Instant::now()) && let Some(ppm) = sensor.co2_ppm
+                                            {
+                                                notify_netatmo_co2_alert(
+                                                    &sensor.name,
+                                                    ppm,
+                                                    threshold,
+                                                );
+                                            }
+                                            self.netatmo_co2_alert_state
+                                                .insert(sensor.id.clone(), above);
+                                        }
+                                    } else {
+                                        self.netatmo_co2_alert_state.remove(&sensor.id);
+                                    }
+                                    self.observe_temperature(
+                                        &format!("NETATMO:{}", sensor.id),
+                                        &sensor.name,
+                                        sensor.temperature_c.filter(|_| sensor.reachable),
+                                    );
+                                }
+                                self.netatmo_sensors = sensors;
+                                self.netatmo_error = None;
+                            }
+                            Err(error) => {
+                                for sensor in &mut self.netatmo_sensors {
+                                    sensor.reachable = false;
+                                    sensor.temperature_c = None;
+                                    sensor.humidity_percent = None;
+                                    sensor.co2_ppm = None;
+                                    sensor.pressure_hpa = None;
+                                    sensor.noise_db = None;
+                                    sensor.rain_mm = None;
+                                    sensor.wind_kmh = None;
+                                }
+                                self.netatmo_error = Some(error);
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        for sensor in &mut self.netatmo_sensors {
+                            sensor.reachable = false;
+                            sensor.temperature_c = None;
+                            sensor.humidity_percent = None;
+                            sensor.co2_ppm = None;
+                            sensor.pressure_hpa = None;
+                            sensor.noise_db = None;
+                            sensor.rain_mm = None;
+                            sensor.wind_kmh = None;
+                        }
+                        self.netatmo_error = Some(error);
+                    }
+                }
+                crate::diagnostics::debug(format!(
+                    "Netatmo station refresh finished (modules: {}, available: {}, failed: {})",
+                    self.netatmo_sensors.len(),
+                    self.netatmo_sensors
+                        .iter()
+                        .filter(|sensor| sensor.reachable && sensor.diagnostic.is_none())
+                        .count(),
+                    self.netatmo_error.is_some()
+                ));
+            }
+            Message::ToggleNetatmoOutdoorTemperature(id, enabled) => {
+                if !self
+                    .netatmo_sensors
+                    .iter()
+                    .any(|sensor| sensor.id == id && sensor.is_outdoor)
+                {
+                    return Task::none();
+                }
+                let source = format!("NETATMO:{id}");
+                if enabled {
+                    self.settings.set_weather_temperature_source(source.clone());
+                    self.settings
+                        .hidden_netatmo_devices
+                        .retain(|entry| entry != &id);
+                } else if self.settings.weather_temperature_ain == source {
+                    self.settings.set_weather_temperature_source(String::new());
+                }
+                self.settings.weather_temperature_source_initialized = true;
+                self.persist_settings();
+            }
+            Message::ToggleNetatmoCo2Alert(id, enabled) => {
+                if !self.netatmo_sensors.iter().any(|sensor| {
+                    sensor.id == id
+                        && (sensor.co2_ppm.is_some()
+                            || self.settings.netatmo_co2_alerts.contains_key(&id))
+                }) {
+                    return Task::none();
+                }
+                self.netatmo_co2_alert_state.remove(&id);
+                if enabled {
+                    self.settings.netatmo_co2_alerts.entry(id).or_insert(1200);
+                } else {
+                    self.settings.netatmo_co2_alerts.remove(&id);
+                }
+                self.persist_settings();
+            }
+            Message::NetatmoCo2ThresholdChanged(id, threshold) => {
+                if let Some(saved) = self.settings.netatmo_co2_alerts.get_mut(&id) {
+                    *saved = threshold.clamp(600, 5000);
+                    self.netatmo_co2_alert_state.remove(&id);
+                    self.schedule_settings_save();
+                }
+            }
+            Message::ToggleNetatmoVisible(id, visible) => {
+                if !self.netatmo_sensors.iter().any(|sensor| sensor.id == id) {
+                    return Task::none();
+                }
+                self.settings
+                    .hidden_netatmo_devices
+                    .retain(|entry| entry != &id);
+                if !visible {
+                    self.settings.hidden_netatmo_devices.push(id);
+                }
+                self.persist_settings();
+            }
+            Message::HueBridgeIpChanged(value) => {
+                if self.hue_pairing {
+                    return Task::none();
+                }
+                self.hue_pair_after_discovery = false;
+                if self.settings.hue_bridge_ip != value {
+                    // A Hue application key is bound to one physical bridge.
+                    self.settings.hue_application_key.clear();
+                    self.hue_lights.clear();
+                    self.hue_sensors.clear();
+                    self.hue_sensor_warning = None;
+                    self.hue_next_refresh_at = None;
+                }
+                self.settings.hue_bridge_ip = value;
+                self.hue_error = None;
+                self.persist_settings();
+            }
+            Message::DiscoverHueBridges => {
+                if self.hue_discovering || self.hue_pairing {
+                    return Task::none();
+                }
+                self.hue_discovering = true;
+                self.hue_discovery_note = None;
+                return Task::perform(crate::hue::discover_bridges(), |result| {
+                    cosmic::Action::App(Message::HueBridgesDiscovered(result))
+                });
+            }
+            Message::HueBridgesDiscovered(result) => {
+                self.hue_discovering = false;
+                match result {
+                    Ok(bridges) => {
+                        self.hue_discovery_note = Some(if bridges.is_empty() {
+                            "No Hue Bridge advertised itself via mDNS. Check the same local network, multicast DNS and the bridge's network connection; you can still enter an IP manually.".into()
+                        } else if bridges.len() == 1 {
+                            format!("Hue Bridge found at {}.", bridges[0])
+                        } else {
+                            format!(
+                                "{} Hue Bridges found. Select the correct one.",
+                                bridges.len()
+                            )
+                        });
+                        if self.settings.hue_bridge_ip.trim().is_empty() && bridges.len() == 1 {
+                            self.settings.hue_bridge_ip = bridges[0].clone();
+                            self.persist_settings();
+                        }
+                        self.hue_bridges = bridges;
+                        if self.hue_pair_after_discovery {
+                            self.hue_pair_after_discovery = false;
+                            if self.settings.hue_bridge_ip.trim().is_empty() {
+                                self.hue_error = Some(if self.hue_bridges.is_empty() {
+                                    "No Hue Bridge found via mDNS. Enter its local IP in Connection settings and press Pair.".into()
+                                } else {
+                                    "More than one Hue Bridge found. Select the correct bridge and press Pair again.".into()
+                                });
+                            } else {
+                                self.hue_pairing = true;
+                                self.hue_error = None;
+                                self.hue_discovery_note = Some(
+                                    "Bridge found. Pairing for 30 seconds — press its physical link button now.".into()
+                                );
+                                return Task::perform(
+                                    crate::hue::pair(self.settings.hue_bridge_ip.clone()),
+                                    |result| cosmic::Action::App(Message::HueBridgePaired(result)),
+                                );
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        self.hue_pair_after_discovery = false;
+                        self.hue_bridges.clear();
+                        self.hue_discovery_note = Some(format!(
+                            "Hue discovery failed: {error}. Enter the bridge IP manually if needed."
+                        ));
+                    }
+                }
+            }
+            Message::UseHueBridge(ip) => {
+                if self.hue_pairing || !self.hue_bridges.contains(&ip) {
+                    return Task::none();
+                }
+                if self.settings.hue_bridge_ip != ip {
+                    self.settings.hue_application_key.clear();
+                    self.hue_lights.clear();
+                    self.hue_sensors.clear();
+                    self.hue_sensor_warning = None;
+                    self.hue_next_refresh_at = None;
+                }
+                self.settings.hue_bridge_ip = ip.clone();
+                self.hue_error = None;
+                self.hue_discovery_note = Some(format!(
+                    "Using Hue Bridge {ip}. Press its physical link button and select Pair Hue Bridge."
+                ));
+                self.persist_settings();
+            }
+            Message::HueApplicationKeyChanged(value) => {
+                self.settings.hue_application_key = value;
+                self.hue_lights.clear();
+                self.hue_sensors.clear();
+                self.hue_sensor_warning = None;
+                self.hue_error = None;
+                self.hue_next_refresh_at = None;
+                self.persist_settings();
+            }
+            Message::PairHueBridge => {
+                if self.hue_pairing {
+                    return Task::none();
+                }
+                if self.settings.hue_bridge_ip.trim().is_empty() {
+                    if self.hue_bridges.len() == 1 {
+                        self.settings.hue_bridge_ip = self.hue_bridges[0].clone();
+                        self.persist_settings();
+                    } else {
+                        // The user may click Pair before the startup discovery
+                        // finishes. Complete the same action after a single
+                        // bridge is found, instead of silently doing nothing.
+                        self.hue_pair_after_discovery = true;
+                        self.hue_error = None;
+                        self.hue_discovery_note = Some(
+                            "Finding a Hue Bridge, then pairing automatically. Press the physical link button now.".into()
+                        );
+                        if !self.hue_discovering {
+                            self.hue_discovering = true;
+                            return Task::perform(crate::hue::discover_bridges(), |result| {
+                                cosmic::Action::App(Message::HueBridgesDiscovered(result))
+                            });
+                        }
+                        return Task::none();
+                    }
+                }
+                self.hue_pair_after_discovery = false;
+                self.hue_pairing = true;
+                self.hue_error = None;
+                self.hue_discovery_note = Some(
+                    "Pairing for up to 30 seconds. Press the physical link button on the Hue Bridge now.".into()
+                );
+                return Task::perform(
+                    crate::hue::pair(self.settings.hue_bridge_ip.clone()),
+                    |result| cosmic::Action::App(Message::HueBridgePaired(result)),
+                );
+            }
+            Message::HueBridgePaired(result) => {
+                self.hue_pairing = false;
+                match result {
+                    Ok(key) => {
+                        // Never put the secret in status messages or diagnostics.
+                        self.settings.hue_application_key = key;
+                        self.persist_settings();
+                        self.hue_loading = true;
+                        self.hue_next_refresh_at = None;
+                        self.hue_error = None;
+                        self.hue_discovery_note = Some(
+                            "Hue Bridge paired successfully. Loading lights and sensors…".into(),
+                        );
+                        return Task::perform(
+                            crate::hue::fetch_snapshot(
+                                self.settings.hue_bridge_ip.clone(),
+                                self.settings.hue_application_key.clone(),
+                                false,
+                            ),
+                            |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                        );
+                    }
+                    Err(error) => self.hue_error = Some(error),
+                }
+            }
+            Message::RefreshHueLights => {
+                if self.hue_loading || self.hue_next_refresh_at.is_some_and(|at| at > Instant::now()) {
+                    return Task::none();
+                }
+                if self.settings.hue_bridge_ip.trim().is_empty()
+                    || self.settings.hue_application_key.trim().is_empty()
+                {
+                    self.hue_error = Some("Configure the bridge IP and pair it first".into());
+                    return Task::none();
+                }
+                self.hue_loading = true;
+                self.hue_next_refresh_at = None;
+                return Task::perform(
+                    crate::hue::fetch_snapshot(
+                        self.settings.hue_bridge_ip.clone(),
+                        self.settings.hue_application_key.clone(),
+                        false,
+                    ),
+                    |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                );
+            }
+            Message::HueSnapshotLoaded(result) => {
+                crate::diagnostics::debug(format!(
+                    "Hue device refresh returned ({})",
+                    if result.is_ok() { "success" } else { "error" }
+                ));
+                self.hue_loading = false;
+                self.hue_next_refresh_at = Some(Instant::now() + crate::monitoring::hue_refresh_delay(self.settings.hue_refresh_interval_seconds));
+                match result {
+                    Ok(snapshot) => {
+                        for sensor in &snapshot.sensors {
+                            self.observe_temperature(
+                                &hue_device_id("sensor", &sensor.id),
+                                &sensor.name,
+                                sensor.temperature_c.filter(|_| sensor.reachable),
+                            );
+                        }
+                        self.hue_lights = snapshot.lights;
+                        self.hue_sensors = snapshot.sensors;
+                        self.hue_sensor_warning = snapshot.sensor_warning;
+                        self.hue_error = None;
+                        crate::diagnostics::debug(format!(
+                            "Hue state applied (lights: {}, sensors: {})",
+                            self.hue_lights.len(),
+                            self.hue_sensors.len()
+                        ));
+                    }
+                    Err(error) => {
+                        // Keep known Hue identities visible as unavailable in
+                        // Devices, but discard every stale sensor/switch value.
+                        // FRITZ!/Tasmota power monitoring stays independent.
+                        for light in &mut self.hue_lights {
+                            light.reachable = false;
+                            light.on = None;
+                        }
+                        for sensor in &mut self.hue_sensors {
+                            sensor.reachable = false;
+                            sensor.temperature_c = None;
+                            sensor.illuminance_lux = None;
+                            sensor.motion = None;
+                        }
+                        self.hue_sensor_warning = None;
+                        self.hue_error = Some(error);
+                    }
+                }
+            }
+            Message::SetHueLightPower(id, on) => {
+                if self.hue_pending.contains(&id)
+                    || !self
+                        .hue_lights
+                        .iter()
+                        .any(|light| light.id == id && light.reachable && light.on.is_some())
+                {
+                    return Task::none();
+                }
+                self.hue_pending.insert(id.clone());
+                return Task::perform(
+                    crate::hue::set_light_power(
+                        self.settings.hue_bridge_ip.clone(),
+                        self.settings.hue_application_key.clone(),
+                        id.clone(),
+                        on,
+                    ),
+                    move |result| cosmic::Action::App(Message::HueLightPowerFinished(id, result)),
+                );
+            }
+            Message::HueLightPowerFinished(id, result) => {
+                self.hue_pending.remove(&id);
+                match result {
+                    Ok(()) => {
+                        self.hue_loading = true;
+                        self.hue_next_refresh_at = None;
+                        return Task::perform(
+                            crate::hue::fetch_snapshot(
+                                self.settings.hue_bridge_ip.clone(),
+                                self.settings.hue_application_key.clone(),
+                                false,
+                            ),
+                            |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                        );
+                    }
+                    Err(error) => self.hue_error = Some(error),
+                }
+            }
+            Message::TasmotaUsernameChanged(value) => {
+                self.settings.tasmota_username = value;
+                self.persist_settings();
+            }
+            Message::TasmotaPasswordChanged(value) => {
+                self.settings.tasmota_password = value;
+                self.persist_settings();
+            }
+            Message::TasmotaSubnetScanChanged(value) => {
+                self.settings.tasmota_subnet_scan = value;
+                self.persist_settings();
+            }
+            Message::AllowInvalidCertsChanged(value) => {
+                self.settings.allow_invalid_certs = value;
+                self.persist_settings();
+            }
+            Message::CaCertPathChanged(value) => {
+                self.settings.ca_cert_path = value;
+                self.persist_settings();
+            }
+            Message::PanelTextSizeChanged(value) => {
+                self.settings.panel_text_size = value.clamp(10, 24);
+                self.schedule_settings_save();
+            }
+            Message::PanelItemSpacingChanged(value) => {
+                self.settings.panel_item_spacing = value.clamp(0, 16);
+                self.schedule_settings_save();
+            }
+            Message::PanelMultilineChanged(value) => {
+                self.settings.panel_multiline = value;
+                self.persist_settings();
+            }
+            Message::PanelRefreshButtonChanged(value) => {
+                self.settings.panel_refresh_button = value;
+                self.persist_settings();
+            }
+            Message::PanelAverageTemperatureChanged(value) => {
+                self.settings.panel_average_temperature = value;
+                self.persist_settings();
+            }
+            Message::PanelExcludeSolarTemperatureChanged(value) => {
+                self.settings.panel_exclude_solar_temperature = value;
+                self.persist_settings();
+            }
+            Message::SolarUncompensatedExportChanged(value) => {
+                self.settings.solar_uncompensated_export = value;
+                self.persist_settings();
+            }
+            Message::PanelNetPowerChanged(value) => {
+                self.settings.panel_net_power = value;
+                self.persist_settings();
+            }
+            Message::DailyEnergyRetentionPreview(value) => {
+                self.daily_energy_retention_preview = crate::energy_ledger::clamp_retention_minutes(value);
+            }
+            Message::CommitDailyEnergyRetention => {
+                let minutes = crate::energy_ledger::clamp_retention_minutes(self.daily_energy_retention_preview);
+                if self.settings.daily_energy_retention_minutes != minutes {
+                    self.settings.daily_energy_retention_minutes = minutes;
+                    self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), minutes);
+                    self.energy_ledger.queue_save();
+                    self.persist_settings();
+                }
+            }
+            Message::TemperatureUnitChanged(value) => {
+                self.settings.temperature_unit = if value.eq_ignore_ascii_case("F") {
+                    "F".into()
+                } else {
+                    "C".into()
+                };
+                self.persist_settings();
+            }
+            Message::HueRefreshIntervalChanged(value) => {
+                self.settings.hue_refresh_interval_seconds = value.clamp(10, 1800);
+                if self.hue_next_refresh_at.is_some() {
+                    self.hue_next_refresh_at = Some(Instant::now() + crate::monitoring::hue_refresh_delay(self.settings.hue_refresh_interval_seconds));
+                }
+                self.schedule_settings_save();
+            }
+            Message::ForecastRefreshIntervalChanged(value) => {
+                self.settings.forecast_refresh_interval_minutes = value.clamp(5, 1440);
+                self.forecast_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.forecast_refresh_interval_minutes));
+                self.schedule_settings_save();
+            }
+            Message::RouterInfoRefreshIntervalChanged(value) => {
+                self.settings.router_info_refresh_interval_minutes = value.clamp(5, 1440);
+                self.schedule_settings_save();
+            }
+            Message::RefreshIntervalChanged(value) => {
+                self.settings.refresh_interval_seconds = value.clamp(10, 1800);
+                if self.next_refresh_at.is_some() {
+                    self.next_refresh_at = Some(
+                        Instant::now()
+                            + crate::monitoring::device_refresh_delay(self.settings.refresh_interval_seconds, !self.missing_device_ains.is_empty() || self.error.is_some()),
+                    );
+                }
+                self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
+            }
+            Message::DiscoverDevices => {
+                if self.devices_loading {
+                    return Task::none();
+                }
+                crate::diagnostics::info("manual device discovery started");
+                self.devices_loading = true;
+                let settings = self.settings.clone();
+                record_diagnostic_event(
+                    &mut self.diagnostic_events,
+                    format!("Device discovery started against {}.", self.settings.url),
+                );
+                self.settings_status = Some("Connecting and loading devices…".into());
+                let mut tasks = vec![Task::perform(discover_devices(settings), |result| {
+                    cosmic::Action::App(Message::DevicesLoaded(result))
+                })];
+                if !self.netatmo_loading
+                    && crate::monitoring::netatmo_configured(&self.settings)
+                {
+                    self.netatmo_loading = true;
+                    self.netatmo_next_refresh_at = None;
+                    let generation = self.netatmo_generation;
+                    tasks.push(Task::perform(
+                        crate::netatmo::fetch_stations(
+                            self.settings.netatmo_client_id.clone(),
+                            self.settings.netatmo_client_secret.clone(),
+                            self.settings.netatmo_refresh_token.clone(),
+                            false,
+                        ),
+                        move |result| {
+                            cosmic::Action::App(Message::NetatmoLoaded(generation, result))
+                        },
+                    ));
+                }
+                if !self.hue_loading
+                    && crate::monitoring::hue_configured(&self.settings)
+                {
+                    self.hue_loading = true;
+                    tasks.push(Task::perform(
+                        crate::hue::fetch_snapshot(
+                            self.settings.hue_bridge_ip.clone(),
+                            self.settings.hue_application_key.clone(),
+                            false,
+                        ),
+                        |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                    ));
+                }
+                return Task::batch(tasks);
+            }
+            Message::DeviceSearchChanged(value) => {
+                self.device_search = value;
+            }
+            Message::DevicesLoaded(result) => {
+                crate::diagnostics::debug(format!(
+                    "device discovery returned ({})",
+                    if result.is_ok() { "success" } else { "error" }
+                ));
+                let tasmota_diagnostics = crate::tasmota::take_discovery_diagnostics();
+                if tasmota_diagnostics.is_empty() {
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        "Tasmota discovery returned no diagnostic details; check whether the discovery routine was reached.",
+                    );
+                } else {
+                    for diagnostic in tasmota_diagnostics {
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!("Tasmota discovery: {diagnostic}"),
+                        );
+                    }
+                }
+                self.devices_loading = false;
+                self.devices_loaded = result.is_ok();
+                match result {
+                    Ok(devices) => {
+                        let tasmota_count = devices
+                            .iter()
+                            .filter(|device| {
+                                crate::device::is_tasmota(&device.ain)
+                            })
+                            .count();
+                        let fritz_count = devices.len().saturating_sub(tasmota_count);
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!(
+                                "Combined inventory: {fritz_count} FRITZ!Box device(s), {tasmota_count} Tasmota device(s), {} total.",
+                                devices.len()
+                            ),
+                        );
+                        // The inventory is durable user data, not a cache of the latest
+                        // discovery response. Merge discoveries into it and never prune entries
+                        // just because a device is temporarily offline or undiscoverable.
+                        let mut inventory_changed = false;
+                        let mut newly_discovered = Vec::new();
+                        for discovered in devices {
+                            let key = crate::fritz::normalize_ain_for_selection(&discovered.ain);
+                            if let Some(existing) = self.settings.known_devices.iter_mut().find(|device| {
+                                crate::fritz::normalize_ain_for_selection(&device.ain) == key
+                            }) {
+                                if existing.name != discovered.name
+                                    || existing.ain != discovered.ain
+                                    || existing.power_meter_capability != discovered.power_meter_capability
+                                {
+                                    existing.name = discovered.name;
+                                    existing.ain = discovered.ain;
+                                    existing.power_meter_capability = discovered.power_meter_capability;
+                                    inventory_changed = true;
+                                }
+                            } else {
+                                let device_type = if crate::device::is_tasmota(&key) {
+                                    "Tasmota"
+                                } else {
+                                    "FRITZ!Box"
+                                };
+                                newly_discovered
+                                    .push(format!("{device_type}: {}", discovered.name));
+                                self.settings.known_devices.push(discovered);
+                                inventory_changed = true;
+                            }
+                        }
+                        if !newly_discovered.is_empty() {
+                            record_diagnostic_event(
+                                &mut self.diagnostic_events,
+                                format!("New devices discovered: {}.", newly_discovered.join(", ")),
+                            );
+                            if allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-discovered".into(), Instant::now()) { notify_new_devices(&newly_discovered); }
+                        }
+                        let mut settings_changed = false;
+                        if !self.settings.input_defaults_initialized {
+                            // Suggest input roles only once on initial discovery.
+                            // Saved choices, including later user removals, win.
+                            self.settings
+                                .input_ains
+                                .extend(solar_input_ains(&self.settings.known_devices));
+                            self.settings.input_defaults_initialized = true;
+                            settings_changed = true;
+                        }
+                        if !self.settings.weather_temperature_source_initialized
+                            && let Some(ain) =
+                                crate::fritz::default_external_temperature_ain(&self.settings.known_devices)
+                        {
+                            self.settings.set_weather_temperature_source(ain);
+                            self.settings.weather_temperature_source_initialized = true;
+                            settings_changed = true;
+                        }
+                        if self.settings.ains.is_empty() && !self.settings.device_selection_initialized {
+                            self.settings.ains = self.settings.known_devices.iter().map(|device| device.ain.clone()).collect();
+                        }
+                        // Keep selected IDs even while their devices are offline or a
+                        // discovery pass cannot currently see them. Only explicit removal
+                        // in the device settings may remove a configured device.
+                        if !self.settings.weather_temperature_ain.is_empty()
+                            && self.settings.known_devices.iter().any(|device| {
+                                crate::fritz::normalize_ain_for_selection(&device.ain)
+                                    == crate::fritz::normalize_ain_for_selection(
+                                        &self.settings.weather_temperature_ain,
+                                    )
+                            })
+                            && !self.settings.ains.iter().any(|selected| {
+                                crate::fritz::normalize_ain_for_selection(selected)
+                                    == crate::fritz::normalize_ain_for_selection(
+                                        &self.settings.weather_temperature_ain,
+                                    )
+                            })
+                        {
+                            self.settings.ains
+                                .push(self.settings.weather_temperature_ain.clone());
+                            settings_changed = true;
+                        }
+                        if settings_changed
+                            || inventory_changed
+                            || !self.settings.device_selection_initialized
+                        {
+                            self.settings.device_selection_initialized = true;
+                            self.persist_settings();
+                        }
+                        self.settings_status = Some(format!(
+                            "Found {} compatible power-meter device(s)",
+                            self.settings.known_devices.len()
+                        ));
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!(
+                                "Device discovery succeeded: {} compatible power-meter device(s) found.",
+                                self.settings.known_devices.len()
+                            ),
+                        );
+                    }
+                    Err(error) => {
+                        record_diagnostic_event(
+                            &mut self.diagnostic_events,
+                            format!("Device discovery failed: {error}"),
+                        );
+                        self.settings_status = Some(format!("Connection failed: {error}"))
+                    }
+                }
+            }
+            Message::RemoveDevice(ain) => {
+                self.forget_saved_device(&ain);
+                self.schedule_settings_save();
+                self.persist_settings();
+                record_diagnostic_event(
+                    &mut self.diagnostic_events,
+                    format!("Device removed from saved inventory by user: {ain}."),
+                );
+            }
+            Message::RemoveInactiveDevices => {
+                if self.devices_loading {
+                    return Task::none();
+                }
+                let ids = inactive_saved_device_ids(
+                    &self.settings.known_devices,
+                    &self.settings.ains,
+                    &self.missing_device_ains,
+                    &self.readings,
+                );
+                if !ids.is_empty() {
+                    for ain in &ids {
+                        self.forget_saved_device(ain);
+                    }
+                    // Save once so selected devices, inventory and ordering are
+                    // persisted together; retain daily energy records.
+                    self.persist_settings();
+                    record_diagnostic_event(
+                        &mut self.diagnostic_events,
+                        format!("Removed {} confirmed inactive saved device(s).", ids.len()),
+                    );
+                }
+            }
+            Message::ToggleHueDeviceVisible(id, visible) => {
+                let known = self
+                    .hue_lights
+                    .iter()
+                    .any(|light| hue_device_id("light", &light.id) == id)
+                    || self
+                        .hue_sensors
+                        .iter()
+                        .any(|sensor| hue_device_id("sensor", &sensor.id) == id);
+                if !known {
+                    return Task::none();
+                }
+                self.settings.hidden_hue_devices.retain(|hidden| {
+                    crate::fritz::canonical_device_key(hidden)
+                        != crate::fritz::canonical_device_key(&id)
+                });
+                if !visible {
+                    self.settings.hidden_hue_devices.push(id);
+                }
+                self.persist_settings();
+            }
+            Message::ToggleDevice(ain, selected) => {
+                let normalized = crate::fritz::normalize_ain_for_selection(&ain);
+                let canonical = crate::fritz::canonical_device_key(&ain);
+                self.settings.ains.retain(|existing| {
+                    crate::fritz::normalize_ain_for_selection(existing) != normalized
+                });
+                if selected {
+                    self.settings.ains.push(ain);
+                } else if crate::fritz::normalize_ain_for_selection(
+                    &self.settings.weather_temperature_ain,
+                ) == normalized
+                {
+                    self.settings.weather_temperature_ain.clear();
+                    self.settings.weather_temperature_source_initialized = true;
+                }
+                if !selected {
+                    self.missing_device_ains.remove(&canonical);
+                }
+                self.settings.device_selection_initialized = true;
+                self.persist_settings();
+            }
+            Message::ToggleExternalTemperature(ain, enabled) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                if enabled {
+                    self.settings.set_weather_temperature_source(ain.clone());
+                    if !self
+                        .settings.ains
+                        .iter()
+                        .any(|selected| crate::fritz::normalize_ain_for_selection(selected) == key)
+                    {
+                        self.settings.ains.push(ain);
+                    }
+                } else if crate::fritz::normalize_ain_for_selection(
+                    &self.settings.weather_temperature_ain,
+                ) == key
+                {
+                    self.settings.set_weather_temperature_source(String::new());
+                }
+                self.settings.weather_temperature_source_initialized = true;
+                self.persist_settings();
+            }
+            Message::ToggleDeviceInput(ain, enabled) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                if enabled {
+                    self.settings.input_ains.insert(DeviceId::parse(&key));
+                } else {
+                    self.settings.input_ains.remove(&DeviceId::parse(&key));
+                }
+                self.settings.input_defaults_initialized = true;
+                self.persist_settings();
+                self.energy_ledger.clear_observation();
+            }
+            Message::ToggleTemperatureAlert(ain, enabled) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                if enabled {
+                    self.settings.temperature_alerts.entry(DeviceId::parse(&key)).or_default();
+                } else {
+                    self.settings.temperature_alerts.remove(&DeviceId::parse(&key));
+                    self.temperature_alert_state.remove(&DeviceId::parse(&key));
+                }
+                self.persist_settings();
+            }
+            Message::TemperatureAlertHighChanged(ain, high_c) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                let thresholds = self.settings.temperature_alerts.entry(DeviceId::parse(&key)).or_default();
+                thresholds.high_c = high_c.clamp(0, 40).max(thresholds.low_c + 1);
+                self.schedule_settings_save();
+            }
+            Message::TemperatureAlertLowChanged(ain, low_c) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                let thresholds = self.settings.temperature_alerts.entry(DeviceId::parse(&key)).or_default();
+                thresholds.low_c = low_c.clamp(-10, 30).min(thresholds.high_c - 1);
+                self.schedule_settings_save();
+            }
+            Message::TogglePopup => {
+                return if let Some(id) = self.popup.take() {
+                    destroy_popup(id)
+                } else {
+                    let id = Id::unique();
+                    self.popup = Some(id);
+                    let Some(main_window_id) = self.core.main_window_id() else {
+                        self.popup = None;
+                        return Task::none();
+                    };
+                    cosmic::iced::window::monitor_size(main_window_id).map(move |size| {
+                        cosmic::Action::App(Message::PopupMonitorSize(
+                            id,
+                            size.map(|size| size.height),
+                        ))
+                    })
+                };
+            }
+            Message::PopupMonitorSize(id, monitor_height) => {
+                if self.popup != Some(id) {
+                    return Task::none();
+                }
+                let Some(main_window_id) = self.core.main_window_id() else {
+                    self.popup = None;
+                    return Task::none();
+                };
+                // The monitor query reports the entire display, not its
+                // usable work area. Build the popup positioner first to get
+                // the real anchor rectangle of the source panel.
+                let mut settings =
+                    self.core
+                        .applet
+                        .get_popup_settings(main_window_id, id, None, None, None);
+                let source_panel_height = if self.core.applet.is_horizontal() {
+                    (settings.positioner.anchor_rect.height.max(0)
+                        + settings.positioner.offset.1.abs()) as f32
+                } else {
+                    0.0
+                };
+                let max_height = popup_available_height(monitor_height, source_panel_height);
+                self.popup_max_height = Some(max_height);
+                settings.positioner.size =
+                    Some((720, max_height.ceil().clamp(1.0, u32::MAX as f32) as u32));
+                settings.positioner.size_limits = Limits::NONE
+                    .max_width(720.0)
+                    .min_width(720.0)
+                    .max_height(max_height);
+                // libcosmic defaults to slide/flip only (bits 0..3). ResizeY
+                // (bit 5) is necessary when a dock or another panel reduces
+                // the compositor's usable popup rectangle. This lets Wayland
+                // fit the menu to the actual available space rather than
+                // guessing the dock's height from its configuration.
+                settings.positioner.constraint_adjustment |= 1 << 5;
+                // XDG popup grabs let the compositor dismiss the menu on
+                // an actual pointer click outside its surface. Panel hover
+                // is deliberately not an opening/closing event.
+                settings.grab = true;
+                return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
+            }
+            Message::PopupClosed(id) => {
+                if self.popup == Some(id) {
+                    self.expanded_device_settings.clear();
+                    self.popup = None;
+                }
+            }
+        }
+        self.refresh_menu_energy()
+    }
+}

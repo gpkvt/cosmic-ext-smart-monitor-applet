@@ -1,0 +1,1049 @@
+mod panel_layout;
+mod widgets;
+mod environment;
+mod device_list;
+mod energy_view;
+mod message_handler;
+mod popup;
+mod panel;
+mod cache;
+mod debug_report;
+mod lifecycle;
+
+use cache::{EnergyCacheContext, MenuEnergyCache};
+use device_list::is_device_expanded;
+use lifecycle::{temperature_outside_limits, allow_notification, should_notify_temperature_alert, notify_temperature_alert};
+
+
+use crate::device::DeviceId;
+use crate::energy::{energy_for_calendar_days, has_input_device};
+use crate::fritz::{
+    FritzBoxSystemInfo, FritzDevice, FritzFetchResult, FritzInternetBandwidth, FritzReading,
+    FritzSettings, fetch_fritz_data,
+};
+use crate::hue::{HueLight, HueSensor, HueSnapshot};
+use crate::netatmo::{NetatmoSensor, NetatmoSnapshot};
+use crate::weather::{WeatherData, WeatherForecast, fetch_weather_forecast};
+use cosmic::iced::{Subscription, futures, window::Id};
+use cosmic::prelude::*;
+use futures::SinkExt;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+static APPLET_UPDATE_COUNT: AtomicU64 = AtomicU64::new(0);
+static PANEL_VIEW_COUNT: AtomicU64 = AtomicU64::new(0);
+
+/// Read by the independent watchdog thread without locking the UI.
+pub(crate) fn diagnostic_event_counts() -> (u64, u64) {
+    (
+        APPLET_UPDATE_COUNT.load(Ordering::Relaxed),
+        PANEL_VIEW_COUNT.load(Ordering::Relaxed),
+    )
+}
+#[derive(Default)]
+pub struct AppModel {
+    live: environment::LiveValues,
+    menu_energy_cache: MenuEnergyCache,
+    energy_cache_context: Option<EnergyCacheContext>,
+    energy_cache_generation: u64,
+    energy_cache_running: bool,
+    core: cosmic::Core,
+    popup: Option<Id>,
+    flow_animation_frame: u8,
+    popup_max_height: Option<f32>,
+    readings: Vec<FritzReading>,
+    hue_lights: Vec<HueLight>,
+    hue_sensors: Vec<HueSensor>,
+    hue_sensor_warning: Option<String>,
+    hue_error: Option<String>,
+    hue_loading: bool,
+    hue_pairing: bool,
+    hue_discovering: bool,
+    hue_pair_after_discovery: bool,
+    hue_bridges: Vec<String>,
+    hue_discovery_note: Option<String>,
+    hue_pending: HashSet<String>,
+    hue_next_refresh_at: Option<Instant>,
+    forecast_next_refresh_at: Option<Instant>,
+    netatmo_sensors: Vec<NetatmoSensor>,
+    netatmo_error: Option<String>,
+    netatmo_loading: bool,
+    netatmo_next_refresh_at: Option<Instant>,
+    netatmo_generation: u64,
+    internet_bandwidth: Option<FritzInternetBandwidth>,
+    fritzbox_system_info: Option<FritzBoxSystemInfo>,
+    error: Option<String>,
+    weather_error: Option<String>,
+    settings_open: bool,
+    hovered_slider: Option<SliderTarget>,
+    retention_keyboard_pending: bool,
+    setup_step: u8,
+    settings: FritzSettings,
+    devices_loaded: bool,
+    devices_loading: bool,
+    device_search: String,
+    expanded_device_settings: HashSet<String>,
+    new_group_name: String,
+    group_rename_drafts: HashMap<String, String>,
+    settings_status: Option<String>,
+    settings_save_at: Option<Instant>,
+
+    energy_ledger: crate::energy_ledger::EnergyLedger,
+    temperature_alert_state: HashMap<DeviceId, bool>,
+    notification_times: HashMap<String, Instant>,
+    /// Tracks safe/over-limit CO₂ states independently from temperature alarms.
+    netatmo_co2_alert_state: HashMap<String, bool>,
+    missing_device_ains: HashSet<String>,
+    next_refresh_at: Option<Instant>,
+    refresh_started_at: Option<Instant>,
+    last_liveness_logged_at: Option<Instant>,
+    weather: Option<WeatherData>,
+    weather_forecast: Option<WeatherForecast>,
+    weather_forecast_days: Option<u8>,
+    weather_forecast_error: Option<String>,
+    weather_forecast_loading: bool,
+
+
+    daily_energy_retention_preview: u32,
+    next_weather_refresh_at: Option<Instant>,
+    weather_request_in_flight: bool,
+    pending_power_targets: HashMap<String, bool>,
+    latest_version: Option<Result<String, String>>,
+    latest_version_loading: bool,
+    update_installing: bool,
+    update_status: Option<String>,
+    diagnostic_events: VecDeque<String>,
+    expanded_diagnostic_readings: HashSet<&'static str>,
+    device_diagnostics: HashMap<String, String>,
+    fritz_diagnostic_error: Option<String>,
+    tasmota_diagnostic_error: Option<String>,
+}
+
+/// Settings sliders share keyboard adjustment without replacing the native widget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SliderTarget {
+    PanelTextSize,
+    PanelItemSpacing,
+    DeviceRefresh,
+    HueRefresh,
+    RouterInfoRefresh,
+    ForecastRefresh,
+    NetatmoRefresh,
+    WeatherRefresh,
+    DailyEnergyRetention,
+    Co2(String),
+    TemperatureHigh(String),
+    TemperatureLow(String),
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    TogglePopup,
+    SliderHovered(SliderTarget),
+    SliderExited(SliderTarget),
+    SliderArrow(Id, bool),
+    SliderArrowReleased(Id),
+    PopupClosed(Id),
+    PopupMonitorSize(Id, Option<f32>),
+    Refresh,
+    ClockTick,
+    FlowAnimationTick,
+    EnergySnapshotReady(u64, Option<Box<MenuEnergyCache>>),
+
+    Updated(Box<Result<FritzFetchResult, String>>),
+    SetDevicePower(String, bool),
+    PowerCommandFinished(String, bool, Result<(), String>),
+    ToggleSettings,
+    SetupNext,
+    SetupBack,
+    SetupFinish,
+    ToggleSettingsSection(&'static str),
+    ToggleDiagnosticReadings(&'static str),
+    LanguageChanged(String),
+    BackToSettingsCategories,
+    UrlChanged(String),
+    UsernameChanged(String),
+    PasswordChanged(String),
+    TasmotaUsernameChanged(String),
+    TasmotaPasswordChanged(String),
+    TasmotaSubnetScanChanged(bool),
+    HueBridgeIpChanged(String),
+    HueApplicationKeyChanged(String),
+    DiscoverHueBridges,
+    HueBridgesDiscovered(Result<Vec<String>, String>),
+    UseHueBridge(String),
+    PairHueBridge,
+    HueBridgePaired(Result<String, String>),
+    RefreshHueLights,
+    HueSnapshotLoaded(Result<HueSnapshot, String>),
+    SetHueLightPower(String, bool),
+    HueLightPowerFinished(String, Result<(), String>),
+    NetatmoClientIdChanged(String),
+    NetatmoRefreshIntervalChanged(u16),
+    NetatmoClientSecretChanged(String),
+    NetatmoRefreshTokenChanged(String),
+    RefreshNetatmo,
+    NetatmoLoaded(u64, Result<NetatmoSnapshot, String>),
+    ToggleNetatmoOutdoorTemperature(String, bool),
+    ToggleNetatmoVisible(String, bool),
+    ToggleNetatmoCo2Alert(String, bool),
+    NetatmoCo2ThresholdChanged(String, u16),
+    PrometheusEnabledChanged(bool),
+    PrometheusBindChanged(String),
+    AllowInvalidCertsChanged(bool),
+    CaCertPathChanged(String),
+    PanelTextSizeChanged(u8),
+    PanelItemSpacingChanged(u8),
+    PanelMultilineChanged(bool),
+    PanelRefreshButtonChanged(bool),
+    PanelAverageTemperatureChanged(bool),
+    PanelExcludeSolarTemperatureChanged(bool),
+    PanelNetPowerChanged(bool),
+    SolarUncompensatedExportChanged(bool),
+    DailyEnergyRetentionPreview(u32),
+    CommitDailyEnergyRetention,
+    TemperatureUnitChanged(String),
+    RefreshIntervalChanged(u32),
+    HueRefreshIntervalChanged(u32),
+    ForecastRefreshIntervalChanged(u16),
+    RouterInfoRefreshIntervalChanged(u16),
+    DiscoverDevices,
+    DevicesLoaded(Result<Vec<FritzDevice>, String>),
+    RemoveDevice(String),
+    RemoveInactiveDevices,
+    DeviceSearchChanged(String),
+    ToggleDeviceSettings(String),
+    ToggleDevice(String, bool),
+    ToggleHueDeviceVisible(String, bool),
+    MoveDevice(String, bool),
+    GroupNameChanged(String),
+    AddGroup,
+    GroupRenameChanged(String, String),
+    RenameGroup(String),
+    DeleteGroup(String),
+    AssignGroup(String, String),
+    ToggleGroup(String),
+    MoveTemperatureDevice(String, bool),
+    MoveGroup(String, bool),
+    SetTemperatureDeviceOutdoor(String, bool),
+    SortDeviceList(&'static str),
+    ToggleDeviceInput(String, bool),
+    ToggleTemperatureAlert(String, bool),
+    TemperatureAlertHighChanged(String, i16),
+    TemperatureAlertLowChanged(String, i16),
+    WeatherNetatmoExtraMetricsChanged(bool),
+    WeatherUpdated(Box<Result<WeatherData, String>>),
+    ToggleWeatherForecast,
+    TestNotification,
+    NotificationsMutedChanged(bool),
+
+
+    WriteDebugFile,
+    CopyDiagnostic(String),
+    DebugDumpGenerated(String),
+    FetchForecastFromDiagnostics,
+    CheckLatestVersion,
+    LatestVersionChecked(Result<String, String>),
+    InstallLatestUpdate,
+    LatestUpdateInstalled(Result<String, String>),
+    SelectWeatherForecast(u8),
+    WeatherForecastUpdated(u8, Result<WeatherForecast, String>),
+
+    ToggleDeviceDetails(String),
+    ToggleMenuSection(String),
+    MoveMenuElement(&'static str, bool),
+    ToggleMenuElementVisibility(&'static str, bool),
+    TogglePanelItemVisibility(&'static str, bool),
+    MovePanelItem(&'static str, bool),
+
+
+    WeatherEnabledChanged(bool),
+    OpenWeatherMapApiKeyChanged(String),
+    WeatherLocationChanged(String),
+    ToggleExternalTemperature(String, bool),
+    WeatherRefreshIntervalChanged(u16),
+}
+
+fn format_uptime(seconds: u64) -> String {
+    let days = seconds / 86_400;
+    let hours = (seconds % 86_400) / 3_600;
+    let minutes = (seconds % 3_600) / 60;
+    if days > 0 {
+        format!("{days}d {hours}h {minutes}m")
+    } else if hours > 0 {
+        format!("{hours}h {minutes}m")
+    } else {
+        format!("{minutes}m")
+    }
+}
+
+fn format_link_rate(bits_per_second: u64) -> String {
+    let megabits = (bits_per_second as f64 / 1_000_000.0 * 10.0).round() / 10.0;
+    if megabits.fract().abs() < f64::EPSILON {
+        format!("{megabits:.0} Mb/s")
+    } else {
+        format!("{megabits:.1} Mb/s")
+    }
+}
+
+fn cpu_temperature_c() -> Option<f64> {
+    let hwmon = std::fs::read_dir("/sys/class/hwmon").ok()?;
+    for device in hwmon.flatten() {
+        let name = std::fs::read_to_string(device.path().join("name"))
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if !["coretemp", "k10temp", "zenpower", "cpu_thermal"].contains(&name.as_str()) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(device.path()) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let file_name = entry.file_name().to_string_lossy().to_string();
+            if !file_name.starts_with("temp") || !file_name.ends_with("_input") {
+                continue;
+            }
+            let label_path = entry
+                .path()
+                .with_file_name(format!("{}_label", file_name.trim_end_matches("_input")));
+            let label = std::fs::read_to_string(label_path)
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase();
+            let preferred = ["package", "tctl", "tdie", "cpu"]
+                .iter()
+                .any(|part| label.contains(part));
+            if !preferred && !(label.is_empty() && file_name == "temp1_input") {
+                continue;
+            }
+            if let Ok(raw) = std::fs::read_to_string(entry.path())
+                && let Ok(value) = raw.trim().parse::<f64>()
+            {
+                let temperature = value / 1000.0;
+                if (-20.0..=150.0).contains(&temperature) {
+                    return Some(temperature);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn quick_slider_value(position: f32, anchors: &[f32]) -> f32 {
+    let last = anchors.len() - 1;
+    let position = position.clamp(0.0, last as f32);
+    let segment = (position.floor() as usize).min(last - 1);
+    let fraction = position - segment as f32;
+    anchors[segment] + (anchors[segment + 1] - anchors[segment]) * fraction
+}
+
+fn quick_slider_position(value: f32, anchors: &[f32]) -> f32 {
+    let last = anchors.len() - 1;
+    let value = value.clamp(anchors[0], anchors[last]);
+    let segment = (0..last)
+        .find(|index| value <= anchors[index + 1])
+        .unwrap_or(last - 1);
+    let span = anchors[segment + 1] - anchors[segment];
+    segment as f32 + (value - anchors[segment]) / span
+}
+
+fn format_countdown(seconds: u64) -> String {
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let seconds = seconds % 60;
+    if hours > 0 {
+        format!("{hours}h {minutes:02}m {seconds:02}s")
+    } else if minutes > 0 {
+        format!("{minutes}m {seconds:02}s")
+    } else {
+        format!("{seconds}s")
+    }
+}
+
+fn format_duration_minutes(minutes: u32) -> String {
+    let days = minutes / 1440;
+    if days >= 365 && days.is_multiple_of(365) {
+        let years = days / 365;
+        format!("{years} {}", if years == 1 { "year" } else { "years" })
+    } else if days > 0 && minutes.is_multiple_of(1440) {
+        format!("{days} {}", if days == 1 { "day" } else { "days" })
+    } else if days > 0 {
+        let hours = (minutes % 1440) / 60;
+        let remaining_minutes = minutes % 60;
+        if remaining_minutes == 0 {
+            format!("{days}d {hours}h")
+        } else {
+            format!("{days}d {hours}h {remaining_minutes}m")
+        }
+    } else if minutes.is_multiple_of(60) {
+        let hours = minutes / 60;
+        format!("{hours} {}", if hours == 1 { "hour" } else { "hours" })
+    } else if minutes > 60 {
+        format!("{}h {}m", minutes / 60, minutes % 60)
+    } else {
+        format!("{minutes} minutes")
+    }
+}
+
+fn solar_input_ains(devices: &[FritzDevice]) -> HashSet<DeviceId> {
+    devices
+        .iter()
+        .filter(|device| device.name.to_lowercase().contains("solar"))
+        .map(|device| DeviceId::parse(&device.ain))
+        .filter(|ain| !ain.as_str().is_empty())
+        .collect()
+}
+
+/// Tooltip on a panel power value names its contributing devices. An
+/// aggregate sum is labelled as a total, never as an average.
+fn panel_power_source_label(
+    readings: &[FritzReading],
+    input_ains: &HashSet<DeviceId>,
+    input: bool,
+) -> String {
+    if !input {
+        return "Grid".to_string();
+    }
+    let names: Vec<&str> = readings
+        .iter()
+        .filter(|reading| {
+            input_ains.contains(&DeviceId::parse(&reading.ain))
+        })
+        .map(|reading| reading.name.as_str())
+        .collect();
+    match names.as_slice() {
+        [name] => (*name).to_string(),
+        [] => "Power input".to_string(),
+        _ => format!("Total input: {}", names.join(", ")),
+    }
+}
+
+fn panel_value_with_unit(value: String, split_unit: bool) -> String {
+    if split_unit {
+        if let Some(number) = value.strip_suffix(" W") {
+            format!("{number}\nWatt")
+        } else {
+            value.replacen(' ', "\n", 1)
+        }
+    } else {
+        value
+    }
+}
+
+fn keep_value_unit_together(value: String) -> String {
+    value
+        .rsplit_once(' ')
+        .map(|(number, unit)| format!("{number}\u{00a0}{unit}"))
+        .unwrap_or(value)
+}
+
+/// A collapsed Devices group renders one heading regardless of device count.
+/// Omit dividers that would otherwise separate its hidden device cards.
+fn menu_card_needs_divider(
+    index: usize,
+    key: &str,
+    device_section_started: bool,
+    devices_collapsed: bool,
+) -> bool {
+    index > 0 && !(devices_collapsed && device_section_started && key.starts_with("2-"))
+}
+
+fn format_compact_decimal(value: f64) -> String {
+    let formatted = format!("{value:.1}");
+    formatted
+        .strip_suffix(".0")
+        .unwrap_or(&formatted)
+        .to_string()
+}
+
+fn format_bandwidth(bits_per_second: u64) -> String {
+    let megabits_per_second = bits_per_second as f64 / 1_000_000.0;
+    format!("{} Mb/s", format_compact_decimal(megabits_per_second))
+}
+
+fn menu_element_label(id: &str, has_input: bool) -> &'static str {
+    match id {
+        "summary" => "Live power summary",
+        "weather" => "Weather",
+        "internet-bandwidth" => "Internet bandwidth",
+        "devices" => "Devices",
+        "temperatures" => "Groups / Rooms",
+        "history" => "Daily energy",
+        "total-power-output" => {
+            if has_input {
+                "Total power input & output"
+            } else {
+                "Total power output"
+            }
+        }
+        _ => "Unknown element",
+    }
+}
+
+fn settings_section_title(section: &str) -> &'static str {
+    match section {
+        "language" => "Language",
+        "panel" => "Panel",
+        "refresh" => "Automatic refresh",
+        "weather" => "Weather",
+        "connection" => "Connection",
+        "device" => "Devices",
+        "temperatures" => "Groups / Rooms",
+        "menu-order" => "Menu order",
+        "notifications" => "Notifications",
+        "diagnostics" => "Diagnostics",
+        _ => "Settings",
+    }
+}
+
+impl AppModel {
+    /// Evaluate one provider-independent temperature observation.
+    fn observe_temperature(&mut self, raw_id: &str, name: &str, temperature: Option<f64>) {
+        let id = DeviceId::parse(raw_id);
+        let Some(thresholds) = self.settings.temperature_alerts.get(&id).copied() else {
+            self.temperature_alert_state.remove(&id);
+            return;
+        };
+        let Some(temperature) = temperature.filter(|value| value.is_finite()) else {
+            return;
+        };
+        let outside = temperature_outside_limits(temperature, thresholds);
+        if should_notify_temperature_alert(self.temperature_alert_state.get(&id).copied(), outside)
+            && allow_notification(self.settings.notifications_muted, &mut self.notification_times,
+                format!("temperature:{}", id.as_str()), Instant::now())
+        {
+            notify_temperature_alert(name, temperature, thresholds, &self.settings.language,
+                &self.settings.temperature_unit);
+        }
+        self.temperature_alert_state.insert(id, outside);
+    }
+
+    fn forget_saved_device(&mut self, ain: &str) {
+        let canonical = crate::fritz::canonical_device_key(ain);
+        let same_device = |id: &str| crate::fritz::canonical_device_key(id) == canonical;
+        self.missing_device_ains.remove(&canonical);
+        self.settings.known_devices.retain(|device| !same_device(&device.ain));
+        self.settings.ains.retain(|selected| !same_device(selected));
+        self.settings.device_selection_initialized = true;
+        self.settings.device_order.retain(|id| !same_device(id));
+        self.settings.device_group_assignments.retain(|id, _| !same_device(id));
+        self.settings.temperature_order.retain(|id| !same_device(id));
+        self.settings.outdoor_temperature_devices.retain(|id| !same_device(id));
+        self.settings.input_ains.retain(|id| !same_device(id.as_str()));
+        self.settings
+            .temperature_alerts
+            .retain(|id, _| !same_device(id.as_str()));
+        self.temperature_alert_state
+            .retain(|id, _| !same_device(id.as_str()));
+        self.pending_power_targets.retain(|id, _| !same_device(id));
+        self.settings.expanded_devices.remove(&canonical);
+        if same_device(&self.settings.weather_temperature_ain) {
+            self.settings.weather_temperature_ain.clear();
+            self.settings.weather_temperature_source_initialized = true;
+        }
+        self.invalidate_energy_cache_if_needed();
+    }
+
+    fn schedule_settings_save(&mut self) {
+        // Reordering can emit several updates during a drag. Persist once the
+        // user has stopped moving items instead of writing on every step.
+        self.settings_save_at = Some(Instant::now() + Duration::from_millis(600));
+        self.settings_status = None;
+    }
+
+    fn publish_metrics(&self) {
+        if self.settings.prometheus_enabled {
+            crate::prometheus::publish(
+                true,
+                &self.settings.prometheus_bind_address,
+                Some(crate::prometheus::LiveData {
+                    settings: &self.settings,
+                    devices: &self.readings,
+                    power: self.live.power,
+                    hue_lights: &self.hue_lights,
+                    hue_sensors: &self.hue_sensors,
+                    netatmo_sensors: &self.netatmo_sensors,
+                    weather: self.weather.as_ref(),
+                    bandwidth: self.internet_bandwidth.as_ref(),
+                    router: self.fritzbox_system_info.as_ref(),
+                    fritz_error: self.error.is_some(),
+                    hue_error: self.hue_error.is_some(),
+                    netatmo_error: self.netatmo_error.is_some(),
+                    weather_error: self.weather_error.is_some(),
+                }),
+            );
+        } else {
+            crate::prometheus::publish(false, &self.settings.prometheus_bind_address, None);
+        }
+    }
+
+    fn invalidate_energy_cache_if_needed(&mut self) {
+        let context = EnergyCacheContext::from(&self.settings);
+        if self.energy_cache_context.as_ref() != Some(&context) {
+            self.menu_energy_cache = MenuEnergyCache::default();
+            self.energy_cache_generation = self.energy_cache_generation.wrapping_add(1);
+            self.energy_cache_context = Some(context);
+        }
+    }
+
+    /// Schedule only daily energy values needed by the visible UI.
+    /// The worker owns a bounded snapshot; rendering never performs integration.
+    fn refresh_menu_energy(&mut self) -> Task<cosmic::Action<Message>> {
+        self.invalidate_energy_cache_if_needed();
+        if self.popup.is_none() || self.settings_open || self.energy_cache_running {
+            return Task::none();
+        }
+        let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
+        let summary = visible("summary") && self.error.is_none()
+            && (!self.readings.is_empty() || !self.missing_device_ains.is_empty());
+        let overview = visible("total-power-output")
+            && !self.settings.collapsed_menu_sections.contains("total-power-overview");
+        // Collapsed daily history still displays today's energy in its heading.
+        let history_visible = visible("history");
+        let interval = self.settings.refresh_interval_seconds;
+        let has_input = has_input_device(&self.settings);
+        let cache = &self.menu_energy_cache;
+        let daily = (summary || overview || history_visible) && cache.daily.due("all", interval);
+        let import = has_input && self.settings.solar_uncompensated_export
+            && (summary || overview || history_visible) && cache.totals.due("import", interval);
+        let surplus = has_input && summary && cache.totals.due("surplus", interval);
+        let ranges = overview && cache.ranges.due("overview", interval);
+        let devices: HashSet<String> = if visible("devices") && !self.settings.collapsed_menu_sections.contains("devices") {
+            self.readings.iter()
+                .map(|reading| crate::fritz::normalize_ain_for_selection(&reading.ain))
+                .filter(|key| is_device_expanded(&self.settings.expanded_devices, key) && cache.device.due(key, interval))
+                .collect()
+        } else { HashSet::new() };
+        if !(daily || import || surplus || ranges || !devices.is_empty()) {
+            return Task::none();
+        }
+        let cache = self.menu_energy_cache.clone();
+        let inputs = self.settings.input_ains.clone();
+        let ledger = self.energy_ledger.clone();
+        let generation = self.energy_cache_generation;
+        self.energy_cache_running = true;
+        Task::perform(async move {
+            tokio::task::spawn_blocking(move || {
+                let today = chrono::Local::now().date_naive();
+                if daily {
+                    cache.daily.get("all", interval, || ledger.daily(&inputs, None, today));
+                }
+                if import {
+                    cache.totals.get("import", interval, || {
+                        let mut imports = ledger.flow(today, false);
+                        for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, None, today)) {
+                            if let (Some(solar), Some(home)) = (solar, home) {
+                                let minimum = (home - solar).max(0.0);
+                                let value = imports.entry(date).or_insert(minimum);
+                                *value = value.max(minimum).min(home);
+                            }
+                        }
+                        imports
+                    });
+                }
+                if surplus {
+                    cache.totals.get("surplus", interval, || ledger.flow(today, true));
+                }
+                if ranges {
+                    cache.ranges.get("overview", interval, || {
+                        let (output, input) = ledger.ranges(today);
+                        let labels = |range: Option<(i64, i64)>| range.map_or(
+                            ("— W".to_owned(), "— W".to_owned()),
+                            |(low, high)| (format!("{low} W"), format!("{high} W")),
+                        );
+                        let (output_low, output_high) = labels(output);
+                        let (input_low, input_high) = labels(input);
+                        (output_low, output_high, input_low, input_high)
+                    });
+                }
+                for key in devices {
+                    let selected = HashSet::from([key.clone()]);
+                    cache.device.get(&key, interval, || {
+                        let daily = ledger.daily(&inputs, Some(&selected), today);
+                        energy_for_calendar_days(&daily, today, inputs.contains(&DeviceId::parse(&key)))
+                    });
+                }
+                cache
+            }).await.ok().map(Box::new)
+        }, move |result| cosmic::Action::App(Message::EnergySnapshotReady(generation, result)))
+    }
+
+    fn persist_settings(&mut self) {
+        self.settings_save_at = None;
+        match self.settings.save() {
+            Ok(()) => {
+                self.settings_status = None;
+            }
+            Err(error) => {
+                self.settings_status = Some(format!("Could not save settings: {error}"));
+            }
+        }
+    }
+}
+
+fn refresh_spinner_frame(started_at: Instant) -> String {
+    let angle = (started_at.elapsed().as_millis() * 360 / 900) % 360;
+    format!("refresh-rotating-{angle}")
+}
+
+/// Use the full available vertical extent instead of an arbitrary 85%
+/// monitor-height cap. The source panel occupies its own edge; an opposite
+/// dock or panel is constrained by the Wayland popup compositor via RESIZE_Y.
+fn popup_available_height(monitor_height: Option<f32>, source_panel_height: f32) -> f32 {
+    let monitor_height = monitor_height
+        .filter(|height| height.is_finite() && *height > 0.0)
+        // Wayland will constrain this fallback when monitor geometry is not
+        // reported. Do not silently revert to a fixed 800-pixel popup.
+        .unwrap_or(2160.0);
+    (monitor_height - source_panel_height.max(0.0)).max(1.0)
+}
+
+fn clock_ticks(interval_duration: Duration) -> impl futures::Stream<Item = Message> {
+    cosmic::iced::stream::channel(
+        4,
+        move |mut output: futures::channel::mpsc::Sender<Message>| async move {
+            let mut interval = tokio::time::interval(interval_duration);
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                if output.send(Message::ClockTick).await.is_err() {
+                    break;
+                }
+            }
+        },
+    )
+}
+
+fn flow_animation_ticks() -> impl futures::Stream<Item = Message> {
+    cosmic::iced::stream::channel(
+        1,
+        |mut output: futures::channel::mpsc::Sender<Message>| async move {
+            let mut interval = tokio::time::interval(Duration::from_millis(750));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                if output.send(Message::FlowAnimationTick).await.is_err() {
+                    break;
+                }
+            }
+        },
+    )
+}
+
+async fn fetch_latest_release_version() -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .user_agent(concat!(
+            env!("CARGO_PKG_NAME"),
+            "/",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get("https://api.github.com/repos/gpkvt/cosmic-ext-fritzsmart-monitor-applet/releases/latest")
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?
+        .error_for_status()
+        .map_err(|error| error.to_string())?;
+    let release: serde_json::Value = response.json().await.map_err(|error| error.to_string())?;
+    release
+        .get("tag_name")
+        .and_then(serde_json::Value::as_str)
+        .filter(|tag| !tag.trim().is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "GitHub release response did not contain a tag name".to_string())
+}
+
+fn version_components(version: &str) -> Vec<u64> {
+    version
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .split('.')
+        .map(|part| {
+            part.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+                .parse()
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+fn is_newer_version(candidate: &str, current: &str) -> bool {
+    let candidate = version_components(candidate);
+    let current = version_components(current);
+    let length = candidate.len().max(current.len());
+    (0..length)
+        .map(|index| {
+            (
+                candidate.get(index).copied().unwrap_or(0),
+                current.get(index).copied().unwrap_or(0),
+            )
+        })
+        .find(|(candidate, current)| candidate != current)
+        .is_some_and(|(candidate, current)| candidate > current)
+}
+
+fn is_current_or_newer_version(current: &str, latest: &str) -> bool {
+    !is_newer_version(latest, current)
+}
+
+fn idle_clock_ticks() -> impl futures::Stream<Item = Message> {
+    // Diagnostic: repaint the panel once per second again. If stray glyphs
+    // disappear, reduced repaint frequency exposed a surface invalidation bug.
+    // Keep the other lower-frequency popup animations unchanged.
+    clock_ticks(Duration::from_secs(1))
+}
+
+fn countdown_clock_ticks() -> impl futures::Stream<Item = Message> {
+    clock_ticks(Duration::from_secs(1))
+}
+
+fn animation_ticks() -> impl futures::Stream<Item = Message> {
+    // One update per second keeps the refresh indicator visibly animated
+    // without forcing four complete applet redraws per second.
+    clock_ticks(Duration::from_secs(1))
+}
+
+impl cosmic::Application for AppModel {
+    type Executor = cosmic::executor::Default;
+    type Flags = ();
+    type Message = Message;
+    const APP_ID: &'static str = "com.gpkvt.CosmicSmartEnergyMonitor";
+
+    fn core(&self) -> &cosmic::Core {
+        &self.core
+    }
+
+    fn core_mut(&mut self) -> &mut cosmic::Core {
+        &mut self.core
+    }
+
+    fn init(
+        core: cosmic::Core,
+        _flags: Self::Flags,
+    ) -> (Self, Task<cosmic::Action<Self::Message>>) {
+        let mut settings = FritzSettings::load().unwrap_or_default();
+        let setup_assistant = !settings.setup_completed;
+        if setup_assistant && settings.url.trim().is_empty() {
+            settings.url = "http://fritz.box".into();
+        }
+        let mut energy_ledger = crate::energy_ledger::EnergyLedger::load();
+        energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), settings.daily_energy_retention_minutes);
+
+        if setup_assistant {
+            settings.settings_section.clear();
+        }
+
+        // The persisted inventory is already a complete, usable device list.
+        // Mark it loaded immediately so the UI never waits for network discovery
+        // before showing devices restored from the user's settings.
+        let saved_devices_loaded = !settings.known_devices.is_empty();
+        let daily_energy_retention_preview = settings.daily_energy_retention_minutes;
+        let restore_forecast = settings.weather_forecast_expanded
+            && settings.weather_enabled
+            && !settings.weather_location.trim().is_empty();
+        let forecast_location = settings.weather_location.clone();
+        // Device discovery is intentionally user-initiated from Settings → Devices.
+        // The saved inventory is restored synchronously above; startup only fetches
+        // readings for the already configured selection.
+        let mut tasks = vec![Task::perform(fetch_fritz_data(false), |result| {
+            cosmic::Action::App(Message::Updated(Box::new(result)))
+        })];
+        let hue_configured = crate::monitoring::hue_configured(&settings);
+        crate::diagnostics::info(format!(
+            "startup device loading scheduled (saved devices: {}, Hue paired: {})",
+            settings.known_devices.len(),
+            hue_configured
+        ));
+        let hue_auto_discover = settings.hue_bridge_ip.trim().is_empty();
+        if hue_auto_discover {
+            tasks.push(Task::perform(crate::hue::discover_bridges(), |result| {
+                cosmic::Action::App(Message::HueBridgesDiscovered(result))
+            }));
+        }
+        let netatmo_configured = crate::monitoring::netatmo_configured(&settings);
+        if netatmo_configured {
+            tasks.push(Task::perform(
+                crate::netatmo::fetch_stations(
+                    settings.netatmo_client_id.clone(),
+                    settings.netatmo_client_secret.clone(),
+                    settings.netatmo_refresh_token.clone(),
+                    false,
+                ),
+                |result| cosmic::Action::App(Message::NetatmoLoaded(0, result)),
+            ));
+        }
+        if hue_configured {
+            tasks.push(Task::perform(
+                crate::hue::fetch_snapshot(
+                    settings.hue_bridge_ip.clone(),
+                    settings.hue_application_key.clone(),
+                    false,
+                ),
+                |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+            ));
+        }
+        if restore_forecast {
+            tasks.push(Task::perform(
+                fetch_weather_forecast(forecast_location, 7),
+                |result| cosmic::Action::App(Message::WeatherForecastUpdated(7, result)),
+            ));
+        }
+        (
+            Self {
+                core,
+                hue_loading: hue_configured,
+                netatmo_loading: netatmo_configured,
+                hue_discovering: hue_auto_discover,
+                devices_loaded: saved_devices_loaded,
+                devices_loading: false,
+                energy_cache_context: Some(EnergyCacheContext::from(&settings)),
+                settings,
+                settings_open: setup_assistant,
+                setup_step: 0,
+                energy_ledger,
+
+
+                daily_energy_retention_preview,
+                weather_forecast_days: restore_forecast.then_some(7),
+                weather_forecast_loading: restore_forecast,
+                refresh_started_at: Some(Instant::now()),
+                ..Default::default()
+            },
+            Task::batch(tasks),
+        )
+    }
+
+    fn subscription(&self) -> Subscription<Self::Message> {
+        // Use non-capturing function pointers: this libcosmic iced version's
+        // Subscription::run accepts a fn pointer rather than a closure.
+        // Keep fast ticks only for visible animation and imminent deadlines.
+        let now = Instant::now();
+        let needs_second_precision = self.settings_save_at.is_some()
+            || self.next_refresh_at.is_some_and(|deadline| {
+                deadline.saturating_duration_since(now) <= Duration::from_secs(15)
+            })
+            || self.next_weather_refresh_at.is_some_and(|deadline| {
+                deadline.saturating_duration_since(now) <= Duration::from_secs(15)
+            })
+            || self.devices_loading
+            || self.hue_loading
+            || self.netatmo_loading
+            || self.netatmo_next_refresh_at.is_some_and(|deadline| {
+                deadline.saturating_duration_since(now) <= Duration::from_secs(15)
+            })
+            || self.hue_pairing
+            || self.hue_discovering
+            || self.hue_next_refresh_at.is_some_and(|deadline| {
+                deadline.saturating_duration_since(now) <= Duration::from_secs(15)
+            });
+        let clock = if self.refresh_started_at.is_some() {
+            Subscription::run(animation_ticks)
+        } else if needs_second_precision {
+            // Preserve the final-second refresh countdown and short save status.
+            Subscription::run(countdown_clock_ticks)
+        } else {
+            Subscription::run(idle_clock_ticks)
+        };
+
+        // Animate only while the live summary is actually visible and power
+        // is flowing. Closed popups and settings never receive animation ticks.
+        let animate_flow = self.popup.is_some()
+            && !self.settings_open
+            && !self.settings.hidden_menu_elements.iter().any(|item| item == "summary")
+            && self.live.flow
+                .is_some_and(|flow| flow.solar_to_home_w > 0 || flow.grid_import_w > 0 || flow.grid_export_w > 0);
+        let mut subscriptions = vec![clock];
+        if animate_flow {
+            subscriptions.push(Subscription::run(flow_animation_ticks));
+        }
+        if self.popup.is_some() && self.settings_open
+            && (self.hovered_slider.is_some() || self.retention_keyboard_pending)
+        {
+            subscriptions.push(cosmic::iced::event::listen_with(|event, status, id| {
+                use cosmic::iced::keyboard::{Event as KeyEvent, Key, key::Named};
+                match event {
+                    cosmic::iced::Event::Keyboard(KeyEvent::KeyPressed { key: Key::Named(key), modifiers, .. })
+                        if status == cosmic::iced::event::Status::Ignored && modifiers.is_empty() =>
+                    {
+                        match key {
+                            Named::ArrowLeft | Named::ArrowDown => Some(Message::SliderArrow(id, false)),
+                            Named::ArrowRight | Named::ArrowUp => Some(Message::SliderArrow(id, true)),
+                            _ => None,
+                        }
+                    }
+                    cosmic::iced::Event::Keyboard(KeyEvent::KeyReleased { key: Key::Named(Named::ArrowLeft | Named::ArrowRight | Named::ArrowUp | Named::ArrowDown), .. }) => {
+                        Some(Message::SliderArrowReleased(id))
+                    }
+                    _ => None,
+                }
+            }));
+        }
+        Subscription::batch(subscriptions)
+    }
+
+    fn view(&self) -> Element<'_, Self::Message> {
+        self.panel_view()
+    }
+
+    fn view_window(&self, id: Id) -> Element<'_, Self::Message> {
+        self.popup_view(id)
+    }
+
+    fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
+        let refresh_live = matches!(&message,
+            Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
+            | Message::HueSnapshotLoaded(_) | Message::NetatmoLoaded(..)
+            | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_)
+            | Message::WeatherLocationChanged(_) | Message::NetatmoClientIdChanged(_)
+            | Message::NetatmoClientSecretChanged(_) | Message::NetatmoRefreshTokenChanged(_)
+            | Message::HueBridgeIpChanged(_) | Message::HueApplicationKeyChanged(_) | Message::UseHueBridge(_)
+            | Message::PanelAverageTemperatureChanged(_) | Message::PanelExcludeSolarTemperatureChanged(_)
+            | Message::ToggleDevice(..) | Message::ToggleDeviceInput(..)
+            | Message::ToggleHueDeviceVisible(..) | Message::ToggleNetatmoVisible(..)
+            | Message::ToggleExternalTemperature(..) | Message::ToggleNetatmoOutdoorTemperature(..)
+            | Message::SetTemperatureDeviceOutdoor(..)
+            | Message::MoveGroup(..) | Message::MoveTemperatureDevice(..) | Message::DevicesLoaded(_)
+            | Message::AddGroup | Message::RenameGroup(..) | Message::DeleteGroup(..) | Message::AssignGroup(..)
+            | Message::RemoveDevice(_) | Message::RemoveInactiveDevices);
+        let publish_metrics = refresh_live || matches!(&message,
+            Message::PrometheusEnabledChanged(_) | Message::PrometheusBindChanged(_));
+        let weather_only = matches!(&message, Message::WeatherUpdated(_) | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_) | Message::WeatherLocationChanged(_));
+        let mut retention_task = None;
+        // Do not retain a hovered control after its settings page is replaced.
+        if matches!(&message, Message::TogglePopup | Message::PopupClosed(_) | Message::ToggleSettings
+            | Message::ToggleSettingsSection(_) | Message::BackToSettingsCategories
+            | Message::DeviceSearchChanged(_) | Message::ToggleDeviceSettings(_) | Message::ToggleTemperatureAlert(..) | Message::ToggleNetatmoCo2Alert(..))
+        {
+            self.hovered_slider = None;
+            if self.retention_keyboard_pending {
+                self.retention_keyboard_pending = false;
+                retention_task = Some(self.handle_message(Message::CommitDailyEnergyRetention));
+            }
+        }
+        let task = self.handle_message(message);
+        if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
+        if publish_metrics { self.publish_metrics(); }
+        if let Some(retention_task) = retention_task {
+            Task::batch([retention_task, task])
+        } else {
+            task
+        }
+    }
+
+    fn on_close_requested(&self, id: Id) -> Option<Message> {
+        Some(Message::PopupClosed(id))
+    }
+
+    fn style(&self) -> Option<cosmic::iced::theme::Style> {
+        Some(cosmic::applet::style())
+    }
+}

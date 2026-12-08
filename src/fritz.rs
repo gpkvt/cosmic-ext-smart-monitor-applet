@@ -1,0 +1,904 @@
+use reqwest::Client;
+use roxmltree::{Document, Node};
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FritzReading {
+    pub ain: String,
+    pub name: String,
+    pub power_w: i64,
+    /// Whether the device actually reports watts; a missing meter is not 0 W.
+    pub has_power_meter: bool,
+    pub temperature_c: f64,
+    pub power_state: Option<bool>,
+    pub power_controllable: bool,
+    pub power_toggle_allowed: bool,
+}
+
+/// A validated power measurement, distinct from an unavailable meter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Watts(pub(crate) i64);
+
+impl FritzReading {
+    pub(crate) fn identity(&self) -> crate::device::DeviceId {
+        crate::device::DeviceId::parse(&self.ain)
+    }
+
+    pub(crate) fn measured_power(&self) -> Option<Watts> {
+        self.has_power_meter.then_some(Watts(self.power_w))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FritzInternetBandwidth {
+    pub download_bits_per_second: u64,
+    pub upload_bits_per_second: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FritzWanLinkInfo {
+    pub access_type: Option<String>,
+    pub physical_link_status: Option<String>,
+    pub download_bits_per_second: Option<u64>,
+    pub upload_bits_per_second: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FritzBoxSystemInfo {
+    pub manufacturer: Option<String>,
+    pub model: Option<String>,
+    pub product_class: Option<String>,
+    pub hardware_version: Option<String>,
+    pub software_version: Option<String>,
+    pub uptime_seconds: Option<u64>,
+    pub wan: Option<FritzWanLinkInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FritzFetchResult {
+    pub readings: Vec<FritzReading>,
+    pub missing_devices: Vec<(String, String)>,
+    pub device_diagnostics: HashMap<String, String>,
+    pub fritz_error: Option<String>,
+    pub tasmota_error: Option<String>,
+    pub internet_bandwidth: Option<FritzInternetBandwidth>,
+    pub system_info: Option<FritzBoxSystemInfo>,
+    /// Authoritative device-side daily Wh totals.
+    pub native_history: Vec<FritzNativeHistory>,
+}
+
+/// Native history is sourced from the FRITZ!Box or Tasmota rather than from
+/// the notebook's polling clock.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FritzNativeHistory {
+    pub ain: String,
+    pub daily_wh: Vec<(chrono::NaiveDate, f64)>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FritzDevice {
+    pub name: String,
+    pub ain: String,
+    /// None means the saved inventory predates capability discovery.
+    #[serde(default)]
+    pub power_meter_capability: Option<bool>,
+}
+
+pub fn default_external_temperature_ain(devices: &[FritzDevice]) -> Option<String> {
+    devices
+        .iter()
+        .find(|device| {
+            !crate::device::is_tasmota(&device.ain)
+                && device.name.to_lowercase().contains("solar")
+        })
+        .map(|device| device.ain.clone())
+        .filter(|ain| !normalize_ain_for_selection(ain).is_empty())
+}
+
+mod settings;
+mod transport;
+mod soap;
+mod diagnostics;
+pub use diagnostics::{collect_fritzbox_debug_dump, http_request_diagnostics};
+use diagnostics::record_http_response_with_method;
+use transport::{read_xml_response, authenticated_client};
+use soap::{fetch_box_info, FritzSoapClient};
+pub use settings::{FritzSettings, TemperatureAlertThresholds};
+
+fn validate_settings(settings: &FritzSettings, require_ain: bool) -> Result<(), String> {
+    if !(settings.url.starts_with("http://") || settings.url.starts_with("https://")) {
+        return Err("FRITZ!Box URL must use http:// or https://".into());
+    }
+    if settings.username.trim().is_empty() || settings.password.is_empty() {
+        return Err("Enter the FRITZ!Box username and password".into());
+    }
+    if require_ain
+        && settings
+            .ains
+            .iter()
+            .all(|ain| normalize_ain_for_selection(ain).is_empty())
+    {
+        return Err("Select at least one FRITZ!Box device".into());
+    }
+    Ok(())
+}
+
+pub fn normalize_ain_for_selection(value: &str) -> String {
+    crate::device::selection_key(value)
+}
+
+/// Stable, case-insensitive identity for saved device disclosure state and ordering.
+pub fn canonical_device_key(value: &str) -> String {
+    crate::device::DeviceId::parse(value).into_key()
+}
+
+fn find_text<'a>(document: &'a Document<'a>, tag: &str) -> Option<&'a str> {
+    document
+        .descendants()
+        .find(|node| node.has_tag_name(tag))?
+        .text()
+}
+
+fn child_text<'a>(node: Node<'a, 'a>, parent: &str, child: &str) -> Option<&'a str> {
+    node.descendants()
+        .find(|candidate| candidate.has_tag_name(parent))?
+        .children()
+        .find(|candidate| candidate.has_tag_name(child))?
+        .text()
+}
+
+pub async fn discover_devices(settings: FritzSettings) -> Result<Vec<FritzDevice>, String> {
+    let fritz_result = async {
+        let (client, sid) = authenticated_client(&settings).await?;
+        let base = settings.url.trim_end_matches('/');
+        let response = client
+            .get(format!("{base}/webservices/homeautoswitch.lua"))
+            .query(&[("sid", sid.as_str()), ("switchcmd", "getdevicelistinfos")])
+            .send()
+            .await
+            .map_err(|error| format!("FRITZ!Box device request failed: {error}"))?;
+        let xml = read_xml_response(response, "FRITZ!Box device request failed").await?;
+        parse_devices_xml(&xml)
+    }
+    .await;
+
+    // Tasmota discovery is independent of FRITZ!Box availability and uses the
+    // same credentials configured for the FRITZ!Box connection.
+    let tasmota_result = crate::tasmota::discover_devices(
+        settings.tasmota_username.clone(),
+        settings.tasmota_password.clone(),
+        settings.url.clone(),
+        settings.tasmota_subnet_scan,
+    )
+    .await;
+    let mut devices = fritz_result.unwrap_or_default();
+    if let Ok(tasmota_devices) = tasmota_result {
+        devices.extend(tasmota_devices.into_iter().map(|device| FritzDevice {
+            name: device.name,
+            ain: device.id,
+            power_meter_capability: Some(true),
+        }));
+    }
+    devices.sort_by_key(|device| device.name.to_lowercase());
+    devices.dedup_by(|left, right| {
+        normalize_ain_for_selection(&left.ain) == normalize_ain_for_selection(&right.ain)
+    });
+    if devices.is_empty() {
+        return Err("No compatible FRITZ!Box Smart Home or Tasmota devices were discovered".into());
+    }
+    Ok(devices)
+}
+
+fn parse_devices_xml(xml: &str) -> Result<Vec<FritzDevice>, String> {
+    let document = Document::parse(xml).map_err(|error| format!("Invalid device XML: {error}"))?;
+    let mut devices = Vec::new();
+    for node in document
+        .descendants()
+        .filter(|node| node.has_tag_name("device"))
+    {
+        let Some(ain) = node.attribute("identifier") else {
+            continue;
+        };
+        let has_power_meter = node.children().any(|child| child.has_tag_name("powermeter"))
+            || node.attribute("functionbitmask").and_then(|value| value.parse::<u32>().ok())
+                .is_some_and(|mask| mask & (1 << 7) != 0);
+        let has_temperature = child_text(node, "temperature", "celsius")
+            .and_then(|value| value.parse::<i64>().ok())
+            .is_some()
+            || child_text(node, "hkr", "tist")
+                .and_then(|value| value.parse::<u16>().ok())
+                .is_some_and(|value| (16..=56).contains(&value));
+        let has_switch = node
+            .children()
+            .any(|child| child.has_tag_name("switch") || child.has_tag_name("simpleonoff"));
+        let has_thermostat = node.children().any(|child| child.has_tag_name("hkr"));
+        if !has_power_meter && !has_temperature && !has_switch && !has_thermostat {
+            continue;
+        }
+        let child_name = node
+            .children()
+            .find(|child| child.has_tag_name("name"))
+            .and_then(|child| child.text())
+            .filter(|name| !name.trim().is_empty());
+        let name = child_name
+            .or_else(|| node.attribute("name"))
+            .map(str::trim)
+            .unwrap_or("Unnamed device")
+            .to_string();
+        devices.push(FritzDevice {
+            name,
+            ain: ain.to_string(),
+            power_meter_capability: Some(has_power_meter),
+        });
+    }
+    devices.sort_by_key(|device| device.name.to_lowercase());
+    if devices.is_empty() {
+        return Err("No supported FRITZ!Box Smart Home devices were found".into());
+    }
+    Ok(devices)
+}
+
+fn parse_device_reading(device: Node<'_, '_>) -> Result<FritzReading, String> {
+    let ain = device
+        .attribute("identifier")
+        .ok_or_else(|| "Device is missing an identifier".to_string())?;
+    let power_mw = child_text(device, "powermeter", "power")
+        .map(|power| {
+            power
+                .parse::<i64>()
+                .map_err(|_| format!("Device {ain} returned an invalid power measurement"))
+        })
+        .transpose()?;
+    let temperature_c = child_text(device, "temperature", "celsius")
+        .and_then(|celsius| celsius.parse::<i64>().ok())
+        .map(|celsius| celsius as f64 / 10.0)
+        // Thermostats can expose the current temperature in half-degree units.
+        .or_else(|| {
+            child_text(device, "hkr", "tist")
+                .and_then(|tist| tist.parse::<u16>().ok())
+                .filter(|tist| (16..=56).contains(tist))
+                .map(|tist| f64::from(tist) / 2.0)
+        })
+        .unwrap_or(f64::NAN);
+    if power_mw.is_none()
+        && !temperature_c.is_finite()
+        && !device.children().any(|node| {
+            node.has_tag_name("switch")
+                || node.has_tag_name("simpleonoff")
+                || node.has_tag_name("hkr")
+        })
+    {
+        return Err(format!("Device {ain} has no supported Smart Home readings"));
+    }
+    let name = device
+        .children()
+        .find(|child| child.has_tag_name("name"))
+        .and_then(|child| child.text())
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| device.attribute("name"))
+        .unwrap_or("FRITZ!Box device")
+        .trim()
+        .to_string();
+    let switch_node = device.children().find(|child| child.has_tag_name("switch"));
+    let power_controllable = switch_node.is_some();
+    // AVM exposes the switch key lock as <switch><lock>0|1</lock>.
+    // Only explicitly unlocked devices may be controlled.
+    let power_toggle_allowed = switch_node
+        .and_then(|switch| switch.children().find(|child| child.has_tag_name("lock")))
+        .and_then(|lock| lock.text())
+        .is_some_and(|lock| lock.trim() == "0");
+    let power_state = child_text(device, "switch", "state")
+        .or_else(|| child_text(device, "simpleonoff", "state"))
+        .and_then(|state| match state.trim() {
+            "1" => Some(true),
+            "0" => Some(false),
+            _ => None,
+        });
+    Ok(FritzReading {
+        ain: ain.to_string(),
+        name,
+        power_w: power_mw.unwrap_or(0) / 1000,
+        has_power_meter: power_mw.is_some(),
+        temperature_c,
+        power_state,
+        power_controllable,
+        power_toggle_allowed,
+    })
+}
+
+/// AVM AHA-HTTP `getbasicdevicestats` returns newest values first:
+/// energy totals in Wh for each local calendar day.
+/// Each <stats> element has its own timestamp and grid resolution.
+fn parse_native_device_history(xml: &str, ain: &str) -> Result<FritzNativeHistory, String> {
+    use chrono::TimeZone;
+
+    let document = Document::parse(xml)
+        .map_err(|error| format!("Invalid FRITZ!Box historical statistics: {error}"))?;
+    let root = document.root_element();
+    if !root.has_tag_name("devicestats") {
+        return Err("FRITZ!Box returned no device statistics".into());
+    }
+    let mut result = FritzNativeHistory {
+        ain: normalize_ain_for_selection(ain),
+        daily_wh: Vec::new(),
+    };
+    for actor in root.children().filter(|node| node.is_element()) {
+        if !actor.has_tag_name("energy") {
+            continue;
+        }
+        for stats in actor.children().filter(|node| node.has_tag_name("stats")) {
+            let Some(grid) = stats
+                .attribute("grid")
+                .and_then(|value| value.parse::<i64>().ok())
+            else {
+                continue;
+            };
+            let Some(newest) = stats
+                .attribute("datatime")
+                .and_then(|value| value.parse::<i64>().ok())
+            else {
+                continue;
+            };
+            let Some(expected) = stats
+                .attribute("count")
+                .and_then(|value| value.parse::<usize>().ok())
+            else {
+                continue;
+            };
+            if expected == 0 || expected > 50_000 {
+                continue;
+            }
+            let values: Vec<_> = stats.text().unwrap_or_default().split(',').collect();
+            if values.len() != expected {
+                continue;
+            }
+            if grid == 86_400 {
+                let Some(latest_day) = chrono::Local
+                    .timestamp_opt(newest, 0)
+                    .single()
+                    .map(|timestamp| timestamp.date_naive())
+                else {
+                    continue;
+                };
+                for (index, value) in values.into_iter().enumerate() {
+                    let Some(day) = latest_day.checked_sub_days(chrono::Days::new(index as u64))
+                    else {
+                        break;
+                    };
+                    if let Ok(wh) = value.trim().parse::<f64>()
+                        && wh.is_finite() && wh >= 0.0
+                    {
+                        result.daily_wh.push((day, wh));
+                    }
+                }
+            }
+        }
+    }
+    result.daily_wh.sort_unstable_by_key(|(day, _)| *day);
+    result.daily_wh.dedup_by_key(|(day, _)| *day);
+    Ok(result)
+}
+
+async fn fetch_native_device_history(
+    client: &Client,
+    base: &str,
+    sid: &str,
+    ain: &str,
+) -> Result<FritzNativeHistory, String> {
+    let response = client
+        .get(format!("{base}/webservices/homeautoswitch.lua"))
+        .query(&[("sid", sid), ("switchcmd", "getbasicdevicestats"), ("ain", ain)])
+        .send()
+        .await
+        .map_err(|error| format!("FRITZ!Box history request failed: {error}"))?;
+    let xml = read_xml_response(response, "FRITZ!Box history request failed").await?;
+    parse_native_device_history(&xml, ain)
+}
+
+async fn fetch_device_list_xml(client: &Client, base: &str, sid: &str) -> Result<String, String> {
+    let response = client
+        .get(format!("{base}/webservices/homeautoswitch.lua"))
+        .query(&[("sid", sid), ("switchcmd", "getdevicelistinfos")])
+        .send()
+        .await
+        .map_err(|error| format!("FRITZ!Box device request failed: {error}"))?;
+    read_xml_response(response, "FRITZ!Box device request failed").await
+}
+
+fn parse_switch_state_response(body: &str) -> Option<bool> {
+    match body.trim() {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
+}
+
+fn switch_command_response_matches(body: &str, on: bool) -> bool {
+    body.trim() == if on { "1" } else { "0" }
+}
+
+async fn fetch_switch_state(
+    client: &Client,
+    base: &str,
+    sid: &str,
+    ain: &str,
+) -> Result<Option<bool>, String> {
+    let response = client
+        .get(format!("{base}/webservices/homeautoswitch.lua"))
+        .query(&[("sid", sid), ("switchcmd", "getswitchstate"), ("ain", ain)])
+        .send()
+        .await
+        .map_err(|error| format!("FRITZ!Box switch-state request failed: {}", error.without_url()))?;
+    let body = read_xml_response(response, "FRITZ!Box switch-state request failed").await?;
+    Ok(parse_switch_state_response(&body))
+}
+
+fn parse_fetch_result_xml(xml: &str, selected_ains: &[String]) -> Result<FritzFetchResult, String> {
+    let document = Document::parse(xml).map_err(|error| format!("Invalid device XML: {error}"))?;
+    // Parse the returned document exactly once, regardless of how many
+    // devices are selected. Bad individual readings stay on the missing list.
+    let mut devices_by_key: HashMap<String, Node<'_, '_>> = HashMap::new();
+    for node in document
+        .descendants()
+        .filter(|node| node.has_tag_name("device"))
+    {
+        if let Some(ain) = node.attribute("identifier") {
+            let key = normalize_ain_for_selection(ain);
+            if !key.is_empty() {
+                devices_by_key.entry(key).or_insert(node);
+            }
+        }
+    }
+    let mut readings = Vec::new();
+    let mut missing_devices = Vec::new();
+    let mut device_diagnostics = HashMap::new();
+    for ain in selected_ains {
+        let key = normalize_ain_for_selection(ain);
+        let parsed = devices_by_key.get(&key)
+            .ok_or_else(|| "Device absent from FRITZ!Box API response".to_owned())
+            .and_then(|node| parse_device_reading(*node));
+        match parsed {
+            Ok(reading) => readings.push(reading),
+            Err(error) => {
+            let name = devices_by_key
+                .get(&key)
+                .and_then(|node| {
+                    node.children()
+                        .find(|child| child.has_tag_name("name"))
+                        .and_then(|child| child.text())
+                        .or_else(|| node.attribute("name"))
+                })
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(ain)
+                .to_string();
+            device_diagnostics.insert(key, error);
+            missing_devices.push((ain.clone(), name));
+            }
+        }
+    }
+    // Keep an empty reading set when every selected device is missing. The
+    // app layer uses missing_devices to notify once per outage and displays
+    // the existing connection/error state without retaining stale readings.
+    Ok(FritzFetchResult {
+        readings,
+        missing_devices,
+        device_diagnostics,
+        fritz_error: None,
+        tasmota_error: None,
+        internet_bandwidth: None,
+        system_info: None,
+        native_history: Vec::new(),
+    })
+}
+
+// The refresh gate serializes device polling; cache slow router metadata separately.
+static ROUTER_INFO_CACHE: std::sync::LazyLock<tokio::sync::Mutex<Option<(String, Instant, FritzBoxSystemInfo)>>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(None));
+
+pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> {
+    let _refresh_guard = crate::refresh_gate::FRITZ.enter_device(Duration::from_secs(10), manual).await;
+    let settings = FritzSettings::load()?;
+    let selected_ains = settings.ains.clone();
+    let (selected_tasmota, selected_fritz): (Vec<String>, Vec<String>) = selected_ains
+        .iter()
+        .cloned()
+        .partition(|id| crate::device::is_tasmota(id));
+    // Preserve the first configured position and existing case-sensitive
+    // selection keys while avoiding repeated normalization during polling.
+    let mut selected_positions = std::collections::HashMap::new();
+    for (position, id) in selected_ains.iter().enumerate() {
+        selected_positions.entry(normalize_ain_for_selection(id)).or_insert(position);
+    }
+
+    crate::diagnostics::debug(format!(
+        "reading refresh started (FRITZ: {}, Tasmota: {})",
+        selected_fritz.len(),
+        selected_tasmota.len()
+    ));
+    if !selected_fritz.is_empty() {
+        validate_settings(&settings, true)?;
+    } else if selected_tasmota.is_empty() {
+        return Err("Select at least one device to monitor".into());
+    }
+    if !selected_tasmota.is_empty()
+        && (settings.tasmota_username.trim().is_empty() || settings.tasmota_password.is_empty())
+    {
+        return Err("Enter the shared Tasmota username and password in Connection settings".into());
+    }
+
+    let mut result = FritzFetchResult {
+        readings: Vec::new(),
+        missing_devices: Vec::new(),
+        device_diagnostics: HashMap::new(),
+        fritz_error: None,
+        tasmota_error: None,
+        internet_bandwidth: None,
+        system_info: None,
+        native_history: Vec::new(),
+    };
+    let mut fritz_error = None;
+
+    if !selected_fritz.is_empty() {
+        let fritz_result = async {
+            let (client, sid) = authenticated_client(&settings).await?;
+            let base = settings.url.trim_end_matches('/');
+            let mut devices_xml = fetch_device_list_xml(&client, base, &sid).await;
+            // Retry transport failures as well as absent individual readings.
+            for _retry in 1..3 {
+                if devices_xml.is_ok() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(350)).await;
+                devices_xml = fetch_device_list_xml(&client, base, &sid).await;
+            }
+            let mut fetched = parse_fetch_result_xml(&devices_xml?, &selected_fritz)?;
+            crate::diagnostics::debug(format!(
+                "FRITZ device list parsed (readings: {}, missing: {})",
+                fetched.readings.len(),
+                fetched.missing_devices.len()
+            ));
+            // Re-read only absent devices (two retries after the first check).
+            // Healthy readings remain valid even if a subsequent request fails.
+            for _retry in 1..3 {
+                if fetched.missing_devices.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(350)).await;
+                if let Ok(xml) = fetch_device_list_xml(&client, base, &sid).await {
+                    let absent_ids: Vec<String> = fetched
+                        .missing_devices
+                        .iter()
+                        .map(|(ain, _)| ain.clone())
+                        .collect();
+                    if let Ok(retried) = parse_fetch_result_xml(&xml, &absent_ids) {
+                        for id in &absent_ids {
+                            fetched.device_diagnostics.remove(&normalize_ain_for_selection(id));
+                        }
+                        fetched.device_diagnostics.extend(retried.device_diagnostics);
+                        fetched.readings.extend(retried.readings);
+                        fetched.missing_devices = retried.missing_devices;
+                    }
+                }
+            }
+            // The router retains measurements while the notebook is asleep.
+            // Fetch per-device history independently; unsupported devices
+            // must not block fresh readings or the other devices' statistics.
+            let histories = futures::future::join_all(
+                fetched
+                    .readings
+                    .iter()
+                    .filter(|reading| reading.has_power_meter)
+                    .map(|reading| async {
+                        tokio::time::timeout(
+                            Duration::from_secs(5),
+                            fetch_native_device_history(&client, base, &sid, &reading.ain),
+                        )
+                        .await
+                    }),
+            )
+            .await;
+            fetched.native_history = histories
+                .into_iter()
+                .filter_map(|result| result.ok().and_then(Result::ok))
+                .collect();
+            crate::diagnostics::debug("loading FRITZ system and WAN device information");
+            let soap = FritzSoapClient::new(&client, &settings).await;
+            let (device_info, wan_info) = tokio::join!(
+                async {
+                    let cache_key = format!("{}:{}", settings.url, settings.username);
+                    let mut cache = ROUTER_INFO_CACHE.lock().await;
+                    if !manual {
+                        if let Some((key, fetched_at, info)) = cache.as_ref() {
+                            if key == &cache_key && fetched_at.elapsed() < crate::monitoring::cloud_refresh_delay(settings.router_info_refresh_interval_minutes) {
+                                return Some(info.clone());
+                            }
+                        }
+                    }
+                    let mut info = tokio::time::timeout(Duration::from_secs(6), soap.device_info()).await.ok().flatten();
+                    if info.as_ref().is_none_or(|value| value.model.is_none() || value.software_version.is_none()) {
+                        let fallback = tokio::time::timeout(Duration::from_secs(3), fetch_box_info(&client, base)).await.ok().flatten();
+                        if let Some(fallback) = fallback {
+                            if let Some(current) = info.as_mut() {
+                                current.model = current.model.take().or(fallback.model);
+                                current.software_version = current.software_version.take().or(fallback.software_version);
+                            } else {
+                                info = Some(fallback);
+                            }
+                        }
+                    }
+                    if info.as_ref().is_none_or(|value| value.uptime_seconds.is_none()) {
+                        crate::diagnostics::debug("FRITZ DeviceInfo did not provide router uptime; no uptime inferred");
+                    }
+                    if let Some(info) = &info {
+                        *cache = Some((cache_key, Instant::now(), info.clone()));
+                    } else {
+                        *cache = None;
+                    }
+                    info
+                },
+                tokio::time::timeout(Duration::from_secs(6), soap.wan_info()),
+            );
+            let wan_info = wan_info.ok().flatten();
+            crate::diagnostics::debug("FRITZ system and WAN information request finished");
+            fetched.internet_bandwidth = wan_info.as_ref().and_then(|wan| {
+                Some(FritzInternetBandwidth {
+                    download_bits_per_second: wan.download_bits_per_second?,
+                    upload_bits_per_second: wan.upload_bits_per_second?,
+                })
+            });
+            fetched.system_info = match (device_info, wan_info) {
+                (Some(mut info), wan) => {
+                    info.wan = wan;
+                    Some(info)
+                }
+                (None, Some(wan)) => Some(FritzBoxSystemInfo {
+                    manufacturer: None,
+                    model: None,
+                    product_class: None,
+                    hardware_version: None,
+                    software_version: None,
+                    uptime_seconds: None,
+                    wan: Some(wan),
+                }),
+                (None, None) => None,
+            };
+            let states = futures::future::join_all(fetched.readings.iter().map(|reading| async {
+                if reading.power_controllable {
+                    fetch_switch_state(&client, base, &sid, &reading.ain).await
+                } else {
+                    Ok(None)
+                }
+            }))
+            .await;
+            for (reading, state) in fetched.readings.iter_mut().zip(states) {
+                if reading.power_controllable {
+                    if let Err(error) = &state {
+                        fetched.device_diagnostics.insert(normalize_ain_for_selection(&reading.ain), error.clone());
+                    }
+                    reading.power_state = state.unwrap_or(None);
+                }
+            }
+            Ok::<FritzFetchResult, String>(fetched)
+        }
+        .await;
+        match fritz_result {
+            Ok(fetched) => result = fetched,
+            Err(error) => {
+                crate::diagnostics::warn("FRITZ device request failed; see applet diagnostics");
+                fritz_error = Some(error);
+            }
+        }
+    }
+
+    if !selected_tasmota.is_empty() {
+        match crate::tasmota::known_devices(
+            settings.tasmota_username.clone(),
+            settings.tasmota_password.clone(),
+            settings.url.clone(),
+        )
+        .await
+        {
+            Ok(devices) => {
+                let wanted: HashSet<String> = selected_tasmota
+                    .iter()
+                    .map(|id| normalize_ain_for_selection(id))
+                    .collect();
+                let devices: Vec<_> = devices
+                    .into_iter()
+                    .filter(|device| wanted.contains(&normalize_ain_for_selection(&device.id)))
+                    .collect();
+                // The persisted selection can contain devices that are missing
+                // from the current Tasmota address cache. Preserve their identity
+                // so the UI can display each device as inactive individually.
+                let available_ids: HashSet<String> = devices
+                    .iter()
+                    .map(|device| normalize_ain_for_selection(&device.id))
+                    .collect();
+                for ain in &selected_tasmota {
+                    if !available_ids.contains(&normalize_ain_for_selection(ain)) {
+                        let name = settings
+                            .known_devices
+                            .iter()
+                            .find(|device| {
+                                normalize_ain_for_selection(&device.ain)
+                                    == normalize_ain_for_selection(ain)
+                            })
+                            .map(|device| device.name.clone())
+                            .unwrap_or_else(|| ain.clone());
+                        result.device_diagnostics.insert(normalize_ain_for_selection(ain), "Device absent from Tasmota address cache".into());
+                        result.missing_devices.push((ain.clone(), name));
+                    }
+                }
+                let (readings, errors) = crate::tasmota::fetch_readings(
+                    &devices,
+                    &settings.tasmota_username,
+                    &settings.tasmota_password,
+                )
+                .await;
+                for reading in readings {
+                    if let Some(date) = reading.energy_date {
+                        let mut daily_wh = Vec::new();
+                        if let Some(value) = reading.energy_today_wh {
+                            daily_wh.push((date, value));
+                        }
+                        if let Some(previous) = date.pred_opt()
+                            && let Some(value) = reading.energy_yesterday_wh
+                        {
+                            daily_wh.push((previous, value));
+                        }
+                        if !daily_wh.is_empty() {
+                            result.native_history.push(FritzNativeHistory {
+                                ain: normalize_ain_for_selection(&reading.id),
+                                daily_wh,
+                            });
+                        }
+                    }
+                    result.readings.push(FritzReading {
+                        ain: reading.id,
+                        name: reading.name,
+                        power_w: reading.power_w,
+                        has_power_meter: true,
+                        temperature_c: f64::NAN,
+                        power_state: reading.power_state,
+                        power_controllable: true,
+                        power_toggle_allowed: true,
+                    });
+                }
+                for (id, name, error) in errors {
+                    result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
+                    result.missing_devices.push((id, name));
+                }
+                if result.missing_devices.iter().any(|(ain, _)| {
+                    wanted.contains(&normalize_ain_for_selection(ain))
+                }) {
+                    // Refresh mDNS addresses for the next minute's retry, while
+                    // retaining cached identities for currently unreachable plugs.
+                    crate::tasmota::refresh_addresses_for_recovery(
+                        settings.tasmota_username.clone(),
+                        settings.tasmota_password.clone(),
+                        settings.url.clone(),
+                    )
+                    .await;
+                }
+            }
+            Err(error) => {
+                result.tasmota_error = Some(error.clone());
+                if selected_fritz.is_empty() {
+                    // No usable Tasmota inventory at all: surface a connection error,
+                    // rather than declaring all devices inactive without probing.
+                    fritz_error = Some(error);
+                } else {
+                    // The FRITZ!Box readings are independent of Tasmota discovery.
+                    // A cache/discovery error does not establish which plug is offline.
+                    crate::diagnostics::warn(format!("Could not resolve cached Tasmota devices: {error}"));
+                }
+            }
+        }
+    }
+
+    result.fritz_error = fritz_error.clone();
+    if let Some(error) = fritz_error.as_ref()
+        && !result.readings.is_empty()
+        && !selected_fritz.is_empty()
+    {
+        // A router-level error must not be mistaken for a confirmed device
+        // outage. Keep the Tasmota readings, and report the router separately.
+        crate::diagnostics::warn(format!("FRITZ!Box readings unavailable: {error}"));
+    }
+
+    if result.readings.is_empty()
+        && !result.missing_devices.iter().any(|(ain, _)| {
+            selected_positions.contains_key(&normalize_ain_for_selection(ain))
+        })
+    {
+        return Err(
+            fritz_error.unwrap_or_else(|| "No selected devices returned usable readings".into())
+        );
+    }
+    result.readings.sort_by_key(|reading| {
+        selected_positions
+            .get(&normalize_ain_for_selection(&reading.ain))
+            .copied()
+            .unwrap_or(usize::MAX)
+    });
+    crate::diagnostics::debug(format!(
+        "device refresh completed (readings: {}, missing: {})",
+        result.readings.len(),
+        result.missing_devices.len()
+    ));
+    Ok(result)
+}
+
+pub async fn set_device_power(ain: String, on: bool) -> Result<(), String> {
+    if crate::device::is_tasmota(&ain) {
+        let settings = FritzSettings::load()?;
+        let devices = crate::tasmota::known_devices(
+            settings.tasmota_username.clone(),
+            settings.tasmota_password.clone(),
+            settings.url.clone(),
+        )
+        .await?;
+        let wanted = normalize_ain_for_selection(&ain);
+        let device = devices
+            .into_iter()
+            .find(|device| normalize_ain_for_selection(&device.id) == wanted)
+            .ok_or_else(|| {
+                "Tasmota device is no longer discoverable on the local network".to_string()
+            })?;
+        return crate::tasmota::set_power(
+            &device,
+            on,
+            &settings.tasmota_username,
+            &settings.tasmota_password,
+        )
+        .await;
+    }
+
+    let settings = FritzSettings::load()?;
+    validate_settings(&settings, false)?;
+    let (client, sid) = authenticated_client(&settings).await?;
+    let base = settings.url.trim_end_matches('/');
+    let command = if on { "setswitchon" } else { "setswitchoff" };
+    let response = client
+        .get(format!("{base}/webservices/homeautoswitch.lua"))
+        .query(&[
+            ("sid", sid.as_str()),
+            ("switchcmd", command),
+            ("ain", ain.as_str()),
+        ])
+        .send()
+        .await
+        .map_err(|error| format!("FRITZ!Box power command failed: {error}"))?;
+    let body = read_xml_response(response, "FRITZ!Box power command failed").await?;
+    if !switch_command_response_matches(&body, on) {
+        return Err(format!(
+            "FRITZ!Box rejected the power command: {}",
+            body.trim()
+        ));
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut last_error = None;
+    while Instant::now() < deadline {
+        match fetch_switch_state(&client, base, &sid, &ain).await {
+            Ok(Some(state)) if state == on => return Ok(()),
+            Ok(_) => {}
+            Err(error) => last_error = Some(error),
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    Err(match last_error {
+        Some(error) => format!(
+            "Timed out waiting for the device to turn {} (last check: {error})",
+            if on { "on" } else { "off" }
+        ),
+        None => format!(
+            "Timed out waiting for the device to turn {}",
+            if on { "on" } else { "off" }
+        ),
+    })
+}

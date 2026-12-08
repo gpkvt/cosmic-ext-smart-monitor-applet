@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: Semantic version bump
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cosmic-smartenergy-monitor-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish source release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+      BUMP: ${{ inputs.bump_type }}
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Choose next version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 packaging/version.py bump "$BUMP")"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "::error::Release v$version already exists"
+            exit 1
+          fi
+
+      - name: Publish version, tag and release
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Recheck main before publishing. Never publish an outdated revision.
+          git fetch origin main
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
+            echo "::error::main changed during release preparation; release cancelled without retry"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Cargo.toml Cargo.lock
+          git diff --cached --quiet && { echo "::error::Version was not changed"; exit 1; }
+          # Only application changes, without auto-generated commit history.
+          python3 - "$TAG" > "$RUNNER_TEMP/release-notes.md" <<'PY'
+          from pathlib import Path
+          import sys
+
+          tag = sys.argv[1]
+          path = Path("CHANGELOG.md")
+          lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+          heading = f"## {tag}"
+          notes = []
+          if heading in lines:
+              for line in lines[lines.index(heading) + 1:]:
+                  if line.startswith("## "):
+                      break
+                  notes.append(line)
+          body = "\n".join(notes).strip()
+          if not body:
+              print(f"::warning::No release notes for {tag}; publishing without a changelog entry", file=sys.stderr)
+              body = f"Source release {tag}. No version-specific changelog entry is available."
+          print(body)
+          PY
+          git commit -m "chore(release): $TAG"
+          git tag -a "$TAG" -m "COSMIC SmartEnergy Monitor $TAG"
+          # Push the version and tag together together.
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG:refs/tags/$TAG"
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

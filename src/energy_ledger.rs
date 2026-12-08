@@ -1,0 +1,317 @@
+//! Compact calendar-day energy accounting, without retained time series.
+use crate::device::DeviceId;
+use crate::fritz::{FritzReading, Watts};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use chrono::{DateTime, Local, NaiveDate};
+use serde::{Deserialize, Serialize};
+
+pub const MIN_RETENTION_MINUTES: u32 = 1440;
+pub const MAX_RETENTION_MINUTES: u32 = 30 * 1440;
+
+pub fn clamp_retention_minutes(minutes: u32) -> u32 {
+    minutes.clamp(MIN_RETENTION_MINUTES, MAX_RETENTION_MINUTES)
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+struct MeterDay {
+    absolute_wh: f64,
+    export_wh: f64,
+    native_wh: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+struct FlowDay {
+    import_wh: f64,
+    surplus_wh: f64,
+    #[serde(default)]
+    flow_valid: bool,
+    input_range: Option<(i64, i64)>,
+    output_range: Option<(i64, i64)>,
+}
+
+#[derive(Clone, Debug)]
+struct Observation {
+    at: DateTime<Local>,
+    watts: HashMap<DeviceId, Watts>,
+    inputs: HashSet<DeviceId>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct EnergyLedger {
+    // ISO dates are storage keys only; the UI formats dates independently.
+    meters: HashMap<String, BTreeMap<String, MeterDay>>,
+    signed_meters: HashSet<String>,
+    flows: BTreeMap<String, FlowDay>,
+    #[serde(skip)]
+    previous: Option<Observation>,
+}
+
+struct DaySegment {
+    key: String,
+    left: f64,
+    right: f64,
+    hours: f64,
+}
+
+impl DaySegment {
+    /// Integrate positive and negative portions of a linear power interval.
+    fn directional_wh(&self, start: f64, end: f64) -> (f64, f64) {
+        let a = start + (end - start) * self.left;
+        let b = start + (end - start) * self.right;
+        (
+            crate::energy::positive_net_wh(a, b, self.hours),
+            crate::energy::positive_net_wh(-a, -b, self.hours),
+        )
+    }
+}
+
+fn segments(start: DateTime<Local>, end: DateTime<Local>) -> Vec<DaySegment> {
+    let mut segments = Vec::new();
+    let seconds = (end - start).num_milliseconds() as f64 / 1000.0;
+    if seconds <= 0.0 { return segments; }
+    let mut cursor = start;
+    while cursor < end {
+        let Some(next) = cursor.date_naive().succ_opt()
+            .and_then(|date| date.and_hms_opt(0, 0, 0))
+            .and_then(|date| date.and_local_timezone(Local).earliest()) else { break; };
+        let right = end.min(next);
+        if right <= cursor { break; }
+        let left_fraction = (cursor - start).num_milliseconds() as f64 / (seconds * 1000.0);
+        let right_fraction = (right - start).num_milliseconds() as f64 / (seconds * 1000.0);
+        segments.push(DaySegment {
+            key: cursor.date_naive().to_string(),
+            left: left_fraction,
+            right: right_fraction,
+            hours: (right - cursor).num_milliseconds() as f64 / 3_600_000.0,
+        });
+        cursor = right;
+    }
+    segments
+}
+
+fn range_update(range: &mut Option<(i64, i64)>, value: i64) {
+    *range = Some(range.map_or((value, value), |(low, high)| (low.min(value), high.max(value))));
+}
+
+impl EnergyLedger {
+    fn path() -> Result<std::path::PathBuf, String> {
+        let root = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".local/share")))
+            .ok_or("Neither XDG_DATA_HOME nor HOME is set")?;
+        Ok(root.join("cosmic-smartenergy-monitor").join("daily-energy.json"))
+    }
+
+    pub(crate) fn load() -> Self {
+        Self::path().ok().and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok()).unwrap_or_default()
+    }
+
+    fn save(&self) -> Result<(), String> {
+        use std::io::Write;
+        let path = Self::path()?;
+        let parent = path.parent().ok_or("Invalid energy ledger path")?;
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        let temporary = parent.join(format!(".daily-energy.{}.tmp", std::process::id()));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let bytes = serde_json::to_vec(self).map_err(|error| error.to_string())?;
+        let result = options.open(&temporary).and_then(|mut file| {
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&temporary, &path)
+        });
+        if let Err(error) = result {
+            let _ = std::fs::remove_file(temporary);
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+
+    /// Clone only persisted data; observations are never written to disk.
+    fn persistence_snapshot(&self) -> Self {
+        Self {
+            meters: self.meters.clone(),
+            signed_meters: self.signed_meters.clone(),
+            flows: self.flows.clone(),
+            previous: None,
+        }
+    }
+
+    /// Keep a single newest snapshot pending; never block the COSMIC event loop on disk I/O.
+    pub(crate) fn queue_save(&self) {
+        use std::sync::Mutex;
+
+        struct WriterState {
+            running: bool,
+            latest: Option<EnergyLedger>,
+        }
+
+        static PENDING: Mutex<WriterState> = Mutex::new(WriterState {
+            running: false,
+            latest: None,
+        });
+
+        let snapshot = self.persistence_snapshot();
+        let mut pending = PENDING.lock().unwrap_or_else(|error| error.into_inner());
+        pending.latest = Some(snapshot);
+        if pending.running {
+            return;
+        }
+        pending.running = true;
+        drop(pending);
+
+        if let Err(error) = std::thread::Builder::new()
+            .name("energy-ledger-writer".into())
+            .spawn(|| loop {
+                let snapshot = {
+                    let mut pending = PENDING.lock().unwrap_or_else(|error| error.into_inner());
+                    match pending.latest.take() {
+                        Some(snapshot) => snapshot,
+                        None => {
+                            pending.running = false;
+                            return;
+                        }
+                    }
+                };
+                if let Err(error) = snapshot.save() {
+                    crate::diagnostics::warn(format!("Could not save daily energy: {error}"));
+                }
+            })
+        {
+            PENDING.lock().unwrap_or_else(|error| error.into_inner()).running = false;
+            crate::diagnostics::error(format!("Could not start energy ledger writer: {error}"));
+        }
+    }
+
+    pub(crate) fn clear_observation(&mut self) {
+        self.previous = None;
+    }
+
+    pub(crate) fn observe(&mut self, readings: &[FritzReading], inputs: &HashSet<DeviceId>, interval: u32, at: DateTime<Local>) {
+        let watts: HashMap<DeviceId, Watts> = readings.iter().filter_map(|r| r.measured_power().map(|watts| (r.identity(), watts))).collect();
+        for (id, value) in &watts {
+            if value.0 < 0 { self.signed_meters.insert(id.as_str().to_owned()); }
+        }
+        let signed_meters = &self.signed_meters;
+        let generation = |id: &str, value: i64| {
+            if signed_meters.contains(id) { value.saturating_neg().max(0) as f64 }
+            else { value.unsigned_abs() as f64 }
+        };
+        let input_total = watts.iter().filter(|(id, _)| inputs.contains(*id))
+            .map(|(id, value)| generation(id.as_str(), value.0)).sum::<f64>();
+        let output_total = watts.iter().filter(|(id, _)| !inputs.contains(*id))
+            .map(|(_, value)| value.0.unsigned_abs() as f64).sum::<f64>();
+        let flow = self.flows.entry(at.date_naive().to_string()).or_default();
+        if watts.keys().any(|id| inputs.contains(id)) {
+            range_update(&mut flow.input_range, input_total as i64);
+        }
+        if watts.keys().any(|id| !inputs.contains(id)) {
+            range_update(&mut flow.output_range, output_total as i64);
+        }
+        if let Some(previous) = self.previous.take() {
+            let elapsed = (at - previous.at).num_milliseconds();
+            if elapsed > 0 && elapsed <= i64::from(interval.max(30)) * 3000 {
+                let segments = segments(previous.at, at);
+                for (id, end) in &watts {
+                    let Some(start) = previous.watts.get(id) else { continue; };
+                    let start = start.0 as f64;
+                    let end = end.0 as f64;
+                    let days = self.meters.entry(id.as_str().to_owned()).or_default();
+                    for segment in &segments {
+                        let (positive_wh, negative_wh) = segment.directional_wh(start, end);
+                        let day = days.entry(segment.key.clone()).or_default();
+                        day.absolute_wh += positive_wh + negative_wh;
+                        day.export_wh += negative_wh;
+                    }
+                }
+                // Do not infer net flow across missing meters or changed roles.
+                if previous.inputs == *inputs && previous.watts.len() == watts.len()
+                    && watts.keys().all(|id| previous.watts.contains_key(id))
+                    && inputs.iter().all(|id| watts.contains_key(id))
+                    && watts.keys().any(|id| !inputs.contains(id)) {
+                    let net = |samples: &HashMap<DeviceId, Watts>| samples.iter().map(|(id, value)| {
+                        if inputs.contains(id) { -generation(id.as_str(), value.0) }
+                        else { value.0.unsigned_abs() as f64 }
+                    }).sum::<f64>();
+                    let start = net(&previous.watts);
+                    let end = net(&watts);
+                    for segment in &segments {
+                        let (positive_wh, negative_wh) = segment.directional_wh(start, end);
+                        let flow = self.flows.entry(segment.key.clone()).or_default();
+                        flow.flow_valid = true;
+                        flow.import_wh += positive_wh;
+                        flow.surplus_wh += negative_wh;
+                    }
+                }
+            }
+        }
+        self.previous = Some(Observation { at, watts, inputs: inputs.clone() });
+        self.prune(at.date_naive(), 30);
+    }
+
+
+    pub(crate) fn native_day(&mut self, id: &str, date: NaiveDate, wh: f64) {
+        if wh.is_finite() && wh >= 0.0 {
+            self.meters.entry(DeviceId::parse(id).into_key()).or_default()
+                .entry(date.to_string()).or_default().native_wh = Some(wh);
+        }
+    }
+
+    pub(crate) fn daily(&self, inputs: &HashSet<DeviceId>, selected: Option<&HashSet<String>>, today: NaiveDate)
+        -> Vec<(NaiveDate, Option<f64>, Option<f64>)> {
+        let selected = selected.map(crate::device::selection_ids);
+        let meters: Vec<_> = self.meters.iter().filter_map(|(id, days)| {
+            let identity = DeviceId::parse(id);
+            if selected.as_ref().is_some_and(|ids| !ids.contains(&identity)) {
+                return None;
+            }
+            Some((id, days, inputs.contains(&identity)))
+        }).collect();
+
+        (0..7).rev().map(|offset| {
+            let date = today - chrono::Duration::days(offset);
+            let key = date.to_string();
+            let (mut input, mut output) = (None, None);
+            for &(id, days, is_input) in &meters {
+                let Some(day) = days.get(&key) else { continue; };
+                let wh = day.native_wh.unwrap_or_else(|| if is_input && self.signed_meters.contains(id) { day.export_wh } else { day.absolute_wh });
+                let total = if is_input { &mut input } else { &mut output };
+                *total = Some(total.unwrap_or(0.0) + wh);
+            }
+            (date, input, output)
+        }).collect()
+    }
+
+    pub(crate) fn flow(&self, today: NaiveDate, surplus: bool) -> BTreeMap<NaiveDate, f64> {
+        (0..7).filter_map(|offset| {
+            let date = today - chrono::Duration::days(offset);
+            let flow = self.flows.get(&date.to_string())?;
+            if !flow.flow_valid { return None; }
+            Some((date, if surplus { flow.surplus_wh } else { flow.import_wh }))
+        }).collect()
+    }
+
+    pub(crate) fn ranges(&self, today: NaiveDate) -> (Option<(i64, i64)>, Option<(i64, i64)>) {
+        self.flows.get(&today.to_string()).map(|day| (day.output_range, day.input_range)).unwrap_or_default()
+    }
+
+    /// Apply the configured retention period to whole calendar days.
+    pub(crate) fn prune_to_retention(&mut self, today: NaiveDate, minutes: u32) {
+        self.prune(today, i64::from(clamp_retention_minutes(minutes).div_ceil(1440)));
+    }
+
+    pub(crate) fn prune(&mut self, today: NaiveDate, days: i64) {
+        let first = (today - chrono::Duration::days(days.clamp(1, 30) - 1)).to_string();
+        let last = today.to_string();
+        self.meters.retain(|_, records| {
+            records.retain(|date, _| date >= &first && date <= &last);
+            !records.is_empty()
+        });
+        self.flows.retain(|date, _| date >= &first && date <= &last);
+    }
+}

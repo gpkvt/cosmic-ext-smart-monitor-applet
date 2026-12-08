@@ -1,0 +1,6 @@
+Release request: v3.0.4
+Bump: patch
+Source: main
+Reason: retry release with safe main-drift recovery
+Requested: 2026-11-22
+Revision: 6

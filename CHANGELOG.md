@@ -1,0 +1,129 @@
+# Changelog
+
+## v0.10.0
+
+- Added a configurable temperature overview for FRITZ!SmartHome, Tasmota, Hue and Netatmo devices.
+- Added persistent per-device visibility, ordering and indoor/outdoor classification, with separate averages in the collapsed popup.
+- Synchronized temperature classification across device settings and the weather temperature source.
+- Display temperatures consistently with one decimal place.
+- Improved temperature settings with native COSMIC buttons and aligned ordering controls.
+
+## v0.9.99
+
+- Fixed the headless installation UID guards so root invocations skip user-service installation and user systemd operations.
+- Renamed the applet to COSMIC SmartEnergy Monitor to reflect its multiple device integrations.
+- Simplified monitoring and energy accounting around daily totals and native device counters.
+- Removed obsolete local time-series storage.
+- Improved popup responsiveness and avoided unnecessary hidden-section rendering.
+- Unified provider polling policies and settings handling.
+- Switched translations to Fluent, retaining English and German.
+
+## v3.1.2 (Alpha)
+
+- Made weather details collapsible and unified the compact weather header with other menu sections.
+- Added compact weather errors, automatic retries and immediate manual recovery.
+- Kept configured outdoor sensor temperatures visible during weather outages.
+- Added Daily Energy to menu ordering and visibility settings.
+- Moved history retention and temperature unit settings into existing settings sections.
+- Reduced panel icon and text spacing.
+
+## v3.0.5 (Alpha)
+
+- Removed quick settings and copy buttons.
+
+- Reduced popup latency and limited local history to 30 days, with background disk writes.
+
+- Removed graphs and weather photographs to reduce resource usage.
+- Added global notification muting and a 15-minute alert cooldown.
+
+## v3.0.4 (Alpha)
+
+- Improved daily energy totals using FRITZ!Box and Tasmota history.
+- Fixed today's and yesterday's energy values and history date ranges.
+- Fixed power history after laptop suspend.
+- Corrected solar energy calculations and input-device defaults.
+- Expanded JSON exports with device readings and history.
+- Improved panel text rendering and weather photos.
+- Added Netatmo sensors, alerts and air pollution readings.
+- Added headless monitoring and Prometheus metrics.
+- Added support for more FRITZ!Box smart-home devices.
+- Added configurable history retention.
+
+## v3.0.1 (Alpha)
+
+### Fixed
+
+- Expanded the applet menu to use the available screen height.
+- Restored Wikimedia Commons photo credits and source links.
+
+## v3.0.0 (Alpha)
+
+### Added
+
+- Added Philips Hue Bridge support for lights, motion sensors, temperature and light levels.
+- Added Hue device switches, histories and temperature alerts.
+
+### Fixed
+
+- Improved COSMIC panel stability and prevented unintended hover-triggered menu actions.
+
+## v2.x changes (Alpha)
+
+### Added
+
+- Added automatic Hue Bridge discovery and improved pairing.
+- Integrated Hue devices into the unified device list and settings.
+- Added Hue sensor readings to the average temperature.
+- Added input/output power and energy history graphs, daily percentages and low/high readings.
+- Added per-device outdoor temperature selection.
+- Added panel tooltips with device names and reading details.
+- Added inactive-device detection, retries and notifications.
+- Added independent collapsible graphs with saved expansion states.
+- Added section and device copy buttons.
+
+### Improved
+
+- Redesigned power summaries, graph layouts and sortable device columns.
+- Simplified device row actions and consolidated Hue device listings.
+- Added separate power and temperature columns in the device list.
+- Improved panel sizing, spacing and alignment in one-line and two-line modes.
+- Improved weather image rotation and countdown indicators.
+- Reduced CPU and memory usage when displaying weather photos and animations.
+- Simplified weather details and graph time labels.
+- Preserved collapsed sections and device order after restart.
+
+### Fixed
+
+- Prevented Wayland popup conflicts and accidental hover-triggered actions.
+- Fixed valid power-history readings disappearing after restart.
+- Fixed stale readings remaining visible after failed refreshes.
+- Fixed panel items expanding beyond the available width.
+- Fixed weather background refreshes failing with a single image.
+- Corrected solar controls when no input device is configured.
+
+## v1.x changes (Alpha)
+
+### Added
+
+- Added a first-run setup assistant.
+- Added animated solar and grid power-flow visualization.
+- Added one-click app updates in Diagnostics.
+- Added a Diagnostics activity timeline.
+- Added an outdoor-temperature option using a FRITZ!Box sensor.
+- Added a weather image refresh countdown.
+
+### Improved
+
+- Redesigned settings into clearer categories and added translations.
+- Improved single-line and two-line panel alignment and typography.
+- Added separate forecast high/low temperature lines.
+- Made history graphs collapsible and saved their state.
+- Added min/max/current values and axes to graphs.
+- Improved Wikimedia Commons background images and photo opacity.
+- Reduced weather slideshow CPU usage.
+
+### Fixed
+
+- Fixed spacing, alignment and icon sizing in two-line panel mode.
+- Fixed panel readings disappearing when the applet grew too wide.
+- Fixed TLS diagnostics indicators.

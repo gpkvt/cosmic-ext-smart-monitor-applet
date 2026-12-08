@@ -1,0 +1,16 @@
+[Unit]
+Description=COSMIC SmartEnergy Monitor (headless Prometheus exporter)
+After=network.target
+Documentation=https://github.com/gpkvt/cosmic-ext-fritzsmart-monitor-applet#readme
+
+[Service]
+Type=simple
+# This non-GUI user service uses the endpoint enabled in the saved user config.
+# Run cosmic-smartenergy-monitor --headless --setup to configure it first.
+ExecStart=/usr/bin/cosmic-smartenergy-monitor --headless
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

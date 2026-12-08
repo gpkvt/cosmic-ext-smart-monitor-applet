@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.gpkvt.CosmicSmartEnergyMonitor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <project_group>COSMIC</project_group>
+  <name>COSMIC SmartEnergy Monitor</name>
+  <summary>Power, energy and environmental monitoring for COSMIC</summary>
+  <developer id="com.gpkvt">
+    <name>gpkvt</name>
+  </developer>
+  <url type="homepage">https://github.com/gpkvt/cosmic-ext-fritzsmart-monitor-applet</url>
+  <url type="bugtracker">https://github.com/gpkvt/cosmic-ext-fritzsmart-monitor-applet/issues</url>
+  <description>
+    <p>A native COSMIC panel applet for monitoring power and energy from FRITZ!Box Smart Home and Tasmota devices, environmental readings from Philips Hue and Netatmo sensors, and optional OpenWeatherMap data.</p>
+    <p>Show live power and temperature readings in the COSMIC panel, monitor multiple selected devices, review daily energy totals, receive configurable temperature alerts, and switch compatible devices directly from the popup.</p>
+  </description>
+  <launchable type="desktop-id">com.gpkvt.CosmicSmartEnergyMonitor.desktop</launchable>
+  <icon type="stock">com.gpkvt.CosmicSmartEnergyMonitor</icon>
+  <provides>
+    <binary>cosmic-smartenergy-monitor</binary>
+    <id>com.system76.CosmicApplet</id>
+  </provides>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>COSMIC</keyword>
+    <keyword>FRITZ!Box</keyword>
+    <keyword>Smart Home</keyword>
+    <keyword>Tasmota</keyword>
+    <keyword>Hue</keyword>
+    <keyword>Netatmo</keyword>
+    <keyword>power</keyword>
+    <keyword>energy</keyword>
+    <keyword>temperature</keyword>
+    <keyword>monitor</keyword>
+  </keywords>
+  <releases>
+    <release version="0.6.3" date="2026-11-16">
+      <description><p>Improve panel readability with Celsius units, right-edge padding, and tighter icon-to-value spacing.</p></description>
+    </release>
+    <release version="0.6.2" date="2026-11-16">
+      <description><p>Improve weather presentation and diagnostics, including a consistently aligned weather image header and image attribution.</p></description>
+    </release>
+    <release version="0.6.1" date="2026-11-16">
+      <description><p>Restore the weather menu layout to its pre-PR #143 design.</p></description>
+    </release>
+    <release version="0.3.0" date="2026-11-16">
+      <description><p>Major feature and usability update.</p></description>
+    </release>
+    <release version="0.2.10" date="2026-11-15">
+      <description>
+        <p>Install complete AppStream metadata for COSMIC app discovery.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

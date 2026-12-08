@@ -1,0 +1,208 @@
+use super::environment::format_temperature;
+use crate::fritz::{FritzDevice, FritzReading, TemperatureAlertThresholds};
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+pub(super) fn device_matches_search(device: &FritzDevice, query: &str) -> bool {
+    let query = query.trim();
+    query.is_empty()
+        || device.name.to_lowercase().contains(&query.to_lowercase())
+        || device.ain.to_lowercase().contains(&query.to_lowercase())
+}
+
+/// Alert only after a measured safe -> high transition, never for first samples
+/// or measurements missing because a station is offline.
+pub(super) fn netatmo_co2_above_limit(ppm: Option<f64>, threshold: u16) -> Option<bool> {
+    ppm.filter(|value| value.is_finite() && *value >= 0.0)
+        .map(|value| value > f64::from(threshold))
+}
+
+pub(super) fn notify_netatmo_co2_alert(name: &str, ppm: f64, threshold: u16) {
+    let _ = notify_rust::Notification::new()
+        .summary(&format!("High CO₂: {name}"))
+        .body(&format!(
+            "{ppm:.0} ppm (limit: {threshold} ppm). Ventilate the room."
+        ))
+        .show();
+}
+
+pub(super) fn temperature_outside_limits(temperature: f64, thresholds: TemperatureAlertThresholds) -> bool {
+    temperature > f64::from(thresholds.high_c) || temperature < f64::from(thresholds.low_c)
+}
+
+const NOTIFICATION_COOLDOWN: Duration = Duration::from_secs(15 * 60);
+
+pub(super) fn allow_notification(muted: bool, times: &mut HashMap<String, Instant>, key: String, now: Instant) -> bool {
+    if muted || times.get(&key).is_some_and(|last| now.saturating_duration_since(*last) < NOTIFICATION_COOLDOWN) {
+        return false;
+    }
+    times.insert(key, now);
+    true
+}
+
+pub(super) fn should_notify_temperature_alert(
+    previously_outside: Option<bool>,
+    currently_outside: bool,
+) -> bool {
+    previously_outside == Some(false) && currently_outside
+}
+
+pub(super) fn newly_missing_devices(
+    previously_missing: &mut HashSet<String>,
+    missing_devices: &[(String, String)],
+    pending_targets: &HashMap<String, bool>,
+) -> Vec<String> {
+    let current: HashSet<String> = missing_devices
+        .iter()
+        .map(|(ain, _)| crate::fritz::canonical_device_key(ain))
+        .collect();
+    let newly_missing = missing_devices
+        .iter()
+        .filter(|(ain, _)| {
+            let key = crate::fritz::canonical_device_key(ain);
+            !previously_missing.contains(&key) && !pending_targets.contains_key(&key)
+        })
+        .map(|(_, name)| name.clone())
+        .collect();
+    // Track all missing devices, including intentionally switching ones, so
+    // a transient transition does not trigger a delayed duplicate notification.
+    *previously_missing = current;
+    newly_missing
+}
+
+/// Return only persisted, selected and confirmed-missing metered devices.
+/// A pending/failed refresh is not proof that every saved device is inactive,
+/// and a live reading always wins over an obsolete missing-device marker.
+pub(super) fn inactive_saved_device_ids(
+    devices: &[FritzDevice],
+    selected_ains: &[String],
+    missing_ains: &HashSet<String>,
+    readings: &[FritzReading],
+) -> Vec<String> {
+    let selected: HashSet<String> = selected_ains
+        .iter()
+        .map(|id| crate::fritz::canonical_device_key(id))
+        .collect();
+    let live: HashSet<String> = readings
+        .iter()
+        .map(|reading| crate::fritz::canonical_device_key(&reading.ain))
+        .collect();
+    devices
+        .iter()
+        .filter(|device| {
+            let id = crate::fritz::canonical_device_key(&device.ain);
+            selected.contains(&id) && missing_ains.contains(&id) && !live.contains(&id)
+        })
+        .map(|device| device.ain.clone())
+        .collect()
+}
+
+pub(super) fn clear_confirmed_power_changes(
+    pending_targets: &mut HashMap<String, bool>,
+    readings: &[FritzReading],
+) {
+    pending_targets.retain(|ain, requested| {
+        !readings.iter().any(|reading| {
+            crate::fritz::normalize_ain_for_selection(&reading.ain) == ain.as_str()
+                && reading.power_state == Some(*requested)
+        })
+    });
+}
+
+pub(super) fn notify_new_devices(names: &[String]) {
+    if names.is_empty() {
+        return;
+    }
+    let body = names.join("\n");
+    let _ = notify_rust::Notification::new()
+        .summary(if names.len() == 1 {
+            "New device discovered"
+        } else {
+            "New devices discovered"
+        })
+        .body(&body)
+        .show();
+}
+
+pub(super) fn notify_missing_devices(names: &[String], language: &str) {
+    if names.is_empty() {
+        return;
+    }
+    let body = names.join("\n");
+    let _ = notify_rust::Notification::new()
+        .summary(if names.len() == 1 {
+            crate::i18n::tr(language, "Device moved to inactive list")
+        } else {
+            crate::i18n::tr(language, "Devices moved to inactive list")
+        })
+        .body(&body)
+        .show();
+}
+
+pub(super) fn recovered_device_names(
+    previously_missing: &HashSet<String>,
+    readings: &[FritzReading],
+) -> Vec<String> {
+    readings
+        .iter()
+        .filter(|reading| {
+            previously_missing.contains(&crate::fritz::canonical_device_key(&reading.ain))
+        })
+        .map(|reading| reading.name.clone())
+        .collect()
+}
+
+pub(super) fn notify_recovered_devices(names: &[String], language: &str) {
+    if names.is_empty() {
+        return;
+    }
+    let body = names.join("\n");
+    let _ = notify_rust::Notification::new()
+        .summary(if names.len() == 1 {
+            crate::i18n::tr(language, "Device restored to active list")
+        } else {
+            crate::i18n::tr(language, "Devices restored to active list")
+        })
+        .body(&body)
+        .show();
+}
+
+/// Recheck inactive devices at least every minute, independent of the normal refresh setting.
+pub(super) fn refresh_interval_with_inactive_devices(configured_seconds: u32, has_inactive: bool) -> u64 {
+    crate::monitoring::device_refresh_delay(configured_seconds, has_inactive).as_secs()
+}
+
+pub(super) fn notify_temperature_alert(
+    name: &str,
+    temperature: f64,
+    thresholds: TemperatureAlertThresholds,
+    language: &str,
+    unit: &str,
+) {
+    let (summary, body) = if temperature > f64::from(thresholds.high_c) {
+        (
+            format!("{}: {name}", crate::i18n::tr(language, "High temperature")),
+            format!(
+                "{} ({}: {})",
+                format_temperature(temperature, unit),
+                crate::i18n::tr(language, "maximum"),
+                format_temperature(f64::from(thresholds.high_c), unit)
+            ),
+        )
+    } else {
+        (
+            format!("{}: {name}", crate::i18n::tr(language, "Low temperature")),
+            format!(
+                "{} ({}: {})",
+                format_temperature(temperature, unit),
+                crate::i18n::tr(language, "minimum"),
+                format_temperature(f64::from(thresholds.low_c), unit)
+            ),
+        )
+    };
+    // A missing notification service must never interrupt data refreshes.
+    let _ = notify_rust::Notification::new()
+        .summary(&summary)
+        .body(&body)
+        .show();
+}

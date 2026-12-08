@@ -1,0 +1,54 @@
+//! Shared device identity and provider classification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Provider {
+    Fritz,
+    Tasmota,
+    HueLight,
+    HueSensor,
+    Netatmo,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct DeviceId {
+    pub provider: Provider,
+    key: String,
+}
+
+impl DeviceId {
+    pub(crate) fn parse(value: &str) -> Self {
+        let key = selection_key(value).to_ascii_uppercase();
+        let provider = if key.starts_with("TASMOTA") {
+            Provider::Tasmota
+        } else if key.starts_with("HUELIGHT") {
+            Provider::HueLight
+        } else if key.starts_with("HUESENSOR") {
+            Provider::HueSensor
+        } else if key.starts_with("NETATMO") {
+            Provider::Netatmo
+        } else {
+            Provider::Fritz
+        };
+        Self { provider, key }
+    }
+
+    pub(crate) fn as_str(&self) -> &str { &self.key }
+
+    /// Keep persisted identity keys compatible with existing layouts.
+    pub(crate) fn into_key(self) -> String {
+        self.key
+    }
+}
+
+/// Index external selection keys once at the boundary of a calculation.
+pub(crate) fn selection_ids(selection: &std::collections::HashSet<String>) -> std::collections::HashSet<DeviceId> {
+    selection.iter().map(|key| DeviceId::parse(key)).collect()
+}
+
+/// Selection keys retain their original case.
+pub(crate) fn selection_key(value: &str) -> String {
+    value.chars().filter(|character| character.is_ascii_alphanumeric()).collect()
+}
+
+pub(crate) fn is_tasmota(value: &str) -> bool {
+    DeviceId::parse(value).provider == Provider::Tasmota
+}
