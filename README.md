@@ -179,7 +179,3 @@ For updates and help, see [release notes](CHANGELOG.md) and [report an issue](ht
 ## License and trademarks
 
 Licensed under the [MIT License](LICENSE). COSMIC SmartEnergy Monitor is a community project **not affiliated with, sponsored, approved or endorsed by FRITZ! GmbH, Philips Hue, Netatmo or their manufacturers**. FRITZ!, FRITZ!Box, Philips Hue, Netatmo and related names are trademarks of their respective owners and are used solely to identify compatibility.
-
-### Metered internet connections
-
-When NetworkManager reports a metered (including guessed metered) connection, automatic Netatmo, OpenWeatherMap and Open-Meteo polling is scheduled no more frequently than once per hour per integration. Longer configured intervals are retained. The status is sampled before cloud requests; a connection change may therefore take until the next request to affect scheduling. Automatic FRITZ!, Tasmota and Hue polling is also limited to at least five minutes between requests, including inactive-device retries. This applies to metered connections even when devices are reached through a VPN; VPN use alone does not reduce polling frequency. Longer configured intervals are retained. Manual refreshes remain available. Detection uses the system `busctl` command; if NetworkManager or the command is unavailable, normal configured polling applies.
