@@ -729,7 +729,6 @@ impl AppModel {
                     item,
                     move_up,
                     self.settings.panel_multiline,
-                    self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature,
                 ) {
                     self.schedule_settings_save();
                 }

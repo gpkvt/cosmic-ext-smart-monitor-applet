@@ -23,8 +23,6 @@ impl AppModel {
             "-- W".to_string()
         };
         let temperature = self.live.temperature.map(|value| format_temperature(value, &self.settings.temperature_unit));
-        let split_temperature = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
-        let split_humidity = self.settings.panel_average_humidity && self.settings.panel_exclude_outdoor_humidity;
         let input_power = self.live.power.has_input.then(|| format!("{} W", input_display_power_w(self.live.power.input_w)));
 
         // Keep the configured panel font size in both single-line and
@@ -209,7 +207,7 @@ impl AppModel {
             temperature.as_deref().unwrap_or_default(),
         );
         let power_pair_width = pair_width(&power, input_power.as_deref().unwrap_or_default());
-        let weather_standalone = split_temperature || !panel_item_is_visible(&self.settings.hidden_panel_items, "temperature");
+        let weather_standalone = !panel_item_is_visible(&self.settings.hidden_panel_items, "temperature") || temperature.is_none();
         if weather_panel_visible && let Some(weather_temperature) = weather_temperature {
             panel_items.push((
                 "weather",
@@ -349,59 +347,38 @@ impl AppModel {
             }
         }
         let tr = |key| crate::i18n::tr(&self.settings.language, key);
-        for (id, label, average, split, first, second, name) in [
-            ("temperature", "Temperature", self.settings.panel_average_temperature, split_temperature,
-                temperature, self.live.outdoor_temperature.map(|v| format_temperature(v, &self.settings.temperature_unit)), self.live.primary_name.as_ref()),
-            ("humidity", "Humidity", self.settings.panel_average_humidity, split_humidity,
-                self.live.humidity.map(|v| format!("{v:.0}%")), self.live.outdoor_humidity.map(|v| format!("{v:.0}%")), self.live.humidity_name.as_ref()),
+        for (id, label, average, exclude_outdoor, value, name) in [
+            ("temperature", "Temperature", self.settings.panel_average_temperature,
+                self.settings.panel_exclude_outdoor_temperature, temperature, self.live.primary_name.as_ref()),
+            ("humidity", "Humidity", self.settings.panel_average_humidity,
+                self.settings.panel_exclude_outdoor_humidity, self.live.humidity.map(|v| format!("{v:.0}%")), self.live.humidity_name.as_ref()),
         ] {
             if !panel_item_is_enabled(&self.settings, id) {
                 continue;
             }
-            let width = if id == "temperature" && !split {
-                temperature_pair_width
+            let Some(value) = value else { continue };
+            let tall = id == "temperature" && self.settings.panel_multiline && !weather_panel_visible;
+            let tooltip = if average && exclude_outdoor {
+                format!("{} · {} · {}", tr(label), tr("Indoor"), tr("Average sensor readings"))
+            } else if average {
+                format!("{} · {}", tr(label), tr("Average sensor readings"))
             } else {
-                pair_width(first.as_deref().unwrap_or_default(), second.as_deref().unwrap_or_default())
+                name.cloned().unwrap_or_else(|| tr(label).to_owned())
             };
-            let mut rows = [("Indoor", "go-home-symbolic", first), ("Outdoor", "weather-clear-symbolic", second)]
-                .into_iter().filter_map(|(location, location_icon, value)| {
-                    let value = value?;
-                    let tall = id == "temperature" && !split && self.settings.panel_multiline && !weather_panel_visible;
-                    let tooltip = if split {
-                        format!("{} · {}", tr(label), tr(location))
-                    } else if average {
-                        format!("{} · {}", tr(label), tr("Average sensor readings"))
-                    } else {
-                        name.cloned().unwrap_or_else(|| tr(label).to_owned())
-                    };
-                    let icon: cosmic::Element<'static, Message> = if split {
-                        widget::icon::from_name(location_icon).size(10).into()
-                    } else if id == "temperature" {
-                        widget::svg(widget::svg::Handle::from_memory(
-                            br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"/><path d="M12 11v6"/></svg>"#.to_vec(),
-                        )).width(if tall { 28 } else { 16 })
-                            .height(if tall { 28 } else { 16 })
-                            .class(cosmic::theme::Svg::custom(|theme| cosmic::iced::widget::svg::Style {
-                                color: Some(theme.cosmic().on_bg_color().into()),
-                            })).into()
-                    } else {
-                        widget::icon::from_name("weather-showers-symbolic").size(10).into()
-                    };
-                    Some(panel_item(tooltip, Some(icon),
-                        panel_value_with_width(panel_value_with_unit(value, tall), width), tall))
-                });
-            if let Some(first) = rows.next() {
-                let item = match rows.next() {
-                    Some(second) if self.settings.panel_multiline => widget::Column::new()
-                        .spacing(0).align_x(cosmic::iced::Alignment::Start)
-                        .push(first).push(second).into(),
-                    Some(second) => widget::Row::new().spacing(4)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(first).push(second).into(),
-                    None => first,
-                };
-                panel_items.push((id, item));
-            }
+            let icon: cosmic::Element<'static, Message> = if id == "temperature" {
+                widget::svg(widget::svg::Handle::from_memory(
+                    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"/><path d="M12 11v6"/></svg>"#.to_vec(),
+                )).width(if tall { 28 } else { 16 })
+                    .height(if tall { 28 } else { 16 })
+                    .class(cosmic::theme::Svg::custom(|theme| cosmic::iced::widget::svg::Style {
+                        color: Some(theme.cosmic().on_bg_color().into()),
+                    })).into()
+            } else {
+                widget::icon::from_name("weather-showers-symbolic").size(10).into()
+            };
+            let width = if id == "temperature" { temperature_pair_width } else { 0.0 };
+            panel_items.push((id, panel_item(tooltip, Some(icon),
+                panel_value_with_width(panel_value_with_unit(value, tall), width), tall)));
         }
         // First apply the user's item order. Any readings missing from an older
         // saved order are appended so newly introduced items remain visible.
@@ -445,7 +422,7 @@ impl AppModel {
                 Vec<cosmic::Element<'static, Message>>,
             )> = Vec::new();
             for (id, item) in ordered_panel_items {
-                let key = panel_order_group_key(id, true, split_temperature);
+                let key = panel_order_group_key(id, true);
                 let group_key = (key != id).then_some(key);
                 if let Some(key) = group_key {
                     if let Some((_, members)) = panel_groups
