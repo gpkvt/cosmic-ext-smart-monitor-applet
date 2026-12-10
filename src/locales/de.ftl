@@ -118,6 +118,7 @@ host-temperature-and-fritz-box-hardware-information = Hosttemperatur und FRITZ!B
 hue-application-key = Hue-Anwendungsschlüssel
 hue-s-bridge-certificate-uses-a-bridge-id-instead-of-its-ip-the-hue-only-lan-connection-skips-tls-certificate-checks-use-a-trusted-local-network = Das Hue-Zertifikat verwendet die Bridge-ID statt der IP. Nur die lokale Hue-Verbindung überspringt die TLS-Prüfung; ein vertrauenswürdiges Netz verwenden.
 humidity = Luftfeuchtigkeit
+show-only-average-indoor-humidity = Nur die durchschnittliche Luftfeuchtigkeit der Innengeräte anzeigen.
 indoor-humidity = Luftfeuchtigkeit innen
 outdoor-humidity = Luftfeuchtigkeit außen
 in = ERTRAG

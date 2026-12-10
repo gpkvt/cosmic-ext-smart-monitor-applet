@@ -97,6 +97,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Endpoint health and recent router requests", "endpoint-health-and-recent-router-requests"),
     ("English", "english"),
     ("Exclude outdoor devices", "exclude-outdoor-devices"),
+    ("Show only the average humidity of indoor devices.", "show-only-average-indoor-humidity"),
     ("FORECAST UNAVAILABLE", "forecast-unavailable"),
     ("FRITZ!Box", "fritz-box"),
     ("FRITZ!Box API", "fritz-box-api"),

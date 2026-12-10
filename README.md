@@ -76,7 +76,7 @@ When Prometheus runs in Docker or on another machine, `127.0.0.1` refers to that
 
 **Outdoor temperature source:** In **Settings → Devices**, enable **Outdoor temperature source** on a Netatmo outdoor module (NAModule1) or a supported FRITZ!Box temperature device. Only one source can be active. The selected live value replaces the OpenWeatherMap temperature in the panel and Weather heading. If the source becomes unavailable, the OpenWeatherMap reading is used instead.
 
-**Panel humidity:** Under **Settings → Panel**, enable **Humidity** to show both indoor and outdoor readings. Readings are averages of visible, reachable humidity sensors according to their saved indoor/outdoor location. The existing multiline panel setting stacks the two readings; otherwise they appear on one line. Missing readings are hidden.
+**Panel humidity:** Under **Settings → Panel**, enable **Humidity** to show both indoor and outdoor readings. Readings are averages of visible, reachable humidity sensors according to their saved indoor/outdoor location. Enable **Exclude outdoor devices** under Humidity to display only the indoor average. The existing multiline panel setting stacks the two readings; otherwise they appear on one line. Missing readings are hidden.
 
 **Groups / Rooms:** Create named groups in Settings → Groups / Rooms and assign devices. The popup shows summed available power and average environmental measurements. Expand a group to view its members. A `~` marks a potentially incomplete power total. Groups do not change the global energy calculations.
 

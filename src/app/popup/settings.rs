@@ -310,6 +310,13 @@ impl AppModel {
                         );
                     }
                 }
+                if id == "humidity" {
+                    section = section.add(
+                        widget::settings::item::builder(tr("Exclude outdoor devices"))
+                            .description(tr("Show only the average humidity of indoor devices."))
+                            .toggler(self.settings.panel_exclude_outdoor_humidity, Message::PanelExcludeOutdoorHumidityChanged),
+                    );
+                }
                 content = content.push(widget::settings::section::with_column(section));
             }
         }

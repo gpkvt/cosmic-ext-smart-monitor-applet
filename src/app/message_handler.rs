@@ -1563,6 +1563,10 @@ impl AppModel {
                 self.settings.panel_exclude_outdoor_temperature = value;
                 self.persist_settings();
             }
+            Message::PanelExcludeOutdoorHumidityChanged(value) => {
+                self.settings.panel_exclude_outdoor_humidity = value;
+                self.persist_settings();
+            }
             Message::SolarUncompensatedExportChanged(value) => {
                 self.settings.solar_uncompensated_export = value;
                 self.persist_settings();

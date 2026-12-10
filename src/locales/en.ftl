@@ -84,6 +84,7 @@ enabled = Enabled
 endpoint-health-and-recent-router-requests = Endpoint health and recent router requests
 english = English
 exclude-outdoor-devices = Exclude outdoor devices
+show-only-average-indoor-humidity = Show only the average humidity of indoor devices.
 forecast-unavailable = FORECAST UNAVAILABLE
 fritz-box = FRITZ!Box
 fritz-box-api = FRITZ!Box API
