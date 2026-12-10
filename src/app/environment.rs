@@ -151,7 +151,7 @@ pub(super) fn panel_sensor_value(entry: &TemperatureEntry, metric: &str) -> Opti
     }.filter(|value| value.is_finite())
 }
 
-/// One selected reading, or an arithmetic mean optionally restricted to indoor sensors.
+/// A single reading, an overall mean, or separate indoor and outdoor means.
 fn panel_sensor_values<'a>(
     selected: impl Iterator<Item = (&'a TemperatureEntry, bool)> + Clone,
     metric: &str,
@@ -159,7 +159,7 @@ fn panel_sensor_values<'a>(
     exclude_outdoor: bool,
     device: &str,
     preferred: Option<&str>,
-) -> (Option<f64>, Option<String>) {
+) -> (Option<f64>, Option<f64>, Option<String>) {
     if !average {
         let reading = |entry: &'a TemperatureEntry| {
             panel_sensor_value(entry, metric).map(|value| (entry, value))
@@ -171,15 +171,20 @@ fn panel_sensor_values<'a>(
                 .and_then(|(entry, _)| reading(entry))
                 .or_else(|| selected.clone().find_map(|(entry, _)| reading(entry)))
         };
-        return single.map_or((None, None), |(entry, value)| {
-            (Some(value), Some(entry.name.clone()))
+        return single.map_or((None, None, None), |(entry, value)| {
+            (Some(value), None, Some(entry.name.clone()))
         });
     }
-    let (sum, count) = selected
-        .filter(|(_, outdoor)| !exclude_outdoor || !outdoor)
-        .filter_map(|(entry, _)| panel_sensor_value(entry, metric))
-        .fold((0.0, 0usize), |(sum, count), value| (sum + value, count + 1));
-    ((count > 0).then(|| sum / count as f64), None)
+    let mut totals = [(0.0, 0usize); 2];
+    for (entry, outdoor) in selected {
+        if let Some(value) = panel_sensor_value(entry, metric) {
+            let (sum, count) = &mut totals[usize::from(exclude_outdoor && outdoor)];
+            *sum += value;
+            *count += 1;
+        }
+    }
+    let [first, second] = totals.map(|(sum, count)| (count > 0).then(|| sum / count as f64));
+    (first, second, None)
 }
 
 #[derive(Debug)]
@@ -300,7 +305,9 @@ pub(super) struct LiveValues {
     pub(super) power: crate::energy::LivePower,
     pub(super) flow: Option<crate::energy::EnergyFlow>,
     pub(super) temperature: Option<f64>,
+    pub(super) outdoor_temperature: Option<f64>,
     pub(super) humidity: Option<f64>,
+    pub(super) outdoor_humidity: Option<f64>,
     pub(super) humidity_name: Option<String>,
     pub(super) weather_temperature: Option<f64>,
     pub(super) weather_source_name: Option<String>,
@@ -336,17 +343,17 @@ impl super::AppModel {
             .filter(|entry| panel_sensor_is_selected(&self.settings, entry))
             .map(|entry| (entry, self.settings.temperature_device_is_outdoor(&entry.id)));
         let preferred = primary.map(|r| crate::fritz::canonical_device_key(&r.ain));
-        let (temperature, primary_name) = panel_sensor_values(
+        let (temperature, outdoor_temperature, primary_name) = panel_sensor_values(
             selected.clone(), "temperature", self.settings.panel_average_temperature,
             self.settings.panel_exclude_outdoor_temperature, &self.settings.panel_temperature_device,
             preferred.as_deref(),
         );
-        let (humidity, humidity_name) = panel_sensor_values(
+        let (humidity, outdoor_humidity, humidity_name) = panel_sensor_values(
             selected, "humidity", self.settings.panel_average_humidity,
             self.settings.panel_exclude_outdoor_humidity, &self.settings.panel_humidity_device, None,
         );
         self.live = LiveValues {
-            power, flow: power.flow(), temperature, humidity,
+            power, flow: power.flow(), temperature, outdoor_temperature, humidity, outdoor_humidity,
             humidity_name, weather_temperature: None, weather_source_name: None,
             primary_name, entries, groups,
         };
