@@ -1,10 +1,10 @@
 use crate::fritz::FritzSettings;
 
 /// Group related panel items when the two-line layout is enabled.
-pub(super) fn panel_order_group_key(id: &str, multiline: bool) -> &str {
+pub(super) fn panel_order_group_key(id: &str, multiline: bool, split_temperature: bool) -> &str {
     if multiline {
         match id {
-            "weather" | "temperature" => "weather-temperature",
+            "weather" | "temperature" if !split_temperature => "weather-temperature",
             "power-consumption" | "solar-power" => "power-solar",
             _ => id,
         }
@@ -13,13 +13,13 @@ pub(super) fn panel_order_group_key(id: &str, multiline: bool) -> &str {
     }
 }
 
-pub(super) fn panel_order_groups(order: &[String], multiline: bool) -> Vec<Vec<String>> {
+pub(super) fn panel_order_groups(order: &[String], multiline: bool, split_temperature: bool) -> Vec<Vec<String>> {
     let mut groups: Vec<Vec<String>> = Vec::new();
     for item in order {
-        let key = panel_order_group_key(item, multiline);
+        let key = panel_order_group_key(item, multiline, split_temperature);
         if let Some(group) = groups
             .iter_mut()
-            .find(|group| panel_order_group_key(&group[0], multiline) == key)
+            .find(|group| panel_order_group_key(&group[0], multiline, split_temperature) == key)
         {
             group.push(item.clone());
         } else {
@@ -29,11 +29,11 @@ pub(super) fn panel_order_groups(order: &[String], multiline: bool) -> Vec<Vec<S
     groups
 }
 
-pub(super) fn panel_order_group_leader(order: &[String], item: &str, multiline: bool) -> bool {
+pub(super) fn panel_order_group_leader(order: &[String], item: &str, multiline: bool, split_temperature: bool) -> bool {
     if !multiline {
         return true;
     }
-    panel_order_groups(order, true)
+    panel_order_groups(order, true, split_temperature)
         .iter()
         .any(|group| group.first().is_some_and(|first| first == item))
 }
@@ -43,6 +43,7 @@ pub(super) fn panel_order_move_available(
     item: &str,
     move_up: bool,
     multiline: bool,
+    split_temperature: bool,
 ) -> bool {
     if !multiline {
         let Some(index) = order.iter().position(|existing| existing == item) else {
@@ -55,7 +56,7 @@ pub(super) fn panel_order_move_available(
         };
     }
 
-    let groups = panel_order_groups(order, true);
+    let groups = panel_order_groups(order, true, split_temperature);
     let Some(index) = groups
         .iter()
         .position(|group| group.iter().any(|member| member == item))
@@ -69,7 +70,7 @@ pub(super) fn panel_order_move_available(
     }
 }
 
-pub(super) fn move_panel_order(order: &mut Vec<String>, item: &str, move_up: bool, multiline: bool) -> bool {
+pub(super) fn move_panel_order(order: &mut Vec<String>, item: &str, move_up: bool, multiline: bool, split_temperature: bool) -> bool {
     if !multiline {
         let Some(index) = order.iter().position(|existing| existing == item) else {
             return false;
@@ -88,7 +89,7 @@ pub(super) fn move_panel_order(order: &mut Vec<String>, item: &str, move_up: boo
         return false;
     }
 
-    let mut groups = panel_order_groups(order, true);
+    let mut groups = panel_order_groups(order, true, split_temperature);
     let Some(index) = groups
         .iter()
         .position(|group| group.iter().any(|member| member == item))

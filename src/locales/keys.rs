@@ -149,7 +149,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("INPUT HIGH", "input-high"),
     ("INPUT LOW", "input-low"),
     ("INTERNET BANDWIDTH", "internet-bandwidth"),
-    ("Calculate the average using indoor sensors only.", "ignore-outdoor-sensors-when-calculating-the-average"),
+    ("Exclude outdoor sensors from the indoor average and show their average separately.", "ignore-outdoor-sensors-when-calculating-the-average"),
     ("Illuminance", "illuminance"),
     ("Input device (separate total)", "input-device-separate-total"),
     ("Install update", "install-update"),

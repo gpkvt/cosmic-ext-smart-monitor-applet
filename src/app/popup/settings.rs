@@ -220,6 +220,7 @@ impl AppModel {
             content = content
                 .push(widget::text::title4(tr("Panel items")))
                 .push(widget::text::caption(tr("Choose which readings appear in the panel and arrange their order. Changes are saved automatically.")));
+            let split_temperature = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
             let visible_panel_order: Vec<_> = self
                 .settings
                 .panel_order
@@ -242,7 +243,7 @@ impl AppModel {
                 };
                 let visible = panel_item_is_enabled(&self.settings, id);
                 let show_order_controls = !self.settings.panel_multiline
-                    || panel_order_group_leader(&visible_panel_order_ids, id, true);
+                    || panel_order_group_leader(&visible_panel_order_ids, id, true, split_temperature);
                 let mut controls = widget::Row::new()
                     .spacing(spacing.space_xs)
                     .width(cosmic::iced::Length::Shrink)
@@ -256,6 +257,7 @@ impl AppModel {
                         id,
                         up,
                         self.settings.panel_multiline,
+                        split_temperature,
                     ) {
                         controls = controls.push(icon_action_button(
                             icon,
@@ -310,7 +312,7 @@ impl AppModel {
                             left: f32::from(spacing.space_m + 2 * spacing.space_s),
                         }).add(
                             widget::settings::item::builder(tr("Exclude outdoor devices"))
-                                .description(tr("Calculate the average using indoor sensors only."))
+                                .description(tr("Exclude outdoor sensors from the indoor average and show their average separately."))
                                 .toggler(exclude_outdoor, move |value| Message::PanelExcludeOutdoorSensorsChanged(id, value)),
                         );
                     } else {

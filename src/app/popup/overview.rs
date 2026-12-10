@@ -949,7 +949,13 @@ impl AppModel {
                 if !self.live.groups.is_empty() {
                     let mut rows = widget::Column::new().spacing(spacing.space_xxs).padding([spacing.space_xxs, spacing.space_s]);
                     if self.settings.collapsed_menu_sections.contains("temperatures") {
-                        for (value, label) in [(self.live.temperature, "Indoor"), (self.live.weather_temperature, "Outdoor")] {
+                        let split = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
+                        let values = if split {
+                            [(self.live.temperature, "Indoor"), (self.live.outdoor_temperature, "Outdoor")]
+                        } else {
+                            [(self.live.temperature, "Temperature"), (self.live.weather_temperature, "Outdoor")]
+                        };
+                        for (value, label) in values {
                             if let Some(value) = value {
                                 temperature_summary.push(format!("{} {}", crate::i18n::tr(&self.settings.language, label),
                                     keep_value_unit_together(format_temperature(value, &self.settings.temperature_unit))));
