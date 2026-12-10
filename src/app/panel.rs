@@ -1,6 +1,6 @@
 use super::{AppModel, Message, PANEL_VIEW_COUNT, panel_power_source_label, panel_value_with_unit, keep_value_unit_together, format_bandwidth};
 use super::environment::format_temperature;
-use super::panel_layout::{panel_item_is_visible, panel_item_is_enabled, panel_order_group_key, panel_item_label};
+use super::panel_layout::{panel_item_is_visible, panel_item_is_enabled, panel_order_group_key};
 use crate::energy::{input_display_power_w, has_input_device};
 use cosmic::prelude::*;
 use cosmic::widget;
@@ -393,30 +393,41 @@ impl AppModel {
             }
         }
         // Humidity is independent of the FRITZ!Box connection.
-        let indoor_humidity = self.live.indoor_humidity
-            .filter(|_| panel_item_is_enabled(&self.settings, "indoor-humidity"))
-            .map(|value| format!("{value:.0}%"));
-        let outdoor_humidity = self.live.outdoor_humidity
-            .filter(|_| panel_item_is_enabled(&self.settings, "outdoor-humidity"))
-            .map(|value| format!("{value:.0}%"));
-        let humidity_pair_width = pair_width(
-            indoor_humidity.as_deref().unwrap_or_default(),
-            outdoor_humidity.as_deref().unwrap_or_default(),
-        );
-        for (id, icon, value) in [
-            ("indoor-humidity", "go-home-symbolic", indoor_humidity),
-            ("outdoor-humidity", "weather-clear-symbolic", outdoor_humidity),
-        ] {
-            if let Some(value) = value {
-                panel_items.push((
-                    id,
-                    panel_item(
-                        crate::i18n::tr(&self.settings.language, panel_item_label(id)).to_owned(),
-                        Some(widget::icon::from_name(icon).size(10).into()),
-                        panel_value_with_width(value, humidity_pair_width),
-                        false,
-                    ),
-                ));
+        if panel_item_is_enabled(&self.settings, "humidity") {
+            let indoor = self.live.indoor_humidity.map(|value| format!("{value:.0}%"));
+            let outdoor = self.live.outdoor_humidity.map(|value| format!("{value:.0}%"));
+            let width = pair_width(
+                indoor.as_deref().unwrap_or_default(),
+                outdoor.as_deref().unwrap_or_default(),
+            );
+            let mut readings = [
+                ("Indoor humidity", "go-home-symbolic", indoor),
+                ("Outdoor humidity", "weather-clear-symbolic", outdoor),
+            ].into_iter().filter_map(|(label, icon, value)| {
+                value.map(|value| panel_item(
+                    crate::i18n::tr(&self.settings.language, label).to_owned(),
+                    Some(widget::icon::from_name(icon).size(10).into()),
+                    panel_value_with_width(value, width),
+                    false,
+                ))
+            });
+            if let Some(first) = readings.next() {
+                let item = match readings.next() {
+                    Some(second) if self.settings.panel_multiline => widget::Column::new()
+                        .spacing(0)
+                        .align_x(cosmic::iced::Alignment::Start)
+                        .push(first)
+                        .push(second)
+                        .into(),
+                    Some(second) => widget::Row::new()
+                        .spacing(4)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(first)
+                        .push(second)
+                        .into(),
+                    None => first,
+                };
+                panel_items.push(("humidity", item));
             }
         }
         // First apply the user's item order. Any readings missing from an older

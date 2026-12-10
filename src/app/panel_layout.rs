@@ -6,7 +6,6 @@ pub(super) fn panel_order_group_key(id: &str, multiline: bool) -> &str {
         match id {
             "weather" | "temperature" => "weather-temperature",
             "power-consumption" | "solar-power" => "power-solar",
-            "indoor-humidity" | "outdoor-humidity" => "humidity",
             _ => id,
         }
     } else {
@@ -119,8 +118,7 @@ pub(super) fn panel_item_label(id: &str) -> &'static str {
         "solar-power" => "Solar power",
         "internet-bandwidth" => "Internet bandwidth",
         "temperature" => "Temperature",
-        "indoor-humidity" => "Indoor humidity",
-        "outdoor-humidity" => "Outdoor humidity",
+        "humidity" => "Humidity",
         _ => "Unknown item",
     }
 }

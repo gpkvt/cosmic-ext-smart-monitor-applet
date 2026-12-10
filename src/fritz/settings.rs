@@ -148,7 +148,7 @@ impl Default for FritzSettings {
             weather_refresh_interval_minutes: 10,
             menu_order: default_menu_order(),
             hidden_menu_elements: Vec::new(),
-            hidden_panel_items: vec!["indoor-humidity".into(), "outdoor-humidity".into()],
+            hidden_panel_items: vec!["humidity".into()],
             panel_order: default_panel_order(),
             device_order: Vec::new(),
             device_groups: Vec::new(),
@@ -262,14 +262,13 @@ fn parse_menu_order(value: &str) -> Vec<String> {
     order
 }
 
-const PANEL_ITEM_IDS: [&str; 7] = [
+const PANEL_ITEM_IDS: [&str; 6] = [
     "weather",
     "power-consumption",
     "solar-power",
     "internet-bandwidth",
     "temperature",
-    "indoor-humidity",
-    "outdoor-humidity",
+    "humidity",
 ];
 
 fn default_panel_order() -> Vec<String> {
@@ -557,19 +556,21 @@ impl FritzSettings {
             menu_order: parse_menu_order(&get("MENU_ORDER")),
             hidden_menu_elements: parse_hidden_menu_elements(&get("HIDDEN_MENU_ELEMENTS")),
             hidden_panel_items: {
-                let mut hidden = parse_hidden_panel_items(&get("HIDDEN_PANEL_ITEMS"));
+                let saved_hidden = get("HIDDEN_PANEL_ITEMS");
+                let mut hidden = parse_hidden_panel_items(&saved_hidden);
                 let saved_order = get("PANEL_ORDER");
-                // New optional readings are disabled until explicitly enabled.
-                for id in ["indoor-humidity", "outdoor-humidity"] {
-                    if !saved_order.split(',').any(|item| item.trim() == id)
-                        && !hidden.iter().any(|item| item == id)
-                    {
-                        hidden.push(id.to_owned());
-                    }
+                let contains = |items: &str, id: &str| items.split(',').any(|item| item.trim() == id);
+                // Preserve an enabled humidity reading when combining the previous two items.
+                if !contains(&saved_order, "humidity")
+                    && !["indoor-humidity", "outdoor-humidity"].iter().any(|id| {
+                        contains(&saved_order, id) && !contains(&saved_hidden, id)
+                    })
+                {
+                    hidden.push("humidity".to_owned());
                 }
-                hidden
+                unique_strings(hidden)
             },
-            panel_order: parse_panel_order(&get("PANEL_ORDER")),
+            panel_order: parse_panel_order(&get("PANEL_ORDER").replace("indoor-humidity", "humidity").replace("outdoor-humidity", "humidity")),
             device_order: parse_device_order(&get("DEVICE_ORDER")),
             device_groups: serde_json::from_str(&get("DEVICE_GROUPS")).unwrap_or_default(),
             expanded_groups: serde_json::from_str(&get("EXPANDED_GROUPS")).unwrap_or_default(),
