@@ -199,6 +199,7 @@ pub enum Message {
     PanelRefreshButtonChanged(bool),
     PanelAverageTemperatureChanged(bool),
     PanelExcludeOutdoorTemperatureChanged(bool),
+    PanelExcludeOutdoorHumidityChanged(bool),
     PanelNetPowerChanged(bool),
     SolarUncompensatedExportChanged(bool),
     DailyEnergyRetentionPreview(u32),

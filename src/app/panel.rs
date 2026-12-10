@@ -395,7 +395,9 @@ impl AppModel {
         // Humidity is independent of the FRITZ!Box connection.
         if panel_item_is_enabled(&self.settings, "humidity") {
             let indoor = self.live.indoor_humidity.map(|value| format!("{value:.0}%"));
-            let outdoor = self.live.outdoor_humidity.map(|value| format!("{value:.0}%"));
+            let outdoor = self.live.outdoor_humidity
+                .filter(|_| !self.settings.panel_exclude_outdoor_humidity)
+                .map(|value| format!("{value:.0}%"));
             let width = pair_width(
                 indoor.as_deref().unwrap_or_default(),
                 outdoor.as_deref().unwrap_or_default(),
