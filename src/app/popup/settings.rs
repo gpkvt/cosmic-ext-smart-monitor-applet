@@ -220,7 +220,6 @@ impl AppModel {
             content = content
                 .push(widget::text::title4(tr("Panel items")))
                 .push(widget::text::caption(tr("Choose which readings appear in the panel and arrange their order. Changes are saved automatically.")));
-            let split_temperature = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
             let visible_panel_order: Vec<_> = self
                 .settings
                 .panel_order
@@ -233,7 +232,6 @@ impl AppModel {
                 .collect();
             for item in visible_panel_order {
                 let id = match item.as_str() {
-                    "weather" => "weather",
                     "power-consumption" => "power-consumption",
                     "solar-power" => "solar-power",
                     "internet-bandwidth" => "internet-bandwidth",
@@ -243,7 +241,7 @@ impl AppModel {
                 };
                 let visible = panel_item_is_enabled(&self.settings, id);
                 let show_order_controls = !self.settings.panel_multiline
-                    || panel_order_group_leader(&visible_panel_order_ids, id, true, split_temperature);
+                    || panel_order_group_leader(&visible_panel_order_ids, id, true);
                 let mut controls = widget::Row::new()
                     .spacing(spacing.space_xs)
                     .width(cosmic::iced::Length::Shrink)
@@ -257,7 +255,6 @@ impl AppModel {
                         id,
                         up,
                         self.settings.panel_multiline,
-                        split_temperature,
                     ) {
                         controls = controls.push(icon_action_button(
                             icon,
@@ -403,7 +400,7 @@ impl AppModel {
         if self.settings.settings_section == "weather" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
             content = content.push(widget::settings::section()
-                .add(widget::settings::item::builder(tr("Use current weather icon"))
+                .add(widget::settings::item::builder(tr("Enable weather"))
                     .toggler(self.settings.weather_enabled, Message::WeatherEnabledChanged))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("OpenWeatherMap API key")))

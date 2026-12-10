@@ -421,17 +421,6 @@ fn panel_power_source_label(
     }
 }
 
-fn panel_value_with_unit(value: String, split_unit: bool) -> String {
-    if split_unit {
-        if let Some(number) = value.strip_suffix(" W") {
-            format!("{number}\nWatt")
-        } else {
-            value.replacen(' ', "\n", 1)
-        }
-    } else {
-        value
-    }
-}
 
 fn keep_value_unit_together(value: String) -> String {
     value

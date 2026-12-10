@@ -310,7 +310,6 @@ pub(super) struct LiveValues {
     pub(super) outdoor_humidity: Option<f64>,
     pub(super) humidity_name: Option<String>,
     pub(super) weather_temperature: Option<f64>,
-    pub(super) weather_source_name: Option<String>,
     pub(super) primary_name: Option<String>,
     pub(super) entries: Vec<TemperatureEntry>,
     pub(super) groups: Vec<GroupEntry>,
@@ -321,10 +320,6 @@ impl super::AppModel {
         let readings = if self.error.is_none() { self.readings.as_slice() } else { &[] };
         let external = selected_weather_temperature(readings, &self.netatmo_sensors,
             &self.settings.weather_temperature_ain, f64::NAN);
-        self.live.weather_source_name = external.is_finite().then(|| {
-            let key = crate::fritz::canonical_device_key(&self.settings.weather_temperature_ain);
-            self.live.entries.iter().find(|entry| entry.id == key).map(|entry| entry.name.clone())
-        }).flatten();
         self.live.weather_temperature = if external.is_finite() { Some(external) } else {
             self.weather.as_ref().filter(|_| self.weather_error.is_none())
                 .map(|w| w.temperature_c).filter(|v| v.is_finite())
@@ -354,7 +349,7 @@ impl super::AppModel {
         );
         self.live = LiveValues {
             power, flow: power.flow(), temperature, outdoor_temperature, humidity, outdoor_humidity,
-            humidity_name, weather_temperature: None, weather_source_name: None,
+            humidity_name, weather_temperature: None,
             primary_name, entries, groups,
         };
         self.refresh_weather_live_value();
