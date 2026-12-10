@@ -729,6 +729,7 @@ impl AppModel {
                     item,
                     move_up,
                     self.settings.panel_multiline,
+                    self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature,
                 ) {
                     self.schedule_settings_save();
                 }
@@ -1555,12 +1556,28 @@ impl AppModel {
                 self.settings.panel_refresh_button = value;
                 self.persist_settings();
             }
-            Message::PanelAverageSensorReadingsChanged(value) => {
-                self.settings.panel_average_sensor_readings = value;
+            Message::PanelAverageSensorReadingsChanged(metric, value) => {
+                match metric {
+                    "humidity" => self.settings.panel_average_humidity = value,
+                    "temperature" => self.settings.panel_average_temperature = value,
+                    _ => return Task::none(),
+                }
                 self.persist_settings();
             }
-            Message::PanelExcludeOutdoorSensorsChanged(value) => {
-                self.settings.panel_exclude_outdoor_sensors = value;
+            Message::PanelExcludeOutdoorSensorsChanged(metric, value) => {
+                match metric {
+                    "humidity" => self.settings.panel_exclude_outdoor_humidity = value,
+                    "temperature" => self.settings.panel_exclude_outdoor_temperature = value,
+                    _ => return Task::none(),
+                }
+                self.persist_settings();
+            }
+            Message::PanelSensorDeviceChanged(metric, device) => {
+                match metric {
+                    "humidity" => self.settings.panel_humidity_device = device,
+                    "temperature" => self.settings.panel_temperature_device = device,
+                    _ => return Task::none(),
+                }
                 self.persist_settings();
             }
             Message::SolarUncompensatedExportChanged(value) => {

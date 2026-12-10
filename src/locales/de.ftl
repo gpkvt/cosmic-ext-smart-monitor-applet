@@ -127,7 +127,7 @@ inactive-devices = INAKTIVE GERÄTE
 input-high = MAX. ERTRAG
 input-low = MIN. ERTRAG
 internet-bandwidth = INTERNET-BANDBREITE
-ignore-outdoor-sensors-when-calculating-the-average = Nur Innengeräte bei der Berechnung der durchschnittlichen Temperatur und Luftfeuchtigkeit im Panel berücksichtigen.
+ignore-outdoor-sensors-when-calculating-the-average = Getrennte Durchschnittswerte für innen und außen berechnen.
 illuminance = Beleuchtungsstärke
 input-device-separate-total = Einspeisegerät (separate Summe)
 install-update = Update installieren
@@ -340,7 +340,7 @@ weather-is-independent-of-fritz-box-monitoring-you-can-skip-this-and-configure-i
 weather-location-not-configured = Wetterstandort nicht konfiguriert
 weather-refresh = Wetteraktualisierung
 welcome = Willkommen
-average-selected-sensor-readings = Temperatur und Luftfeuchtigkeit ausgewählter, sichtbarer Sensoren mitteln, statt Einzelwerte anzuzeigen.
+average-selected-sensor-readings = Den Mittelwert aller ausgewählten, sichtbaren Sensoren statt eines einzelnen Geräts anzeigen.
 wind = Wind
 write-debug-txt = debug.txt schreiben
 writes-debug-txt-with-live-fritz-box-endpoint-data-for-every-device-passwords-api-keys-and-session-ids-are-excluded-device-identifiers-are-included = Schreibt aktuelle FRITZ!Box-Daten aller Geräte nach ~/debug.txt. Passwörter, API-Schlüssel und Sitzungs-IDs werden ausgeschlossen; Gerätekennungen sind enthalten.
