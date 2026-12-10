@@ -273,11 +273,17 @@ impl AppModel {
                         .width(cosmic::iced::Length::Shrink)
                         .on_toggle(move |value| Message::TogglePanelItemVisibility(id, value)),
                 );
-                let mut section = widget::settings::section()
-                    .add(widget::settings::item::builder(tr(panel_item_label(id))).control(controls));
+                let mut section = widget::ListColumn::new()
+                    .add(widget::settings::item::builder(tr(panel_item_label(id))).control(controls))
+                    .list_item_padding(cosmic::iced::Padding {
+                        top: 0.0,
+                        right: f32::from(spacing.space_m),
+                        bottom: f32::from(spacing.space_xxs),
+                        left: f32::from(spacing.space_m + spacing.space_s),
+                    });
 
-                // Related options share the parent's native section and right
-                // edge. Native list padding replaces manually nested offsets.
+                // Indent dependent controls without adding top padding or
+                // moving their switches away from the parent's right edge.
                 if id == "power-consumption" && has_input_device {
                     section = section.add(
                         widget::settings::item::builder(tr("Combine consumption and solar power"))
@@ -292,14 +298,19 @@ impl AppModel {
                             .toggler(self.settings.panel_average_temperature, Message::PanelAverageTemperatureChanged),
                     );
                     if self.settings.panel_average_temperature {
-                        section = section.add(
+                        section = section.list_item_padding(cosmic::iced::Padding {
+                            top: 0.0,
+                            right: f32::from(spacing.space_m),
+                            bottom: f32::from(spacing.space_xxs),
+                            left: f32::from(spacing.space_m + 2 * spacing.space_s),
+                        }).add(
                             widget::settings::item::builder(tr("Exclude outdoor devices"))
                                 .description(tr("Ignore temperatures from devices marked as outdoor when calculating the average."))
                                 .toggler(self.settings.panel_exclude_outdoor_temperature, Message::PanelExcludeOutdoorTemperatureChanged),
                         );
                     }
                 }
-                content = content.push(section);
+                content = content.push(widget::settings::section::with_column(section));
             }
         }
 
