@@ -300,6 +300,8 @@ pub(super) struct LiveValues {
     pub(super) power: crate::energy::LivePower,
     pub(super) flow: Option<crate::energy::EnergyFlow>,
     pub(super) temperature: Option<f64>,
+    pub(super) indoor_humidity: Option<f64>,
+    pub(super) outdoor_humidity: Option<f64>,
     pub(super) weather_temperature: Option<f64>,
     pub(super) weather_source_name: Option<String>,
     pub(super) primary_name: Option<String>,
@@ -337,8 +339,24 @@ impl super::AppModel {
         };
         let entries = self.collect_temperature_entries();
         let groups = aggregate_groups(&entries, &self.settings);
+        // Use the same live device visibility and saved location classification
+        // as other panel readings. Netatmo currently supplies sensor humidity.
+        let mut humidity = [(0.0, 0usize); 2];
+        for sensor in self.netatmo_sensors.iter().filter(|sensor| {
+            sensor.reachable && !self.settings.hidden_netatmo_devices.contains(&sensor.id)
+        }) {
+            if let Some(value) = sensor.humidity_percent.filter(|v| (0.0..=100.0).contains(v)) {
+                let outdoor = self.settings.temperature_device_is_outdoor(&format!("NETATMO:{}", sensor.id));
+                let (sum, count) = &mut humidity[usize::from(outdoor)];
+                *sum += value;
+                *count += 1;
+            }
+        }
+        let [indoor_humidity, outdoor_humidity] =
+            humidity.map(|(sum, count)| (count > 0).then(|| sum / count as f64));
         self.live = LiveValues {
-            power, flow: power.flow(), temperature, weather_temperature: None, weather_source_name: None,
+            power, flow: power.flow(), temperature, indoor_humidity, outdoor_humidity,
+            weather_temperature: None, weather_source_name: None,
             primary_name: primary.map(|r| r.name.clone()), entries, groups,
         };
         self.refresh_weather_live_value();
