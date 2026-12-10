@@ -1,6 +1,6 @@
 use super::device_list::{hue_device_id, hue_device_is_visible};
-use crate::fritz::{FritzReading, FritzSettings};
-use crate::hue::HueSensor;
+use crate::fritz::FritzReading;
+use crate::device::{DeviceId, Provider};
 use crate::netatmo::NetatmoSensor;
 use crate::weather::AirPollutionData;
 
@@ -131,54 +131,13 @@ pub(super) fn outdoor_air_pollution_metrics(pollution: &AirPollutionData) -> Vec
 }
 
 
-/// Average selected live temperature sources, including visible Hue and
-/// Netatmo sensors. Missing, offline and invalid readings never count as zero.
-fn average_temperature_c(
-    readings: &[FritzReading],
-    sensors: &[HueSensor],
-    netatmo_sensors: &[NetatmoSensor],
-    settings: &FritzSettings,
-) -> Option<f64> {
-    let include = |id: &str| {
-        !settings.panel_exclude_outdoor_temperature || !settings.temperature_device_is_outdoor(id)
-    };
-    let selected_metered = readings
-        .iter()
-        .filter(|reading| {
-            reading.temperature_c.is_finite()
-                && settings.ains.iter().any(|ain| {
-                    crate::fritz::canonical_device_key(ain)
-                        == crate::fritz::canonical_device_key(&reading.ain)
-                })
-                && include(&reading.ain)
-        })
-        .map(|reading| reading.temperature_c);
-    let selected_hue = sensors
-        .iter()
-        .filter(|sensor| {
-            sensor.reachable
-                && hue_device_is_visible(&settings.hidden_hue_devices, &hue_device_id("sensor", &sensor.id))
-                && include(&hue_device_id("sensor", &sensor.id))
-        })
-        .filter_map(|sensor| {
-            sensor
-                .temperature_c
-                .filter(|temperature| temperature.is_finite())
-        });
-    let selected_netatmo = netatmo_sensors
-        .iter()
-        .filter(|sensor| {
-            sensor.reachable
-                && !settings.hidden_netatmo_devices.contains(&sensor.id)
-                && include(&format!("NETATMO:{}", sensor.id))
-        })
-        .filter_map(|sensor| sensor.temperature_c.filter(|value| value.is_finite()));
-    let (sum, count) = selected_metered
-        .chain(selected_hue)
-        .chain(selected_netatmo)
-        .fold((0.0_f64, 0_usize), |(sum, count), temperature| {
-            (sum + temperature, count + 1)
-        });
+/// Return the first valid reading or the arithmetic mean of valid readings.
+fn sensor_value(values: impl Iterator<Item = f64>, average: bool) -> Option<f64> {
+    let mut values = values.filter(|value| value.is_finite());
+    if !average {
+        return values.next();
+    }
+    let (sum, count) = values.fold((0.0, 0usize), |(sum, count), value| (sum + value, count + 1));
     (count > 0).then(|| sum / count as f64)
 }
 
@@ -330,28 +289,37 @@ impl super::AppModel {
         let primary = self.settings.ains.first().and_then(|id| {
             readings.iter().find(|r| crate::fritz::canonical_device_key(&r.ain) == crate::fritz::canonical_device_key(id))
         }).or_else(|| readings.first());
-        let temperature = if self.settings.panel_average_temperature {
-            average_temperature_c(readings, &self.hue_sensors, &self.netatmo_sensors, &self.settings)
+        let entries = self.collect_temperature_entries();
+        let groups = aggregate_groups(&entries, &self.settings);
+        let average = self.settings.panel_average_sensor_readings;
+        let exclude_outdoor = average && self.settings.panel_exclude_outdoor_sensors;
+        // Both metrics use the same cached, selected and reachable observations.
+        let selected = entries.iter().filter(|entry| {
+            match DeviceId::parse(&entry.id).provider {
+                Provider::Fritz | Provider::Tasmota => self.settings.ains.iter().any(|id| {
+                    crate::fritz::canonical_device_key(id) == entry.id
+                }),
+                Provider::HueLight | Provider::HueSensor => {
+                    hue_device_is_visible(&self.settings.hidden_hue_devices, &entry.id)
+                }
+                Provider::Netatmo => !self.settings.hidden_netatmo_devices.iter().any(|id| {
+                    crate::fritz::canonical_device_key(&format!("NETATMO:{id}")) == entry.id
+                }),
+            }
+        }).map(|entry| (entry, self.settings.temperature_device_is_outdoor(&entry.id)))
+            .filter(|(_, outdoor)| !exclude_outdoor || !outdoor);
+        let temperature = if average {
+            sensor_value(selected.clone().map(|(entry, _)| entry.temperature_c), true)
         } else {
             primary.map(|r| r.temperature_c).filter(|v| v.is_finite())
         };
-        let entries = self.collect_temperature_entries();
-        let groups = aggregate_groups(&entries, &self.settings);
-        // Use the same live device visibility and saved location classification
-        // as other panel readings. Netatmo currently supplies sensor humidity.
-        let mut humidity = [(0.0, 0usize); 2];
-        for sensor in self.netatmo_sensors.iter().filter(|sensor| {
-            sensor.reachable && !self.settings.hidden_netatmo_devices.contains(&sensor.id)
-        }) {
-            if let Some(value) = sensor.humidity_percent.filter(|v| (0.0..=100.0).contains(v)) {
-                let outdoor = self.settings.temperature_device_is_outdoor(&format!("NETATMO:{}", sensor.id));
-                let (sum, count) = &mut humidity[usize::from(outdoor)];
-                *sum += value;
-                *count += 1;
-            }
-        }
-        let [indoor_humidity, outdoor_humidity] =
-            humidity.map(|(sum, count)| (count > 0).then(|| sum / count as f64));
+        let humidity = |outdoor| sensor_value(
+            selected.clone().filter(|(_, location)| *location == outdoor)
+                .filter_map(|(entry, _)| entry.humidity_percent),
+            average,
+        );
+        let indoor_humidity = humidity(false);
+        let outdoor_humidity = humidity(true);
         self.live = LiveValues {
             power, flow: power.flow(), temperature, indoor_humidity, outdoor_humidity,
             weather_temperature: None, weather_source_name: None,
