@@ -1,5 +1,5 @@
 use super::device_list::{hue_device_id, hue_device_is_visible};
-use crate::fritz::FritzReading;
+use crate::fritz::{FritzReading, FritzSettings};
 use crate::hue::HueSensor;
 use crate::netatmo::NetatmoSensor;
 use crate::weather::AirPollutionData;
@@ -131,34 +131,34 @@ pub(super) fn outdoor_air_pollution_metrics(pollution: &AirPollutionData) -> Vec
 }
 
 
-/// Average only selected live temperature sources, including visible Hue
-/// environmental sensors. Missing/offline/invalid Hue values never count as 0.
-pub(super) fn average_temperature_with_hue_c(
+/// Average selected live temperature sources, including visible Hue and
+/// Netatmo sensors. Missing, offline and invalid readings never count as zero.
+fn average_temperature_c(
     readings: &[FritzReading],
-    selected_ains: &[String],
     sensors: &[HueSensor],
-    hidden_hue_devices: &[String],
     netatmo_sensors: &[NetatmoSensor],
-    hidden_netatmo_devices: &[String],
-    exclude_solar: bool,
+    settings: &FritzSettings,
 ) -> Option<f64> {
+    let include = |id: &str| {
+        !settings.panel_exclude_outdoor_temperature || !settings.temperature_device_is_outdoor(id)
+    };
     let selected_metered = readings
         .iter()
         .filter(|reading| {
             reading.temperature_c.is_finite()
-                && selected_ains.iter().any(|ain| {
+                && settings.ains.iter().any(|ain| {
                     crate::fritz::canonical_device_key(ain)
                         == crate::fritz::canonical_device_key(&reading.ain)
                 })
-                && (!exclude_solar || !reading.name.to_lowercase().contains("solar"))
+                && include(&reading.ain)
         })
         .map(|reading| reading.temperature_c);
     let selected_hue = sensors
         .iter()
         .filter(|sensor| {
             sensor.reachable
-                && hue_device_is_visible(hidden_hue_devices, &hue_device_id("sensor", &sensor.id))
-                && (!exclude_solar || !sensor.name.to_lowercase().contains("solar"))
+                && hue_device_is_visible(&settings.hidden_hue_devices, &hue_device_id("sensor", &sensor.id))
+                && include(&hue_device_id("sensor", &sensor.id))
         })
         .filter_map(|sensor| {
             sensor
@@ -169,8 +169,8 @@ pub(super) fn average_temperature_with_hue_c(
         .iter()
         .filter(|sensor| {
             sensor.reachable
-                && !hidden_netatmo_devices.contains(&sensor.id)
-                && (!exclude_solar || !sensor.name.to_lowercase().contains("solar"))
+                && !settings.hidden_netatmo_devices.contains(&sensor.id)
+                && include(&format!("NETATMO:{}", sensor.id))
         })
         .filter_map(|sensor| sensor.temperature_c.filter(|value| value.is_finite()));
     let (sum, count) = selected_metered
@@ -331,9 +331,7 @@ impl super::AppModel {
             readings.iter().find(|r| crate::fritz::canonical_device_key(&r.ain) == crate::fritz::canonical_device_key(id))
         }).or_else(|| readings.first());
         let temperature = if self.settings.panel_average_temperature {
-            average_temperature_with_hue_c(readings, &self.settings.ains, &self.hue_sensors,
-                &self.settings.hidden_hue_devices, &self.netatmo_sensors,
-                &self.settings.hidden_netatmo_devices, self.settings.panel_exclude_solar_temperature)
+            average_temperature_c(readings, &self.hue_sensors, &self.netatmo_sensors, &self.settings)
         } else {
             primary.map(|r| r.temperature_c).filter(|v| v.is_finite())
         };

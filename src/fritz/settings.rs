@@ -48,7 +48,7 @@ pub struct FritzSettings {
     pub panel_multiline: bool,
     pub panel_refresh_button: bool,
     pub panel_average_temperature: bool,
-    pub panel_exclude_solar_temperature: bool,
+    pub panel_exclude_outdoor_temperature: bool,
     pub panel_internet_bandwidth: bool,
     pub panel_net_power: bool,
     pub solar_uncompensated_export: bool,
@@ -123,7 +123,7 @@ impl Default for FritzSettings {
             panel_multiline: true,
             panel_refresh_button: true,
             panel_average_temperature: false,
-            panel_exclude_solar_temperature: false,
+            panel_exclude_outdoor_temperature: false,
             panel_internet_bandwidth: false,
             panel_net_power: false,
             solar_uncompensated_export: false,
@@ -518,7 +518,8 @@ impl FritzSettings {
                 || get("PANEL_REFRESH_BUTTON").eq_ignore_ascii_case("true"),
             panel_average_temperature: get("PANEL_AVERAGE_TEMPERATURE")
                 .eq_ignore_ascii_case("true"),
-            panel_exclude_solar_temperature: get("PANEL_EXCLUDE_SOLAR_TEMPERATURE")
+            // Preserve the existing persisted toggle key; its scope is now outdoor devices.
+            panel_exclude_outdoor_temperature: get("PANEL_EXCLUDE_SOLAR_TEMPERATURE")
                 .eq_ignore_ascii_case("true"),
             panel_internet_bandwidth: get("PANEL_INTERNET_BANDWIDTH").eq_ignore_ascii_case("true"),
             panel_net_power: get("PANEL_NET_POWER").eq_ignore_ascii_case("true"),
@@ -710,7 +711,7 @@ impl FritzSettings {
             } else {
                 "false"
             },
-            if self.panel_exclude_solar_temperature {
+            if self.panel_exclude_outdoor_temperature {
                 "true"
             } else {
                 "false"

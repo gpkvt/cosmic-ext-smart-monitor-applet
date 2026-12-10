@@ -288,14 +288,14 @@ impl AppModel {
                 if id == "temperature" {
                     section = section.add(
                         widget::settings::item::builder(tr("Average temperature"))
-                            .description(tr("When enabled, the panel averages selected device temperatures and visible Hue sensor readings instead of showing a single device's temperature."))
+                            .description(tr("When enabled, the panel averages temperatures from selected devices and visible Hue and Netatmo sensors instead of showing a single device's temperature."))
                             .toggler(self.settings.panel_average_temperature, Message::PanelAverageTemperatureChanged),
                     );
-                    if self.settings.panel_average_temperature && has_input_device {
+                    if self.settings.panel_average_temperature {
                         section = section.add(
-                            widget::settings::item::builder(tr("Exclude solar devices"))
-                                .description(tr("Ignore temperatures from devices whose name contains “solar” when calculating the average."))
-                                .toggler(self.settings.panel_exclude_solar_temperature, Message::PanelExcludeSolarTemperatureChanged),
+                            widget::settings::item::builder(tr("Exclude outdoor devices"))
+                                .description(tr("Ignore temperatures from devices marked as outdoor when calculating the average."))
+                                .toggler(self.settings.panel_exclude_outdoor_temperature, Message::PanelExcludeOutdoorTemperatureChanged),
                         );
                     }
                 }
