@@ -113,7 +113,7 @@ pub(super) fn move_panel_order(order: &mut Vec<String>, item: &str, move_up: boo
 
 pub(super) fn panel_item_label(id: &str) -> &'static str {
     match id {
-        "weather" => "Weather",
+        "weather" => "Outdoor",
         "power-consumption" => "Power consumption",
         "solar-power" => "Solar power",
         "internet-bandwidth" => "Internet bandwidth",
