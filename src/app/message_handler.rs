@@ -1555,16 +1555,12 @@ impl AppModel {
                 self.settings.panel_refresh_button = value;
                 self.persist_settings();
             }
-            Message::PanelAverageTemperatureChanged(value) => {
-                self.settings.panel_average_temperature = value;
+            Message::PanelAverageSensorReadingsChanged(value) => {
+                self.settings.panel_average_sensor_readings = value;
                 self.persist_settings();
             }
-            Message::PanelExcludeOutdoorTemperatureChanged(value) => {
-                self.settings.panel_exclude_outdoor_temperature = value;
-                self.persist_settings();
-            }
-            Message::PanelExcludeOutdoorHumidityChanged(value) => {
-                self.settings.panel_exclude_outdoor_humidity = value;
+            Message::PanelExcludeOutdoorSensorsChanged(value) => {
+                self.settings.panel_exclude_outdoor_sensors = value;
                 self.persist_settings();
             }
             Message::SolarUncompensatedExportChanged(value) => {

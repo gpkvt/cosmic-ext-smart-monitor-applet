@@ -291,34 +291,26 @@ impl AppModel {
                             .toggler(self.settings.panel_net_power, Message::PanelNetPowerChanged),
                     );
                 }
-                if id == "temperature" {
-                    section = section.add(
-                        widget::settings::item::builder(tr("Average temperature"))
-                            .description(tr("When enabled, the panel averages temperatures from selected devices and visible Hue and Netatmo sensors instead of showing a single device's temperature."))
-                            .toggler(self.settings.panel_average_temperature, Message::PanelAverageTemperatureChanged),
-                    );
-                    if self.settings.panel_average_temperature {
-                        section = section.list_item_padding(cosmic::iced::Padding {
-                            top: 0.0,
-                            right: f32::from(spacing.space_m),
-                            bottom: f32::from(spacing.space_xxs),
-                            left: f32::from(spacing.space_m + 2 * spacing.space_s),
-                        }).add(
-                            widget::settings::item::builder(tr("Exclude outdoor devices"))
-                                .description(tr("Ignore temperatures from devices marked as outdoor when calculating the average."))
-                                .toggler(self.settings.panel_exclude_outdoor_temperature, Message::PanelExcludeOutdoorTemperatureChanged),
-                        );
-                    }
-                }
-                if id == "humidity" {
-                    section = section.add(
-                        widget::settings::item::builder(tr("Exclude outdoor devices"))
-                            .description(tr("Show only the average humidity of indoor devices."))
-                            .toggler(self.settings.panel_exclude_outdoor_humidity, Message::PanelExcludeOutdoorHumidityChanged),
-                    );
-                }
                 content = content.push(widget::settings::section::with_column(section));
             }
+            let mut sensor_options = widget::ListColumn::new().add(
+                widget::settings::item::builder(tr("Average sensor readings"))
+                    .description(tr("Average temperature and humidity from selected, visible sensors instead of showing a single reading."))
+                    .toggler(self.settings.panel_average_sensor_readings, Message::PanelAverageSensorReadingsChanged),
+            );
+            if self.settings.panel_average_sensor_readings {
+                sensor_options = sensor_options.list_item_padding(cosmic::iced::Padding {
+                    top: 0.0,
+                    right: f32::from(spacing.space_m),
+                    bottom: f32::from(spacing.space_xxs),
+                    left: f32::from(spacing.space_m + spacing.space_s),
+                }).add(
+                    widget::settings::item::builder(tr("Exclude outdoor devices"))
+                        .description(tr("Use only indoor sensors when calculating panel temperature and humidity averages."))
+                        .toggler(self.settings.panel_exclude_outdoor_sensors, Message::PanelExcludeOutdoorSensorsChanged),
+                );
+            }
+            content = content.push(widget::settings::section::with_column(sensor_options));
         }
 
         if self.settings.settings_section == "notifications" {
