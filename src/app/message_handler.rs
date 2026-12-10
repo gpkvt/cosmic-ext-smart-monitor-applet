@@ -1559,8 +1559,8 @@ impl AppModel {
                 self.settings.panel_average_temperature = value;
                 self.persist_settings();
             }
-            Message::PanelExcludeSolarTemperatureChanged(value) => {
-                self.settings.panel_exclude_solar_temperature = value;
+            Message::PanelExcludeOutdoorTemperatureChanged(value) => {
+                self.settings.panel_exclude_outdoor_temperature = value;
                 self.persist_settings();
             }
             Message::SolarUncompensatedExportChanged(value) => {
