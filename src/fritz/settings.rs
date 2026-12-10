@@ -270,8 +270,7 @@ fn parse_menu_order(value: &str) -> Vec<String> {
     order
 }
 
-const PANEL_ITEM_IDS: [&str; 6] = [
-    "weather",
+const PANEL_ITEM_IDS: [&str; 5] = [
     "power-consumption",
     "solar-power",
     "internet-bandwidth",

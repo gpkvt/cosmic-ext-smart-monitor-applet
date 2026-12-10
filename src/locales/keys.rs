@@ -356,7 +356,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Update installation failed", "update-installation-failed"),
     ("Upper limit", "upper-limit"),
     ("Use Reload now to test the FRITZ!Box connection, Get 7-day forecast to test Open-Meteo, or Send test notification to verify desktop notifications.", "use-reload-now-to-test-the-fritz-box-connection-get-7-day-forecast-to-test-open-meteo-or-send-test-notification-to-verify-desktop-notifications"),
-    ("Use current weather icon", "use-current-weather-icon"),
+    ("Enable weather", "enable-weather"),
     ("Use the FRITZ!Box user credentials that have permission to access smart-home devices.", "use-the-fritz-box-user-credentials-that-have-permission-to-access-smart-home-devices"),
     ("Username", "username"),
     ("Version", "version"),

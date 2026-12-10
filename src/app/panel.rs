@@ -1,4 +1,4 @@
-use super::{AppModel, Message, PANEL_VIEW_COUNT, panel_power_source_label, panel_value_with_unit, keep_value_unit_together, format_bandwidth};
+use super::{AppModel, Message, PANEL_VIEW_COUNT, panel_power_source_label, keep_value_unit_together, format_bandwidth};
 use super::environment::format_temperature;
 use super::panel_layout::{panel_item_is_visible, panel_item_is_enabled, panel_order_group_key};
 use crate::energy::{input_display_power_w, has_input_device};
@@ -23,7 +23,6 @@ impl AppModel {
             "-- W".to_string()
         };
         let temperature = self.live.temperature.map(|value| format_temperature(value, &self.settings.temperature_unit));
-        let split_temperature = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
         let input_power = self.live.power.has_input.then(|| format!("{} W", input_display_power_w(self.live.power.input_w)));
 
         // Keep the configured panel font size in both single-line and
@@ -198,57 +197,7 @@ impl AppModel {
             .align_y(cosmic::iced::Alignment::Center);
         let mut panel_items: Vec<(&str, cosmic::Element<'static, Message>)> = Vec::new();
 
-        let live_weather = self.weather.as_ref().filter(|_| self.weather_error.is_none());
-        let weather_temperature = self.live.weather_temperature;
-        let weather_panel_visible = self.settings.weather_enabled
-            && panel_item_is_visible(&self.settings.hidden_panel_items, "weather")
-            && weather_temperature.is_some_and(f64::is_finite);
-        let temperature_pair_width = pair_width(
-            &weather_temperature.map(|value| format_temperature(value, &self.settings.temperature_unit)).unwrap_or_default(),
-            temperature.as_deref().unwrap_or_default(),
-        );
         let power_pair_width = pair_width(&power, input_power.as_deref().unwrap_or_default());
-        let weather_standalone = split_temperature || !panel_item_is_visible(&self.settings.hidden_panel_items, "temperature") || temperature.is_none();
-        if weather_panel_visible && let Some(weather_temperature) = weather_temperature {
-            panel_items.push((
-                "weather",
-                panel_item(
-                    self.live.weather_source_name.clone()
-                        .map(|name| {
-                            if let Some(error) = &self.weather_error {
-                                format!("{name} · Weather unavailable: {error}")
-                            } else {
-                                name
-                            }
-                        })
-                        .unwrap_or_else(|| "Outdoor weather".to_string()),
-                    Some(
-                        widget::icon::from_name(
-                            live_weather
-                                .map(|weather| weather.icon_name())
-                                .unwrap_or("temperature-symbolic"),
-                        )
-                            .size(
-                                if self.settings.panel_multiline
-                                    && weather_standalone
-                                {
-                                    28
-                                } else {
-                                    10
-                                },
-                            )
-                            .into(),
-                    ),
-                    panel_value_with_width(panel_value_with_unit(
-                        format_temperature(weather_temperature, &self.settings.temperature_unit),
-                        self.settings.panel_multiline
-                            && weather_standalone,
-                    ), temperature_pair_width),
-                    self.settings.panel_multiline
-                        && weather_standalone,
-                ),
-            ));
-        }
         if self.error.is_none() {
             if panel_item_is_visible(&self.settings.hidden_panel_items, "power-consumption") {
                 panel_items.push((
@@ -361,7 +310,6 @@ impl AppModel {
             }
             let split = average && exclude_outdoor;
             let width = pair_width(first.as_deref().unwrap_or_default(), second.as_deref().unwrap_or_default());
-            let width = if id == "temperature" && !split { width.max(temperature_pair_width) } else { width };
             let mut rows = [("Indoor", "go-home-symbolic", first), ("Outdoor", "weather-clear-symbolic", second)]
                 .into_iter().filter_map(|(location, location_icon, value)| {
                     let value = value?;
@@ -415,7 +363,7 @@ impl AppModel {
         // Even when all configured data is unavailable or every panel metric
         // has been hidden, keep a small clickable applet entry. Otherwise the
         // autosized content becomes empty and looks as if the applet crashed.
-        if ordered_panel_items.is_empty() && self.error.is_none() && self.weather_error.is_none() {
+        if ordered_panel_items.is_empty() && self.error.is_none() {
             ordered_panel_items.push((
                 "no-live-readings",
                 panel_item(
@@ -441,7 +389,7 @@ impl AppModel {
                 Vec<cosmic::Element<'static, Message>>,
             )> = Vec::new();
             for (id, item) in ordered_panel_items {
-                let key = panel_order_group_key(id, true, split_temperature);
+                let key = panel_order_group_key(id, true);
                 let group_key = (key != id).then_some(key);
                 if let Some(key) = group_key {
                     if let Some((_, members)) = panel_groups
@@ -489,31 +437,6 @@ impl AppModel {
                 false,
             ));
         }
-        if let Some(error) = self.weather_error.as_ref().filter(|_| !weather_panel_visible) {
-            let weather_error_item = panel_item(
-                format!("Weather unavailable: {error}"),
-                Some(
-                    widget::icon::from_name("weather-severe-alert-symbolic")
-                        .size(10)
-                        .into(),
-                ),
-                panel_value("ERR".to_string()),
-                false,
-            );
-            if self.settings.panel_multiline {
-                content = content.push(
-                    widget::Column::new()
-                        .spacing(0)
-                        .push(widget::Space::new().height(cosmic::iced::Length::Fixed(
-                            (panel_text_size * 1.15).clamp(16.0, 22.0),
-                        )))
-                        .push(weather_error_item),
-                );
-            } else {
-                content = content.push(weather_error_item);
-            }
-        }
-
         // Keep the full readings row in its own popup button so every
         // configured panel item can use its natural width. button_from_element
         // is intended for single applet icons and constrains the row to icon size.
