@@ -160,7 +160,7 @@ impl AppModel {
             for (category, sections) in [
                 ("Interface", vec![("Language", "language")]),
                 ("Display & updates", vec![("Panel", "panel"), ("Automatic refresh", "refresh"), ("Notifications", "notifications")]),
-                ("Data sources", vec![("Connection", "connection"), ("Devices", "device"), ("Weather", "weather")]),
+                ("Data sources", vec![("Connection", "connection"), ("Devices", "device"), ("Device relationships", "relationships"), ("Weather", "weather")]),
                 ("Layout", vec![("Menu order", "menu-order"), ("Groups / Rooms", "temperatures")]),
                 ("Support", vec![("Diagnostics", "diagnostics")]),
             ] {
@@ -638,6 +638,47 @@ impl AppModel {
                 section = section.add(widget::settings::item::builder(label).control(row));
             }
             content = content.push(section);
+        }
+
+        if self.settings.settings_section == "relationships" {
+            let tr = |key| crate::i18n::tr(&self.settings.language, key);
+            let mut meters: Vec<_> = self.settings.known_devices.iter()
+                .filter(|device| device.power_meter_capability != Some(false))
+                .map(|device| (crate::fritz::canonical_device_key(&device.ain), device.name.clone()))
+                .collect();
+            meters.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
+            let mut section = widget::settings::section();
+            if meters.len() < 2 {
+                section = section.add(widget::text::caption(tr("At least two power meters are needed.")));
+            }
+            for (child, name) in &meters {
+                let saved = self.settings.device_parents.get(child);
+                let mut ids = vec![String::new()];
+                let mut labels = vec![tr("No parent").to_owned()];
+                for (id, name) in &meters {
+                    if self.settings.can_assign_parent(child, id) {
+                        ids.push(id.clone());
+                        labels.push(name.clone());
+                    }
+                }
+                if let Some(saved) = saved.filter(|id| !ids.contains(id)) {
+                    ids.push(saved.clone());
+                    let name = meters.iter().find(|(id, _)| id == saved)
+                        .map(|(_, name)| name.as_str()).unwrap_or(saved);
+                    labels.push(format!("{} · {}", name, tr("Unavailable")));
+                }
+                let selected = saved.and_then(|id| ids.iter().position(|candidate| candidate == id)).unwrap_or(0);
+                let child = child.clone();
+                section = section.add(widget::settings::item(
+                    name.clone(),
+                    widget::dropdown::dropdown(labels, Some(selected), move |index| {
+                        Message::AssignDeviceParent(child.clone(), ids[index].clone())
+                    }).width(cosmic::iced::Length::Fixed(150.0)),
+                ));
+            }
+            content = content
+                .push(widget::text::caption(tr("Select the upstream meter for each child. Only meters with the same input/output role can be linked.")))
+                .push(section);
         }
 
         if self.settings.settings_section == "temperatures" {
