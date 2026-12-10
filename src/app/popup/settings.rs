@@ -1,6 +1,6 @@
 use super::super::{AppModel, Message, SliderTarget, format_countdown, format_duration_minutes, menu_element_label, is_newer_version, is_current_or_newer_version};
 use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_expand_button, settings_section_header, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
-use super::super::environment::format_temperature;
+use super::super::environment::{format_temperature, panel_sensor_is_selected, panel_sensor_value};
 use super::super::device_list::{device_order_position, hue_device_id, hue_device_is_visible, SettingsDeviceEntry};
 use super::super::panel_layout::{panel_order_group_leader, panel_order_move_available, panel_item_label, panel_item_is_enabled};
 use super::super::lifecycle::inactive_saved_device_ids;
@@ -220,6 +220,7 @@ impl AppModel {
             content = content
                 .push(widget::text::title4(tr("Panel items")))
                 .push(widget::text::caption(tr("Choose which readings appear in the panel and arrange their order. Changes are saved automatically.")));
+            let split_temperature = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
             let visible_panel_order: Vec<_> = self
                 .settings
                 .panel_order
@@ -242,7 +243,7 @@ impl AppModel {
                 };
                 let visible = panel_item_is_enabled(&self.settings, id);
                 let show_order_controls = !self.settings.panel_multiline
-                    || panel_order_group_leader(&visible_panel_order_ids, id, true);
+                    || panel_order_group_leader(&visible_panel_order_ids, id, true, split_temperature);
                 let mut controls = widget::Row::new()
                     .spacing(spacing.space_xs)
                     .width(cosmic::iced::Length::Shrink)
@@ -256,6 +257,7 @@ impl AppModel {
                         id,
                         up,
                         self.settings.panel_multiline,
+                        split_temperature,
                     ) {
                         controls = controls.push(icon_action_button(
                             icon,
@@ -291,13 +293,18 @@ impl AppModel {
                             .toggler(self.settings.panel_net_power, Message::PanelNetPowerChanged),
                     );
                 }
-                if id == "humidity" {
+                if id == "temperature" || id == "humidity" {
+                    let (average, split, device) = if id == "temperature" {
+                        (self.settings.panel_average_temperature, self.settings.panel_exclude_outdoor_temperature, &self.settings.panel_temperature_device)
+                    } else {
+                        (self.settings.panel_average_humidity, self.settings.panel_exclude_outdoor_humidity, &self.settings.panel_humidity_device)
+                    };
                     section = section.add(
                         widget::settings::item::builder(tr("Average sensor readings"))
-                            .description(tr("Average temperature and humidity from selected, visible sensors instead of showing a single reading."))
-                            .toggler(self.settings.panel_average_sensor_readings, Message::PanelAverageSensorReadingsChanged),
+                            .description(tr("Show the average of all selected, visible sensors instead of one device."))
+                            .toggler(average, move |value| Message::PanelAverageSensorReadingsChanged(id, value)),
                     );
-                    if self.settings.panel_average_sensor_readings {
+                    if average {
                         section = section.list_item_padding(cosmic::iced::Padding {
                             top: 0.0,
                             right: f32::from(spacing.space_m),
@@ -305,9 +312,29 @@ impl AppModel {
                             left: f32::from(spacing.space_m + 2 * spacing.space_s),
                         }).add(
                             widget::settings::item::builder(tr("Exclude outdoor devices"))
-                                .description(tr("Use only indoor sensors when calculating panel temperature and humidity averages."))
-                                .toggler(self.settings.panel_exclude_outdoor_sensors, Message::PanelExcludeOutdoorSensorsChanged),
+                                .description(tr("Calculate separate indoor and outdoor averages."))
+                                .toggler(split, move |value| Message::PanelExcludeOutdoorSensorsChanged(id, value)),
                         );
+                    } else {
+                        let mut ids = vec![String::new()];
+                        let mut labels = vec![tr("Automatic").to_owned()];
+                        for entry in self.live.entries.iter().filter(|entry| {
+                            panel_sensor_is_selected(&self.settings, entry) && panel_sensor_value(entry, id).is_some()
+                        }) {
+                            ids.push(entry.id.clone());
+                            labels.push(entry.name.clone());
+                        }
+                        if !device.is_empty() && !ids.contains(device) {
+                            ids.push(device.clone());
+                            labels.push(device.clone());
+                        }
+                        let selected = ids.iter().position(|key| key == device);
+                        section = section.add(widget::settings::item(
+                            tr("Sensor"),
+                            widget::dropdown::dropdown(labels, selected, move |index| {
+                                Message::PanelSensorDeviceChanged(id, ids[index].clone())
+                            }),
+                        ));
                     }
                 }
                 content = content.push(widget::settings::section::with_column(section));

@@ -47,8 +47,12 @@ pub struct FritzSettings {
     pub panel_item_spacing: u8,
     pub panel_multiline: bool,
     pub panel_refresh_button: bool,
-    pub panel_average_sensor_readings: bool,
-    pub panel_exclude_outdoor_sensors: bool,
+    pub panel_average_temperature: bool,
+    pub panel_exclude_outdoor_temperature: bool,
+    pub panel_average_humidity: bool,
+    pub panel_exclude_outdoor_humidity: bool,
+    pub panel_temperature_device: String,
+    pub panel_humidity_device: String,
     pub panel_internet_bandwidth: bool,
     pub panel_net_power: bool,
     pub solar_uncompensated_export: bool,
@@ -122,8 +126,12 @@ impl Default for FritzSettings {
             panel_item_spacing: 3,
             panel_multiline: true,
             panel_refresh_button: true,
-            panel_average_sensor_readings: false,
-            panel_exclude_outdoor_sensors: false,
+            panel_average_temperature: false,
+            panel_exclude_outdoor_temperature: false,
+            panel_average_humidity: false,
+            panel_exclude_outdoor_humidity: false,
+            panel_temperature_device: String::new(),
+            panel_humidity_device: String::new(),
             panel_internet_bandwidth: false,
             panel_net_power: false,
             solar_uncompensated_export: false,
@@ -516,12 +524,21 @@ impl FritzSettings {
                 || get("PANEL_MULTILINE").eq_ignore_ascii_case("true"),
             panel_refresh_button: !values.contains_key("PANEL_REFRESH_BUTTON")
                 || get("PANEL_REFRESH_BUTTON").eq_ignore_ascii_case("true"),
-            // Retain the saved temperature preferences and fold the former
-            // humidity-only exclusion into the shared settings on the next save.
-            panel_average_sensor_readings: get("PANEL_AVERAGE_TEMPERATURE").eq_ignore_ascii_case("true")
-                || get("PANEL_EXCLUDE_OUTDOOR_HUMIDITY").eq_ignore_ascii_case("true"),
-            panel_exclude_outdoor_sensors: get("PANEL_EXCLUDE_SOLAR_TEMPERATURE").eq_ignore_ascii_case("true")
-                || get("PANEL_EXCLUDE_OUTDOOR_HUMIDITY").eq_ignore_ascii_case("true"),
+            panel_average_temperature: get("PANEL_AVERAGE_TEMPERATURE").eq_ignore_ascii_case("true"),
+            panel_exclude_outdoor_temperature: get("PANEL_EXCLUDE_SOLAR_TEMPERATURE").eq_ignore_ascii_case("true"),
+            panel_average_humidity: if values.contains_key("PANEL_AVERAGE_HUMIDITY") {
+                get("PANEL_AVERAGE_HUMIDITY").eq_ignore_ascii_case("true")
+            } else {
+                get("PANEL_AVERAGE_TEMPERATURE").eq_ignore_ascii_case("true")
+                    || get("PANEL_EXCLUDE_OUTDOOR_HUMIDITY").eq_ignore_ascii_case("true")
+            },
+            panel_exclude_outdoor_humidity: if values.contains_key("PANEL_EXCLUDE_OUTDOOR_HUMIDITY") {
+                get("PANEL_EXCLUDE_OUTDOOR_HUMIDITY").eq_ignore_ascii_case("true")
+            } else {
+                get("PANEL_EXCLUDE_SOLAR_TEMPERATURE").eq_ignore_ascii_case("true")
+            },
+            panel_temperature_device: canonical_device_key(&get("PANEL_TEMPERATURE_DEVICE")),
+            panel_humidity_device: canonical_device_key(&get("PANEL_HUMIDITY_DEVICE")),
             panel_internet_bandwidth: get("PANEL_INTERNET_BANDWIDTH").eq_ignore_ascii_case("true"),
             panel_net_power: get("PANEL_NET_POWER").eq_ignore_ascii_case("true"),
             solar_uncompensated_export: get("SOLAR_UNCOMPENSATED_EXPORT").eq_ignore_ascii_case("true"),
@@ -668,7 +685,7 @@ impl FritzSettings {
         expanded.sort();
         let expanded_devices = parse_expanded_devices(&expanded.join(",")).join(",");
         let mut contents = format!(
-            "LANGUAGE={}\nFRITZ_URL={}\nUSERNAME={}\nPASSWORD={}\nTASMOTA_USERNAME={}\nTASMOTA_PASSWORD={}\nHUE_BRIDGE_IP={}\nHUE_APPLICATION_KEY={}\nHUE_HIDDEN_DEVICES={}\nTASMOTA_SUBNET_SCAN={}\nAINS={}\nKNOWN_DEVICES={}\nALLOW_INVALID_CERTS={}\nCA_CERT_PATH={}\nPANEL_TEXT_SIZE={}\nPANEL_ITEM_SPACING={}\nPANEL_MULTILINE={}\nPANEL_REFRESH_BUTTON={}\nPANEL_AVERAGE_TEMPERATURE={}\nPANEL_EXCLUDE_SOLAR_TEMPERATURE={}\nPANEL_INTERNET_BANDWIDTH={}\nPANEL_NET_POWER={}\nSOLAR_UNCOMPENSATED_EXPORT={}\nTEMPERATURE_UNIT={}\nREFRESH_INTERVAL_SECONDS={}\nTEMPERATURE_ALERTS={}\nWEATHER_ENABLED={}\nOPENWEATHERMAP_API_KEY={}\nWEATHER_LOCATION={}\nWEATHER_TEMPERATURE_AIN={}\nWEATHER_TEMPERATURE_SOURCE_INITIALIZED={}\nWEATHER_REFRESH_INTERVAL_MINUTES={}\nINPUT_AINS={}\nINPUT_DEFAULTS_INITIALIZED={}\nMENU_ORDER={}\nHIDDEN_MENU_ELEMENTS={}\nHIDDEN_PANEL_ITEMS={}\nPANEL_ORDER={}\nDEVICE_ORDER={}\nTEMPERATURE_ORDER={}\nOUTDOOR_TEMPERATURE_DEVICES={}\nDEVICE_SORT={}\nDEVICE_SORT_DESCENDING={}\nCOLLAPSED_MENU_SECTIONS={}\nEXPANDED_DEVICES={}\nWEATHER_FORECAST_EXPANDED={}\nSETTINGS_SECTION={}\nSETUP_COMPLETED={}\nDEVICE_SELECTION_INITIALIZED={}\n",
+            "LANGUAGE={}\nFRITZ_URL={}\nUSERNAME={}\nPASSWORD={}\nTASMOTA_USERNAME={}\nTASMOTA_PASSWORD={}\nHUE_BRIDGE_IP={}\nHUE_APPLICATION_KEY={}\nHUE_HIDDEN_DEVICES={}\nTASMOTA_SUBNET_SCAN={}\nAINS={}\nKNOWN_DEVICES={}\nALLOW_INVALID_CERTS={}\nCA_CERT_PATH={}\nPANEL_TEXT_SIZE={}\nPANEL_ITEM_SPACING={}\nPANEL_MULTILINE={}\nPANEL_REFRESH_BUTTON={}\nPANEL_AVERAGE_TEMPERATURE={}\nPANEL_EXCLUDE_SOLAR_TEMPERATURE={}\nPANEL_AVERAGE_HUMIDITY={}\nPANEL_EXCLUDE_OUTDOOR_HUMIDITY={}\nPANEL_TEMPERATURE_DEVICE={}\nPANEL_HUMIDITY_DEVICE={}\nPANEL_INTERNET_BANDWIDTH={}\nPANEL_NET_POWER={}\nSOLAR_UNCOMPENSATED_EXPORT={}\nTEMPERATURE_UNIT={}\nREFRESH_INTERVAL_SECONDS={}\nTEMPERATURE_ALERTS={}\nWEATHER_ENABLED={}\nOPENWEATHERMAP_API_KEY={}\nWEATHER_LOCATION={}\nWEATHER_TEMPERATURE_AIN={}\nWEATHER_TEMPERATURE_SOURCE_INITIALIZED={}\nWEATHER_REFRESH_INTERVAL_MINUTES={}\nINPUT_AINS={}\nINPUT_DEFAULTS_INITIALIZED={}\nMENU_ORDER={}\nHIDDEN_MENU_ELEMENTS={}\nHIDDEN_PANEL_ITEMS={}\nPANEL_ORDER={}\nDEVICE_ORDER={}\nTEMPERATURE_ORDER={}\nOUTDOOR_TEMPERATURE_DEVICES={}\nDEVICE_SORT={}\nDEVICE_SORT_DESCENDING={}\nCOLLAPSED_MENU_SECTIONS={}\nEXPANDED_DEVICES={}\nWEATHER_FORECAST_EXPANDED={}\nSETTINGS_SECTION={}\nSETUP_COMPLETED={}\nDEVICE_SELECTION_INITIALIZED={}\n",
             match self.language.as_str() {
                 "de" => "de",
                 "en" => "en",
@@ -707,16 +724,20 @@ impl FritzSettings {
             } else {
                 "false"
             },
-            if self.panel_average_sensor_readings {
+            if self.panel_average_temperature {
                 "true"
             } else {
                 "false"
             },
-            if self.panel_exclude_outdoor_sensors {
+            if self.panel_exclude_outdoor_temperature {
                 "true"
             } else {
                 "false"
             },
+            self.panel_average_humidity,
+            self.panel_exclude_outdoor_humidity,
+            self.panel_temperature_device,
+            self.panel_humidity_device,
             if self.panel_internet_bandwidth {
                 "true"
             } else {

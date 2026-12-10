@@ -131,14 +131,60 @@ pub(super) fn outdoor_air_pollution_metrics(pollution: &AirPollutionData) -> Vec
 }
 
 
-/// Return the first valid reading or the arithmetic mean of valid readings.
-fn sensor_value(values: impl Iterator<Item = f64>, average: bool) -> Option<f64> {
-    let mut values = values.filter(|value| value.is_finite());
-    if !average {
-        return values.next();
+pub(super) fn panel_sensor_is_selected(settings: &crate::fritz::FritzSettings, entry: &TemperatureEntry) -> bool {
+    match DeviceId::parse(&entry.id).provider {
+        Provider::Fritz | Provider::Tasmota => settings.ains.iter().any(|id| {
+            crate::fritz::canonical_device_key(id) == entry.id
+        }),
+        Provider::HueLight | Provider::HueSensor => hue_device_is_visible(&settings.hidden_hue_devices, &entry.id),
+        Provider::Netatmo => !settings.hidden_netatmo_devices.iter().any(|id| {
+            crate::fritz::canonical_device_key(&format!("NETATMO:{id}")) == entry.id
+        }),
     }
-    let (sum, count) = values.fold((0.0, 0usize), |(sum, count), value| (sum + value, count + 1));
-    (count > 0).then(|| sum / count as f64)
+}
+
+pub(super) fn panel_sensor_value(entry: &TemperatureEntry, metric: &str) -> Option<f64> {
+    match metric {
+        "humidity" => entry.humidity_percent,
+        "temperature" => Some(entry.temperature_c),
+        _ => None,
+    }.filter(|value| value.is_finite())
+}
+
+/// One selected reading, one overall mean, or two independent location means.
+fn panel_sensor_values<'a>(
+    selected: impl Iterator<Item = (&'a TemperatureEntry, bool)> + Clone,
+    metric: &str,
+    average: bool,
+    split: bool,
+    device: &str,
+    preferred: Option<&str>,
+) -> (Option<f64>, Option<f64>, Option<String>) {
+    if !average {
+        let reading = |entry: &'a TemperatureEntry| {
+            panel_sensor_value(entry, metric).map(|value| (entry, value))
+        };
+        let single = if !device.is_empty() {
+            selected.clone().find(|(entry, _)| entry.id == device).and_then(|(entry, _)| reading(entry))
+        } else {
+            preferred.and_then(|id| selected.clone().find(|(entry, _)| entry.id == id))
+                .and_then(|(entry, _)| reading(entry))
+                .or_else(|| selected.clone().find_map(|(entry, _)| reading(entry)))
+        };
+        return single.map_or((None, None, None), |(entry, value)| {
+            (Some(value), None, Some(entry.name.clone()))
+        });
+    }
+    let mut totals = [(0.0, 0usize); 2];
+    for (entry, outdoor) in selected {
+        if let Some(value) = panel_sensor_value(entry, metric) {
+            let (sum, count) = &mut totals[usize::from(split && outdoor)];
+            *sum += value;
+            *count += 1;
+        }
+    }
+    let [first, second] = totals.map(|(sum, count)| (count > 0).then(|| sum / count as f64));
+    (first, second, None)
 }
 
 #[derive(Debug)]
@@ -259,8 +305,10 @@ pub(super) struct LiveValues {
     pub(super) power: crate::energy::LivePower,
     pub(super) flow: Option<crate::energy::EnergyFlow>,
     pub(super) temperature: Option<f64>,
-    pub(super) indoor_humidity: Option<f64>,
+    pub(super) outdoor_temperature: Option<f64>,
+    pub(super) humidity: Option<f64>,
     pub(super) outdoor_humidity: Option<f64>,
+    pub(super) humidity_name: Option<String>,
     pub(super) weather_temperature: Option<f64>,
     pub(super) weather_source_name: Option<String>,
     pub(super) primary_name: Option<String>,
@@ -291,39 +339,23 @@ impl super::AppModel {
         }).or_else(|| readings.first());
         let entries = self.collect_temperature_entries();
         let groups = aggregate_groups(&entries, &self.settings);
-        let average = self.settings.panel_average_sensor_readings;
-        let exclude_outdoor = average && self.settings.panel_exclude_outdoor_sensors;
-        // Both metrics use the same cached, selected and reachable observations.
-        let selected = entries.iter().filter(|entry| {
-            match DeviceId::parse(&entry.id).provider {
-                Provider::Fritz | Provider::Tasmota => self.settings.ains.iter().any(|id| {
-                    crate::fritz::canonical_device_key(id) == entry.id
-                }),
-                Provider::HueLight | Provider::HueSensor => {
-                    hue_device_is_visible(&self.settings.hidden_hue_devices, &entry.id)
-                }
-                Provider::Netatmo => !self.settings.hidden_netatmo_devices.iter().any(|id| {
-                    crate::fritz::canonical_device_key(&format!("NETATMO:{id}")) == entry.id
-                }),
-            }
-        }).map(|entry| (entry, self.settings.temperature_device_is_outdoor(&entry.id)))
-            .filter(|(_, outdoor)| !exclude_outdoor || !outdoor);
-        let temperature = if average {
-            sensor_value(selected.clone().map(|(entry, _)| entry.temperature_c), true)
-        } else {
-            primary.map(|r| r.temperature_c).filter(|v| v.is_finite())
-        };
-        let humidity = |outdoor| sensor_value(
-            selected.clone().filter(|(_, location)| *location == outdoor)
-                .filter_map(|(entry, _)| entry.humidity_percent),
-            average,
+        let selected = entries.iter()
+            .filter(|entry| panel_sensor_is_selected(&self.settings, entry))
+            .map(|entry| (entry, self.settings.temperature_device_is_outdoor(&entry.id)));
+        let preferred = primary.map(|r| crate::fritz::canonical_device_key(&r.ain));
+        let (temperature, outdoor_temperature, primary_name) = panel_sensor_values(
+            selected.clone(), "temperature", self.settings.panel_average_temperature,
+            self.settings.panel_exclude_outdoor_temperature, &self.settings.panel_temperature_device,
+            preferred.as_deref(),
         );
-        let indoor_humidity = humidity(false);
-        let outdoor_humidity = humidity(true);
+        let (humidity, outdoor_humidity, humidity_name) = panel_sensor_values(
+            selected, "humidity", self.settings.panel_average_humidity,
+            self.settings.panel_exclude_outdoor_humidity, &self.settings.panel_humidity_device, None,
+        );
         self.live = LiveValues {
-            power, flow: power.flow(), temperature, indoor_humidity, outdoor_humidity,
-            weather_temperature: None, weather_source_name: None,
-            primary_name: primary.map(|r| r.name.clone()), entries, groups,
+            power, flow: power.flow(), temperature, outdoor_temperature, humidity, outdoor_humidity,
+            humidity_name, weather_temperature: None, weather_source_name: None,
+            primary_name, entries, groups,
         };
         self.refresh_weather_live_value();
     }

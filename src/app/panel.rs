@@ -23,6 +23,8 @@ impl AppModel {
             "-- W".to_string()
         };
         let temperature = self.live.temperature.map(|value| format_temperature(value, &self.settings.temperature_unit));
+        let split_temperature = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
+        let split_humidity = self.settings.panel_average_humidity && self.settings.panel_exclude_outdoor_humidity;
         let input_power = self.live.power.has_input.then(|| format!("{} W", input_display_power_w(self.live.power.input_w)));
 
         // Keep the configured panel font size in both single-line and
@@ -207,6 +209,7 @@ impl AppModel {
             temperature.as_deref().unwrap_or_default(),
         );
         let power_pair_width = pair_width(&power, input_power.as_deref().unwrap_or_default());
+        let weather_standalone = split_temperature || !panel_item_is_visible(&self.settings.hidden_panel_items, "temperature");
         if weather_panel_visible && let Some(weather_temperature) = weather_temperature {
             panel_items.push((
                 "weather",
@@ -228,11 +231,7 @@ impl AppModel {
                         )
                             .size(
                                 if self.settings.panel_multiline
-                                    && self
-                                        .settings
-                                        .hidden_panel_items
-                                        .iter()
-                                        .any(|hidden| hidden == "temperature")
+                                    && weather_standalone
                                 {
                                     28
                                 } else {
@@ -244,18 +243,10 @@ impl AppModel {
                     panel_value_with_width(panel_value_with_unit(
                         format_temperature(weather_temperature, &self.settings.temperature_unit),
                         self.settings.panel_multiline
-                            && self
-                                .settings
-                                .hidden_panel_items
-                                .iter()
-                                .any(|hidden| hidden == "temperature"),
+                            && weather_standalone,
                     ), temperature_pair_width),
                     self.settings.panel_multiline
-                        && self
-                            .settings
-                            .hidden_panel_items
-                            .iter()
-                            .any(|hidden| hidden == "temperature"),
+                        && weather_standalone,
                 ),
             ));
         }
@@ -356,78 +347,60 @@ impl AppModel {
                     };
                 panel_items.push(("internet-bandwidth", bandwidth_rows));
             }
-            if let Some(temperature) = temperature
-                .filter(|_| panel_item_is_visible(&self.settings.hidden_panel_items, "temperature"))
-            {
-                panel_items.push((
-                    "temperature",
-                    panel_item(
-                        if self.settings.panel_average_sensor_readings {
-                            "Average temperature".to_string()
-                        } else {
-                            self.live.primary_name.clone()
-                                .unwrap_or_else(|| "Temperature".to_string())
-                        },
-                        Some(
-                            widget::svg(widget::svg::Handle::from_memory(
-                                br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"/><path d="M12 11v6"/></svg>"#.to_vec(),
-                            ))
-                            .width(if self.settings.panel_multiline
-                                && !weather_panel_visible { 28 } else { 16 })
-                            .height(if self.settings.panel_multiline
-                                && !weather_panel_visible { 28 } else { 16 })
+        }
+        let tr = |key| crate::i18n::tr(&self.settings.language, key);
+        for (id, label, average, split, first, second, name) in [
+            ("temperature", "Temperature", self.settings.panel_average_temperature, split_temperature,
+                temperature, self.live.outdoor_temperature.map(|v| format_temperature(v, &self.settings.temperature_unit)), self.live.primary_name.as_ref()),
+            ("humidity", "Humidity", self.settings.panel_average_humidity, split_humidity,
+                self.live.humidity.map(|v| format!("{v:.0}%")), self.live.outdoor_humidity.map(|v| format!("{v:.0}%")), self.live.humidity_name.as_ref()),
+        ] {
+            if !panel_item_is_enabled(&self.settings, id) {
+                continue;
+            }
+            let width = if id == "temperature" && !split {
+                temperature_pair_width
+            } else {
+                pair_width(first.as_deref().unwrap_or_default(), second.as_deref().unwrap_or_default())
+            };
+            let mut rows = [("Indoor", "go-home-symbolic", first), ("Outdoor", "weather-clear-symbolic", second)]
+                .into_iter().filter_map(|(location, location_icon, value)| {
+                    let value = value?;
+                    let tall = id == "temperature" && !split && self.settings.panel_multiline && !weather_panel_visible;
+                    let tooltip = if split {
+                        format!("{} · {}", tr(label), tr(location))
+                    } else if average {
+                        format!("{} · {}", tr(label), tr("Average sensor readings"))
+                    } else {
+                        name.cloned().unwrap_or_else(|| tr(label).to_owned())
+                    };
+                    let icon: cosmic::Element<'static, Message> = if split {
+                        widget::icon::from_name(location_icon).size(10).into()
+                    } else if id == "temperature" {
+                        widget::svg(widget::svg::Handle::from_memory(
+                            br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"/><path d="M12 11v6"/></svg>"#.to_vec(),
+                        )).width(if tall { 28 } else { 16 })
+                            .height(if tall { 28 } else { 16 })
                             .class(cosmic::theme::Svg::custom(|theme| cosmic::iced::widget::svg::Style {
                                 color: Some(theme.cosmic().on_bg_color().into()),
-                            }))
-                            .into(),
-                        ),
-                        panel_value_with_width(panel_value_with_unit(
-                                temperature,
-                                self.settings.panel_multiline
-                                    && !weather_panel_visible,
-                            ), temperature_pair_width),
-                        self.settings.panel_multiline
-                            && !weather_panel_visible,
-                    ),
-                ));
-            }
-        }
-        // Humidity is independent of the FRITZ!Box connection.
-        if panel_item_is_enabled(&self.settings, "humidity") {
-            let indoor = self.live.indoor_humidity.map(|value| format!("{value:.0}%"));
-            let outdoor = self.live.outdoor_humidity.map(|value| format!("{value:.0}%"));
-            let width = pair_width(
-                indoor.as_deref().unwrap_or_default(),
-                outdoor.as_deref().unwrap_or_default(),
-            );
-            let mut readings = [
-                ("Indoor humidity", "go-home-symbolic", indoor),
-                ("Outdoor humidity", "weather-clear-symbolic", outdoor),
-            ].into_iter().filter_map(|(label, icon, value)| {
-                value.map(|value| panel_item(
-                    crate::i18n::tr(&self.settings.language, label).to_owned(),
-                    Some(widget::icon::from_name(icon).size(10).into()),
-                    panel_value_with_width(value, width),
-                    false,
-                ))
-            });
-            if let Some(first) = readings.next() {
-                let item = match readings.next() {
+                            })).into()
+                    } else {
+                        widget::icon::from_name("weather-showers-symbolic").size(10).into()
+                    };
+                    Some(panel_item(tooltip, Some(icon),
+                        panel_value_with_width(panel_value_with_unit(value, tall), width), tall))
+                });
+            if let Some(first) = rows.next() {
+                let item = match rows.next() {
                     Some(second) if self.settings.panel_multiline => widget::Column::new()
-                        .spacing(0)
-                        .align_x(cosmic::iced::Alignment::Start)
-                        .push(first)
-                        .push(second)
-                        .into(),
-                    Some(second) => widget::Row::new()
-                        .spacing(4)
+                        .spacing(0).align_x(cosmic::iced::Alignment::Start)
+                        .push(first).push(second).into(),
+                    Some(second) => widget::Row::new().spacing(4)
                         .align_y(cosmic::iced::Alignment::Center)
-                        .push(first)
-                        .push(second)
-                        .into(),
+                        .push(first).push(second).into(),
                     None => first,
                 };
-                panel_items.push(("humidity", item));
+                panel_items.push((id, item));
             }
         }
         // First apply the user's item order. Any readings missing from an older
@@ -472,7 +445,7 @@ impl AppModel {
                 Vec<cosmic::Element<'static, Message>>,
             )> = Vec::new();
             for (id, item) in ordered_panel_items {
-                let key = panel_order_group_key(id, true);
+                let key = panel_order_group_key(id, true, split_temperature);
                 let group_key = (key != id).then_some(key);
                 if let Some(key) = group_key {
                     if let Some((_, members)) = panel_groups

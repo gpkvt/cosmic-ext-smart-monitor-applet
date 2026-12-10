@@ -197,8 +197,9 @@ pub enum Message {
     PanelItemSpacingChanged(u8),
     PanelMultilineChanged(bool),
     PanelRefreshButtonChanged(bool),
-    PanelAverageSensorReadingsChanged(bool),
-    PanelExcludeOutdoorSensorsChanged(bool),
+    PanelAverageSensorReadingsChanged(&'static str, bool),
+    PanelExcludeOutdoorSensorsChanged(&'static str, bool),
+    PanelSensorDeviceChanged(&'static str, String),
     PanelNetPowerChanged(bool),
     SolarUncompensatedExportChanged(bool),
     DailyEnergyRetentionPreview(u32),
@@ -1006,7 +1007,8 @@ impl cosmic::Application for AppModel {
             | Message::WeatherLocationChanged(_) | Message::NetatmoClientIdChanged(_)
             | Message::NetatmoClientSecretChanged(_) | Message::NetatmoRefreshTokenChanged(_)
             | Message::HueBridgeIpChanged(_) | Message::HueApplicationKeyChanged(_) | Message::UseHueBridge(_)
-            | Message::PanelAverageSensorReadingsChanged(_) | Message::PanelExcludeOutdoorSensorsChanged(_)
+            | Message::PanelAverageSensorReadingsChanged(..) | Message::PanelExcludeOutdoorSensorsChanged(..)
+            | Message::PanelSensorDeviceChanged(..)
             | Message::ToggleDevice(..) | Message::ToggleDeviceInput(..)
             | Message::ToggleHueDeviceVisible(..) | Message::ToggleNetatmoVisible(..)
             | Message::ToggleExternalTemperature(..) | Message::ToggleNetatmoOutdoorTemperature(..)
