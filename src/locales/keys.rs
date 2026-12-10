@@ -140,6 +140,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Hue application key", "hue-application-key"),
     ("Hue's bridge certificate uses a bridge ID instead of its IP. The Hue-only LAN connection skips TLS certificate checks; use a trusted local network.", "hue-s-bridge-certificate-uses-a-bridge-id-instead-of-its-ip-the-hue-only-lan-connection-skips-tls-certificate-checks-use-a-trusted-local-network"),
     ("Humidity", "humidity"),
+    ("Indoor humidity", "indoor-humidity"),
+    ("Outdoor humidity", "outdoor-humidity"),
     ("IN", "in"),
     ("IN / OUT %", "in-out"),
     ("INACTIVE DEVICES", "inactive-devices"),

@@ -1,6 +1,6 @@
 use super::{AppModel, Message, PANEL_VIEW_COUNT, panel_power_source_label, panel_value_with_unit, keep_value_unit_together, format_bandwidth};
 use super::environment::format_temperature;
-use super::panel_layout::{panel_item_is_visible, panel_item_is_enabled};
+use super::panel_layout::{panel_item_is_visible, panel_item_is_enabled, panel_order_group_key, panel_item_label};
 use crate::energy::{input_display_power_w, has_input_device};
 use cosmic::prelude::*;
 use cosmic::widget;
@@ -392,6 +392,33 @@ impl AppModel {
                 ));
             }
         }
+        // Humidity is independent of the FRITZ!Box connection.
+        let indoor_humidity = self.live.indoor_humidity
+            .filter(|_| panel_item_is_enabled(&self.settings, "indoor-humidity"))
+            .map(|value| format!("{value:.0}%"));
+        let outdoor_humidity = self.live.outdoor_humidity
+            .filter(|_| panel_item_is_enabled(&self.settings, "outdoor-humidity"))
+            .map(|value| format!("{value:.0}%"));
+        let humidity_pair_width = pair_width(
+            indoor_humidity.as_deref().unwrap_or_default(),
+            outdoor_humidity.as_deref().unwrap_or_default(),
+        );
+        for (id, icon, value) in [
+            ("indoor-humidity", "go-home-symbolic", indoor_humidity),
+            ("outdoor-humidity", "weather-clear-symbolic", outdoor_humidity),
+        ] {
+            if let Some(value) = value {
+                panel_items.push((
+                    id,
+                    panel_item(
+                        crate::i18n::tr(&self.settings.language, panel_item_label(id)).to_owned(),
+                        Some(widget::icon::from_name(icon).size(10).into()),
+                        panel_value_with_width(value, humidity_pair_width),
+                        false,
+                    ),
+                ));
+            }
+        }
         // First apply the user's item order. Any readings missing from an older
         // saved order are appended so newly introduced items remain visible.
         let mut ordered_panel_items: Vec<(&str, cosmic::Element<'static, Message>)> =
@@ -434,11 +461,8 @@ impl AppModel {
                 Vec<cosmic::Element<'static, Message>>,
             )> = Vec::new();
             for (id, item) in ordered_panel_items {
-                let group_key = match id {
-                    "weather" | "temperature" => Some("weather-temperature"),
-                    "power-consumption" | "solar-power" => Some("power-solar"),
-                    _ => None,
-                };
+                let key = panel_order_group_key(id, true);
+                let group_key = (key != id).then_some(key);
                 if let Some(key) = group_key {
                     if let Some((_, members)) = panel_groups
                         .iter_mut()

@@ -237,6 +237,8 @@ impl AppModel {
                     "solar-power" => "solar-power",
                     "internet-bandwidth" => "internet-bandwidth",
                     "temperature" => "temperature",
+                    "indoor-humidity" => "indoor-humidity",
+                    "outdoor-humidity" => "outdoor-humidity",
                     _ => continue,
                 };
                 let visible = panel_item_is_enabled(&self.settings, id);
