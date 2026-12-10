@@ -19,8 +19,10 @@ struct MeterDay {
     native_wh: Option<f64>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct FlowDay {
+    #[serde(default)]
+    parents: BTreeMap<String, String>,
     import_wh: f64,
     surplus_wh: f64,
     #[serde(default)]
@@ -34,6 +36,7 @@ struct Observation {
     at: DateTime<Local>,
     watts: HashMap<DeviceId, Watts>,
     inputs: HashSet<DeviceId>,
+    parents: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -192,7 +195,7 @@ impl EnergyLedger {
         self.previous = None;
     }
 
-    pub(crate) fn observe(&mut self, readings: &[FritzReading], inputs: &HashSet<DeviceId>, interval: u32, at: DateTime<Local>) {
+    pub(crate) fn observe(&mut self, readings: &[FritzReading], inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, interval: u32, at: DateTime<Local>) {
         let watts: HashMap<DeviceId, Watts> = readings.iter().filter_map(|r| r.measured_power().map(|watts| (r.identity(), watts))).collect();
         for (id, value) in &watts {
             if value.0 < 0 { self.signed_meters.insert(id.as_str().to_owned()); }
@@ -202,11 +205,18 @@ impl EnergyLedger {
             if signed_meters.contains(id) { value.saturating_neg().max(0) as f64 }
             else { value.unsigned_abs() as f64 }
         };
-        let input_total = watts.iter().filter(|(id, _)| inputs.contains(*id))
-            .map(|(id, value)| generation(id.as_str(), value.0)).sum::<f64>();
-        let output_total = watts.iter().filter(|(id, _)| !inputs.contains(*id))
-            .map(|(_, value)| value.0.unsigned_abs() as f64).sum::<f64>();
+        let attributed = |samples: &HashMap<DeviceId, Watts>| {
+            let raw = samples.iter().map(|(id, value)| {
+                let magnitude = if inputs.contains(id) { generation(id.as_str(), value.0) } else { value.0.unsigned_abs() as f64 };
+                (id.clone(), magnitude)
+            }).collect();
+            crate::energy::subtract_child_values(&raw, parents, inputs, |a, b| a - b)
+        };
+        let current = attributed(&watts);
+        let input_total = current.iter().filter(|(id, _)| inputs.contains(*id)).map(|(_, value)| value).sum::<f64>();
+        let output_total = current.iter().filter(|(id, _)| !inputs.contains(*id)).map(|(_, value)| value).sum::<f64>();
         let flow = self.flows.entry(at.date_naive().to_string()).or_default();
+        if flow.parents != *parents { *flow = FlowDay { parents: parents.clone(), ..Default::default() }; }
         if watts.keys().any(|id| inputs.contains(id)) {
             range_update(&mut flow.input_range, input_total as i64);
         }
@@ -230,19 +240,19 @@ impl EnergyLedger {
                     }
                 }
                 // Do not infer net flow across missing meters or changed roles.
-                if previous.inputs == *inputs && previous.watts.len() == watts.len()
+                if previous.inputs == *inputs && previous.parents == *parents && previous.watts.len() == watts.len()
                     && watts.keys().all(|id| previous.watts.contains_key(id))
                     && inputs.iter().all(|id| watts.contains_key(id))
                     && watts.keys().any(|id| !inputs.contains(id)) {
-                    let net = |samples: &HashMap<DeviceId, Watts>| samples.iter().map(|(id, value)| {
-                        if inputs.contains(id) { -generation(id.as_str(), value.0) }
-                        else { value.0.unsigned_abs() as f64 }
+                    let net = |samples: &HashMap<DeviceId, f64>| samples.iter().map(|(id, value)| {
+                        if inputs.contains(id) { -*value } else { *value }
                     }).sum::<f64>();
-                    let start = net(&previous.watts);
-                    let end = net(&watts);
+                    let start = net(&attributed(&previous.watts));
+                    let end = net(&current);
                     for segment in &segments {
                         let (positive_wh, negative_wh) = segment.directional_wh(start, end);
                         let flow = self.flows.entry(segment.key.clone()).or_default();
+                        if flow.parents != *parents { *flow = FlowDay { parents: parents.clone(), ..Default::default() }; }
                         flow.flow_valid = true;
                         flow.import_wh += positive_wh;
                         flow.surplus_wh += negative_wh;
@@ -250,7 +260,7 @@ impl EnergyLedger {
                 }
             }
         }
-        self.previous = Some(Observation { at, watts, inputs: inputs.clone() });
+        self.previous = Some(Observation { at, watts, inputs: inputs.clone(), parents: parents.clone() });
         self.prune(at.date_naive(), 30);
     }
 
@@ -262,42 +272,42 @@ impl EnergyLedger {
         }
     }
 
-    pub(crate) fn daily(&self, inputs: &HashSet<DeviceId>, selected: Option<&HashSet<String>>, today: NaiveDate)
+    pub(crate) fn daily(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, selected: Option<&HashSet<String>>, today: NaiveDate)
         -> Vec<(NaiveDate, Option<f64>, Option<f64>)> {
         let selected = selected.map(crate::device::selection_ids);
-        let meters: Vec<_> = self.meters.iter().filter_map(|(id, days)| {
-            let identity = DeviceId::parse(id);
-            if selected.as_ref().is_some_and(|ids| !ids.contains(&identity)) {
-                return None;
-            }
-            Some((id, days, inputs.contains(&identity)))
+        let meters: Vec<_> = self.meters.iter().map(|(id, days)| {
+            (id, DeviceId::parse(id), days)
         }).collect();
 
         (0..7).rev().map(|offset| {
             let date = today - chrono::Duration::days(offset);
             let key = date.to_string();
             let (mut input, mut output) = (None, None);
-            for &(id, days, is_input) in &meters {
-                let Some(day) = days.get(&key) else { continue; };
-                let wh = day.native_wh.unwrap_or_else(|| if is_input && self.signed_meters.contains(id) { day.export_wh } else { day.absolute_wh });
-                let total = if is_input { &mut input } else { &mut output };
+            let raw = meters.iter().filter_map(|(id, identity, days)| {
+                let day = days.get(&key)?;
+                let wh = day.native_wh.unwrap_or_else(|| if inputs.contains(identity) && self.signed_meters.contains(*id) { day.export_wh } else { day.absolute_wh });
+                Some((identity.clone(), wh))
+            }).collect();
+            for (id, wh) in crate::energy::subtract_child_values(&raw, parents, inputs, |a, b| a - b) {
+                if selected.as_ref().is_some_and(|ids| !ids.contains(&id)) { continue; }
+                let total = if inputs.contains(&id) { &mut input } else { &mut output };
                 *total = Some(total.unwrap_or(0.0) + wh);
             }
             (date, input, output)
         }).collect()
     }
 
-    pub(crate) fn flow(&self, today: NaiveDate, surplus: bool) -> BTreeMap<NaiveDate, f64> {
+    pub(crate) fn flow(&self, today: NaiveDate, surplus: bool, parents: &BTreeMap<String, String>) -> BTreeMap<NaiveDate, f64> {
         (0..7).filter_map(|offset| {
             let date = today - chrono::Duration::days(offset);
             let flow = self.flows.get(&date.to_string())?;
-            if !flow.flow_valid { return None; }
+            if !flow.flow_valid || flow.parents != *parents { return None; }
             Some((date, if surplus { flow.surplus_wh } else { flow.import_wh }))
         }).collect()
     }
 
-    pub(crate) fn ranges(&self, today: NaiveDate) -> (Option<(i64, i64)>, Option<(i64, i64)>) {
-        self.flows.get(&today.to_string()).map(|day| (day.output_range, day.input_range)).unwrap_or_default()
+    pub(crate) fn ranges(&self, today: NaiveDate, parents: &BTreeMap<String, String>) -> (Option<(i64, i64)>, Option<(i64, i64)>) {
+        self.flows.get(&today.to_string()).filter(|day| day.parents == *parents).map(|day| (day.output_range, day.input_range)).unwrap_or_default()
     }
 
     /// Apply the configured retention period to whole calendar days.

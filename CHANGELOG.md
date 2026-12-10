@@ -2,6 +2,9 @@
 
 ## v0.10.0
 
+- Added device relationships to prevent double counting nested power meters in live and daily totals.
+- Added independent temperature and humidity panel settings with shared sensor display logic.
+
 - Added a configurable temperature overview for FRITZ!SmartHome, Tasmota, Hue and Netatmo devices.
 - Added persistent per-device visibility, ordering and indoor/outdoor classification, with separate averages in the collapsed popup.
 - Synchronized temperature classification across device settings and the weather temperature source.

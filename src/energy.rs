@@ -1,7 +1,7 @@
 //! Energy accounting shared independently of COSMIC widgets.
 use crate::device::DeviceId;
-use crate::fritz::{FritzReading, FritzSettings};
-use std::collections::HashSet;
+use crate::fritz::{FritzReading, FritzSettings, Watts};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(crate) fn input_display_power_w(power_w: i64) -> i64 {
     power_w.saturating_abs()
@@ -49,6 +49,51 @@ pub(crate) struct EnergyFlow {
     pub(crate) grid_export_w: i64,
 }
 
+/// Subtract gross child measurements from their nearest measured ancestor.
+/// Use original values, not adjusted children, to avoid subtracting grandchildren twice.
+pub(crate) fn subtract_child_values<T: Copy>(
+    raw: &HashMap<DeviceId, T>,
+    parents: &BTreeMap<String, String>,
+    inputs: &HashSet<DeviceId>,
+    subtract: impl Fn(T, T) -> T,
+) -> HashMap<DeviceId, T> {
+    let mut attributed = raw.clone();
+    if parents.is_empty() { return attributed; }
+    for (child, value) in raw {
+        let mut current = child.clone();
+        // Bound traversal even for externally edited configurations.
+        for _ in 0..parents.len() {
+            let Some(parent) = parents.get(current.as_str()).map(|id| DeviceId::parse(id)) else { break };
+            if parent == *child || inputs.contains(child) != inputs.contains(&parent) { break; }
+            if let Some(total) = attributed.get_mut(&parent) {
+                *total = subtract(*total, *value);
+                break;
+            }
+            current = parent;
+        }
+    }
+    attributed
+}
+
+pub(crate) fn attributed_watts(readings: &[FritzReading], settings: &FritzSettings) -> HashMap<DeviceId, Watts> {
+    let raw = readings.iter().filter_map(|reading| {
+        let id = reading.identity();
+        let watts = reading.measured_power()?;
+        let signed = signed_device_power(watts.0, settings.input_ains.contains(&id));
+        Some((id, Watts(signed)))
+    }).collect();
+    subtract_child_values(&raw, &settings.device_parents, &settings.input_ains,
+        |parent, child| Watts(parent.0.saturating_sub(child.0)))
+}
+
+/// Keep each device's original input sign convention in the device list.
+pub(crate) fn displayed_watts(reading: &FritzReading, attributed: &HashMap<DeviceId, Watts>, inputs: &HashSet<DeviceId>) -> Option<i64> {
+    let id = reading.identity();
+    attributed.get(&id).map(|watts| {
+        if inputs.contains(&id) && reading.power_w > 0 { watts.0.saturating_neg() } else { watts.0 }
+    })
+}
+
 /// Aggregate live measured power once, retaining availability independently of zero.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct LivePower {
@@ -59,13 +104,12 @@ pub(crate) struct LivePower {
 }
 
 impl LivePower {
-    pub(crate) fn from_readings(readings: &[FritzReading], inputs: &HashSet<DeviceId>) -> Self {
+    pub(crate) fn from_watts(watts: &HashMap<DeviceId, Watts>, inputs: &HashSet<DeviceId>) -> Self {
         let mut totals = Self::default();
-        for reading in readings {
-            let Some(watts) = reading.measured_power() else { continue };
-            if inputs.contains(&reading.identity()) {
+        for (id, watts) in watts {
+            if inputs.contains(id) {
                 totals.has_input = true;
-                totals.input_w = totals.input_w.saturating_add(signed_device_power(watts.0, true));
+                totals.input_w = totals.input_w.saturating_add(watts.0);
             } else {
                 totals.has_output = true;
                 totals.output_w = totals.output_w.saturating_add(watts.0);

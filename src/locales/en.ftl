@@ -417,3 +417,7 @@ appearance = Appearance
 day-before-y-day = 2 DAYS AGO
 day-before-y-day-grid-import = GRID IMPORT 2 DAYS AGO
 solar-grid-ratio = SOLAR / GRID
+device-relationships = Device relationships
+no-parent = No parent
+at-least-two-power-meters = At least two power meters are needed.
+device-relationships-description = Select the upstream meter for each child. Only meters with the same input/output role can be linked.

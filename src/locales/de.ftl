@@ -418,3 +418,7 @@ appearance = Erscheinungsbild
 day-before-y-day = VORGESTERN
 day-before-y-day-grid-import = NETZBEZUG VORGESTERN
 solar-grid-ratio = SOLAR / NETZ
+device-relationships = Gerätebeziehungen
+no-parent = Kein übergeordnetes Gerät
+at-least-two-power-meters = Mindestens zwei Leistungsmessgeräte werden benötigt.
+device-relationships-description = Für jedes untergeordnete Gerät das vorgeschaltete Messgerät auswählen. Nur Messgeräte mit derselben Eingangs- oder Ausgangsrolle können verknüpft werden.

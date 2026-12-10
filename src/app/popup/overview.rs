@@ -449,10 +449,13 @@ impl AppModel {
                 let ordered_readings = sorted_device_readings(
                     &self.readings,
                     &self.settings.device_order,
+                    &self.live.attributed_power,
+                    &self.settings.input_ains,
                     &self.settings.device_sort,
                     self.settings.device_sort_descending,
                 );
                 for reading in &ordered_readings {
+                    let watts = crate::energy::displayed_watts(reading, &self.live.attributed_power, &self.settings.input_ains);
                     let device_key = crate::fritz::normalize_ain_for_selection(&reading.ain);
                     let is_expanded = is_device_expanded(&self.settings.expanded_devices, &device_key);
                     let power_toggle: cosmic::Element<'_, Message> = {
@@ -497,11 +500,7 @@ impl AppModel {
                         .push(device_heading_button)
                         .push(
                             widget::text::body(keep_value_unit_together(
-                                if reading.has_power_meter {
-                                    format!("{} W", reading.power_w)
-                                } else {
-                                    "— W".to_string()
-                                },
+                                watts.map(|value| format!("{value} W")).unwrap_or_else(|| "— W".to_string()),
                             ))
                             .width(cosmic::iced::Length::Fixed(76.0))
                             .align_x(cosmic::iced::Alignment::End),
@@ -529,7 +528,7 @@ impl AppModel {
                         let (device_yesterday_wh, device_today_wh) =
                             cache.device.read(&device_key).unwrap_or_default();
                         let device_content = widget::Column::new().spacing(spacing.space_xs).width(cosmic::iced::Length::Fill)
-                            .push(menu_energy_values(&self.settings.language, reading.has_power_meter.then_some(reading.power_w as f64), device_yesterday_wh, device_today_wh));
+                            .push(menu_energy_values(&self.settings.language, watts.map(|value| value as f64), device_yesterday_wh, device_today_wh));
                         card_column = card_column.add(
                             widget::container(device_content)
                                 .padding([spacing.space_s, 0])
@@ -543,7 +542,7 @@ impl AppModel {
                         row_key.clone(),
                         (
                             reading.name.to_lowercase(),
-                            reading.has_power_meter.then_some(reading.power_w as f64),
+                            watts.map(|value| value as f64),
                             reading
                                 .temperature_c
                                 .is_finite()

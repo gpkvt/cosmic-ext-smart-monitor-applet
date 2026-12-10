@@ -224,6 +224,7 @@ pub enum Message {
     RenameGroup(String),
     DeleteGroup(String),
     AssignGroup(String, String),
+    AssignDeviceParent(String, String),
     ToggleGroup(String),
     MoveTemperatureDevice(String, bool),
     MoveGroup(String, bool),
@@ -481,6 +482,7 @@ fn settings_section_title(section: &str) -> &'static str {
         "connection" => "Connection",
         "device" => "Devices",
         "temperatures" => "Groups / Rooms",
+        "relationships" => "Device relationships",
         "menu-order" => "Menu order",
         "notifications" => "Notifications",
         "diagnostics" => "Diagnostics",
@@ -519,6 +521,8 @@ impl AppModel {
         self.settings.device_selection_initialized = true;
         self.settings.device_order.retain(|id| !same_device(id));
         self.settings.device_group_assignments.retain(|id, _| !same_device(id));
+        self.settings.device_parents.retain(|child, parent| !same_device(child) && !same_device(parent));
+        self.energy_ledger.clear_observation();
         self.settings.temperature_order.retain(|id| !same_device(id));
         self.settings.outdoor_temperature_devices.retain(|id| !same_device(id));
         self.settings.input_ains.retain(|id| !same_device(id.as_str()));
@@ -551,6 +555,7 @@ impl AppModel {
                 Some(crate::prometheus::LiveData {
                     settings: &self.settings,
                     devices: &self.readings,
+                    attributed_power: &self.live.attributed_power,
                     power: self.live.power,
                     hue_lights: &self.hue_lights,
                     hue_sensors: &self.hue_sensors,
@@ -611,6 +616,7 @@ impl AppModel {
         }
         let cache = self.menu_energy_cache.clone();
         let inputs = self.settings.input_ains.clone();
+        let parents = self.settings.device_parents.clone();
         let ledger = self.energy_ledger.clone();
         let generation = self.energy_cache_generation;
         self.energy_cache_running = true;
@@ -618,12 +624,12 @@ impl AppModel {
             tokio::task::spawn_blocking(move || {
                 let today = chrono::Local::now().date_naive();
                 if daily {
-                    cache.daily.get("all", interval, || ledger.daily(&inputs, None, today));
+                    cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today));
                 }
                 if import {
                     cache.totals.get("import", interval, || {
-                        let mut imports = ledger.flow(today, false);
-                        for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, None, today)) {
+                        let mut imports = ledger.flow(today, false, &parents);
+                        for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today)) {
                             if let (Some(solar), Some(home)) = (solar, home) {
                                 let minimum = (home - solar).max(0.0);
                                 let value = imports.entry(date).or_insert(minimum);
@@ -634,11 +640,11 @@ impl AppModel {
                     });
                 }
                 if surplus {
-                    cache.totals.get("surplus", interval, || ledger.flow(today, true));
+                    cache.totals.get("surplus", interval, || ledger.flow(today, true, &parents));
                 }
                 if ranges {
                     cache.ranges.get("overview", interval, || {
-                        let (output, input) = ledger.ranges(today);
+                        let (output, input) = ledger.ranges(today, &parents);
                         let labels = |range: Option<(i64, i64)>| range.map_or(
                             ("— W".to_owned(), "— W".to_owned()),
                             |(low, high)| (format!("{low} W"), format!("{high} W")),
@@ -651,7 +657,7 @@ impl AppModel {
                 for key in devices {
                     let selected = HashSet::from([key.clone()]);
                     cache.device.get(&key, interval, || {
-                        let daily = ledger.daily(&inputs, Some(&selected), today);
+                        let daily = ledger.daily(&inputs, &parents, Some(&selected), today);
                         energy_for_calendar_days(&daily, today, inputs.contains(&DeviceId::parse(&key)))
                     });
                 }
@@ -1004,7 +1010,7 @@ impl cosmic::Application for AppModel {
             | Message::SetTemperatureDeviceOutdoor(..)
             | Message::MoveGroup(..) | Message::MoveTemperatureDevice(..) | Message::DevicesLoaded(_)
             | Message::AddGroup | Message::RenameGroup(..) | Message::DeleteGroup(..) | Message::AssignGroup(..)
-            | Message::RemoveDevice(_) | Message::RemoveInactiveDevices);
+            | Message::AssignDeviceParent(..) | Message::RemoveDevice(_) | Message::RemoveInactiveDevices);
         let publish_metrics = refresh_live || matches!(&message,
             Message::PrometheusEnabledChanged(_) | Message::PrometheusBindChanged(_));
         let weather_only = matches!(&message, Message::WeatherUpdated(_) | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_) | Message::WeatherLocationChanged(_));

@@ -204,7 +204,7 @@ pub(super) struct TemperatureEntry {
 
 impl super::AppModel {
     /// Current observations only; never synthesize temperatures for unsupported devices.
-    fn collect_temperature_entries(&self) -> Vec<TemperatureEntry> {
+    fn collect_temperature_entries(&self, attributed: &std::collections::HashMap<DeviceId, crate::fritz::Watts>) -> Vec<TemperatureEntry> {
         let mut entries = Vec::new();
         let nonnegative = |value: &f64| value.is_finite() && *value >= 0.0;
         let mut add = |id: &str, name: &str, temperature_c: Option<f64>,
@@ -229,7 +229,7 @@ impl super::AppModel {
         };
         if self.error.is_none() {
             for reading in &self.readings {
-                add(&reading.ain, &reading.name, Some(reading.temperature_c), None, None, None, None, None, reading.measured_power().map(|watts| watts.0), reading.power_state, None);
+                add(&reading.ain, &reading.name, Some(reading.temperature_c), None, None, None, None, None, crate::energy::displayed_watts(reading, attributed, &self.settings.input_ains), reading.power_state, None);
             }
         }
         for light in self.hue_lights.iter().filter(|light| light.reachable) {
@@ -303,6 +303,7 @@ fn aggregate_groups(entries: &[TemperatureEntry], settings: &crate::fritz::Fritz
 #[derive(Debug, Default)]
 pub(super) struct LiveValues {
     pub(super) power: crate::energy::LivePower,
+    pub(super) attributed_power: std::collections::HashMap<DeviceId, crate::fritz::Watts>,
     pub(super) flow: Option<crate::energy::EnergyFlow>,
     pub(super) temperature: Option<f64>,
     pub(super) outdoor_temperature: Option<f64>,
@@ -328,11 +329,12 @@ impl super::AppModel {
 
     pub(super) fn refresh_live_values(&mut self) {
         let readings = if self.error.is_none() { self.readings.as_slice() } else { &[] };
-        let power = crate::energy::LivePower::from_readings(readings, &self.settings.input_ains);
+        let attributed_power = crate::energy::attributed_watts(readings, &self.settings);
+        let power = crate::energy::LivePower::from_watts(&attributed_power, &self.settings.input_ains);
         let primary = self.settings.ains.first().and_then(|id| {
             readings.iter().find(|r| crate::fritz::canonical_device_key(&r.ain) == crate::fritz::canonical_device_key(id))
         }).or_else(|| readings.first());
-        let entries = self.collect_temperature_entries();
+        let entries = self.collect_temperature_entries(&attributed_power);
         let groups = aggregate_groups(&entries, &self.settings);
         let selected = entries.iter()
             .filter(|entry| panel_sensor_is_selected(&self.settings, entry))
@@ -348,7 +350,7 @@ impl super::AppModel {
             self.settings.panel_exclude_outdoor_humidity, &self.settings.panel_humidity_device, None,
         );
         self.live = LiveValues {
-            power, flow: power.flow(), temperature, outdoor_temperature, humidity, outdoor_humidity,
+            power, attributed_power, flow: power.flow(), temperature, outdoor_temperature, humidity, outdoor_humidity,
             humidity_name, weather_temperature: None,
             primary_name, entries, groups,
         };

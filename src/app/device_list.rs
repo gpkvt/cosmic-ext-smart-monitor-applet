@@ -107,6 +107,8 @@ impl SettingsDeviceEntry<'_> {
 pub(super) fn sorted_device_readings<'a>(
     readings: &'a [FritzReading],
     saved_order: &[String],
+    attributed: &std::collections::HashMap<crate::device::DeviceId, crate::fritz::Watts>,
+    inputs: &std::collections::HashSet<crate::device::DeviceId>,
     column: &str,
     descending: bool,
 ) -> Vec<&'a FritzReading> {
@@ -118,8 +120,9 @@ pub(super) fn sorted_device_readings<'a>(
                 if descending { value.reverse() } else { value }
             }
             "power" => {
-                let value = left.power_w.cmp(&right.power_w);
-                if descending { value.reverse() } else { value }
+                let a = crate::energy::displayed_watts(left, attributed, inputs).map(|value| value as f64);
+                let b = crate::energy::displayed_watts(right, attributed, inputs).map(|value| value as f64);
+                compare_optional_device_values(a, b, descending)
             }
             "temperature" => match (
                 left.temperature_c.is_finite(),

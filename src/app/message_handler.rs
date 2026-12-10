@@ -395,7 +395,7 @@ impl AppModel {
                                 "Refresh succeeded, but no device supplied a live reading; showing confirmed inactive devices.",
                             );
                         } else {
-                            self.energy_ledger.observe(&readings, &self.settings.input_ains, self.settings.refresh_interval_seconds, chrono::Local::now());
+                            self.energy_ledger.observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, chrono::Local::now());
                             for reading in &readings {
                                 self.observe_temperature(&reading.ain, &reading.name, Some(reading.temperature_c));
                             }
@@ -782,6 +782,20 @@ impl AppModel {
                 } else {
                     self.settings.device_group_assignments.remove(&id);
                 }
+                self.schedule_settings_save();
+            }
+            Message::AssignDeviceParent(child, parent) => {
+                let child = crate::fritz::canonical_device_key(&child);
+                let parent = crate::fritz::canonical_device_key(&parent);
+                if parent.is_empty() {
+                    self.settings.device_parents.remove(&child);
+                } else if self.settings.can_assign_parent(&child, &parent) {
+                    self.settings.device_parents.insert(child, parent);
+                } else {
+                    return Task::none();
+                }
+                self.energy_ledger.clear_observation();
+                self.invalidate_energy_cache_if_needed();
                 self.schedule_settings_save();
             }
             Message::ToggleGroup(name) => {

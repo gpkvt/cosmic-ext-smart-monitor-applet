@@ -61,6 +61,7 @@ pub struct MenuEnergyCache {
 pub(super) struct EnergyCacheContext {
     pub(super) input_ains: HashSet<DeviceId>,
     pub(super) selected_ains: Vec<String>,
+    pub(super) device_parents: BTreeMap<String, String>,
     pub(super) interval_seconds: u32,
     pub(super) retention_minutes: u32,
     pub(super) uncompensated_export: bool,
@@ -71,6 +72,7 @@ impl From<&FritzSettings> for EnergyCacheContext {
         Self {
             input_ains: settings.input_ains.clone(),
             selected_ains: settings.ains.clone(),
+            device_parents: settings.device_parents.clone(),
             interval_seconds: settings.refresh_interval_seconds,
             retention_minutes: settings.daily_energy_retention_minutes,
             uncompensated_export: settings.solar_uncompensated_export,
