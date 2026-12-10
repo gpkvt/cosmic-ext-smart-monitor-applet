@@ -41,6 +41,7 @@ pub struct LiveData<'a> {
     pub settings: &'a FritzSettings,
     pub devices: &'a [FritzReading],
     pub(crate) power: crate::energy::LivePower,
+    pub(crate) attributed_power: &'a std::collections::HashMap<crate::device::DeviceId, crate::fritz::Watts>,
     pub hue_lights: &'a [HueLight],
     pub hue_sensors: &'a [HueSensor],
     pub netatmo_sensors: &'a [NetatmoSensor],
@@ -180,6 +181,8 @@ pub fn render(data: LiveData<'_>) -> String {
                 &labels,
                 device.power_w as f64,
             );
+            e.optional("fritz_monitor_device_attributed_power_watts", &labels,
+                crate::energy::displayed_watts(device, data.attributed_power, &data.settings.input_ains).map(|watts| watts as f64));
         }
         e.optional(
             "fritz_monitor_device_temperature_celsius",

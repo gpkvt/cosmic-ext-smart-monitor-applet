@@ -85,6 +85,8 @@ pub struct FritzSettings {
     pub device_groups: Vec<String>,
     pub expanded_groups: std::collections::BTreeSet<String>,
     pub device_group_assignments: std::collections::BTreeMap<String, String>,
+    /// Child meter identity → parent meter identity.
+    pub device_parents: std::collections::BTreeMap<String, String>,
     pub temperature_order: Vec<String>,
     pub outdoor_temperature_devices: Vec<String>,
     /// Popup device list sorting (saved, name, power, temperature).
@@ -162,6 +164,7 @@ impl Default for FritzSettings {
             device_groups: Vec::new(),
             expanded_groups: Default::default(),
             device_group_assignments: Default::default(),
+            device_parents: Default::default(),
             temperature_order: Vec::new(),
             outdoor_temperature_devices: Vec::new(),
             device_sort: "saved".into(),
@@ -355,7 +358,7 @@ fn parse_device_order(value: &str) -> Vec<String> {
 fn parse_settings_section(value: &str) -> String {
     match value.trim() {
         "language" | "panel" | "refresh" | "weather" | "connection" | "device"
-        | "menu-order" | "temperatures" | "notifications" | "diagnostics" => value.trim().into(),
+        | "menu-order" | "temperatures" | "relationships" | "notifications" | "diagnostics" => value.trim().into(),
         _ => String::new(),
     }
 }
@@ -423,7 +426,37 @@ fn serialize_netatmo_co2_alerts(alerts: &HashMap<String, u16>) -> String {
     entries.join(";")
 }
 
+/// Reject self-links and cycles, including those in manually edited settings.
+fn can_link(parents: &std::collections::BTreeMap<String, String>, child: &str, parent: &str) -> bool {
+    if child.is_empty() || parent.is_empty() { return false; }
+    let mut current = parent;
+    for _ in 0..=parents.len() {
+        if current == child { return false; }
+        match parents.get(current) {
+            Some(next) => current = next,
+            None => return true,
+        }
+    }
+    false
+}
+
+fn parse_device_parents(value: &str) -> std::collections::BTreeMap<String, String> {
+    let saved: std::collections::BTreeMap<String, String> = serde_json::from_str(value).unwrap_or_default();
+    let mut parents = std::collections::BTreeMap::new();
+    for (child, parent) in saved {
+        let child = canonical_device_key(&child);
+        let parent = canonical_device_key(&parent);
+        if can_link(&parents, &child, &parent) { parents.insert(child, parent); }
+    }
+    parents
+}
+
 impl FritzSettings {
+    pub(crate) fn can_assign_parent(&self, child: &str, parent: &str) -> bool {
+        can_link(&self.device_parents, child, parent)
+            && self.input_ains.contains(&DeviceId::parse(child)) == self.input_ains.contains(&DeviceId::parse(parent))
+    }
+
     /// A selected weather temperature source is necessarily outdoors.
     pub(crate) fn temperature_device_is_outdoor(&self, id: &str) -> bool {
         let key = canonical_device_key(id);
@@ -593,6 +626,7 @@ impl FritzSettings {
             device_groups: serde_json::from_str(&get("DEVICE_GROUPS")).unwrap_or_default(),
             expanded_groups: serde_json::from_str(&get("EXPANDED_GROUPS")).unwrap_or_default(),
             device_group_assignments: serde_json::from_str(&get("DEVICE_GROUP_ASSIGNMENTS")).unwrap_or_default(),
+            device_parents: parse_device_parents(&get("DEVICE_PARENTS")),
             temperature_order: parse_expanded_devices(&get("TEMPERATURE_ORDER")),
             outdoor_temperature_devices: parse_expanded_devices(&get("OUTDOOR_TEMPERATURE_DEVICES")),
             device_sort: match get("DEVICE_SORT").as_str() {
@@ -818,6 +852,7 @@ impl FritzSettings {
         contents.push_str(&format!("DEVICE_GROUPS={}\nDEVICE_GROUP_ASSIGNMENTS={}\n",
             serde_json::to_string(&self.device_groups).map_err(|error| error.to_string())?,
             serde_json::to_string(&self.device_group_assignments).map_err(|error| error.to_string())?));
+        contents.push_str(&format!("DEVICE_PARENTS={}\n", serde_json::to_string(&self.device_parents).map_err(|error| error.to_string())?));
         contents.push_str(&format!("NOTIFICATIONS_MUTED={}\n", self.notifications_muted));
         contents.push_str(&format!(
             "DAILY_ENERGY_RETENTION_MINUTES={}\n",

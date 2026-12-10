@@ -99,6 +99,7 @@ pub fn parse_command_line(args: &[String]) -> Result<Command, String> {
 struct Measurements {
     devices: Vec<FritzReading>,
     power: crate::energy::LivePower,
+    attributed_power: std::collections::HashMap<crate::device::DeviceId, crate::fritz::Watts>,
     bandwidth: Option<FritzInternetBandwidth>,
     router: Option<FritzBoxSystemInfo>,
     hue_lights: Vec<HueLight>,
@@ -126,6 +127,7 @@ fn publish(state: &Shared, settings: &FritzSettings, address: &str) {
         Some(crate::prometheus::LiveData {
             settings,
             devices: &state.devices,
+            attributed_power: &state.attributed_power,
             power: state.power,
             hue_lights: &state.hue_lights,
             hue_sensors: &state.hue_sensors,
@@ -158,9 +160,11 @@ async fn poll_devices(state: Shared, settings: FritzSettings, address: String) {
         let missing = match crate::fritz::fetch_fritz_data(false).await {
             Ok(result) => {
                 let missing = !result.missing_devices.is_empty();
-                let power = crate::energy::LivePower::from_readings(&result.readings, &settings.input_ains);
+                let attributed_power = crate::energy::attributed_watts(&result.readings, &settings);
+                let power = crate::energy::LivePower::from_watts(&attributed_power, &settings.input_ains);
                 apply(&state, &settings, &address, move |state| {
                     state.power = power;
+                    state.attributed_power = attributed_power;
                     state.devices = result.readings;
                     state.bandwidth = result.internet_bandwidth;
                     state.router = result.system_info;
@@ -172,6 +176,7 @@ async fn poll_devices(state: Shared, settings: FritzSettings, address: String) {
                 crate::diagnostics::warn(format!("Headless FRITZ/Tasmota refresh failed: {error}"));
                 apply(&state, &settings, &address, |state| {
                     state.devices.clear();
+                    state.attributed_power.clear();
                     state.power = crate::energy::LivePower::default();
                     state.bandwidth = None;
                     state.router = None;
