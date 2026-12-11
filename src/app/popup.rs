@@ -37,6 +37,15 @@ impl AppModel {
             bundle.format_pattern(pattern, Some(args), &mut Vec::new()).into_owned()
         };
         let trivia = crate::i18n::daily_trivia(&self.settings.language, today);
+        let trivia = if let Some((year, event)) = trivia.split_once(": ")
+            && year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            args.set("year", year);
+            args.set("event", event);
+            sentence("summary-history", &args)
+        } else {
+            trivia.to_owned()
+        };
         let mut summary = format!("{greeting} {trivia}");
         let mut append = |text: String| {
             if summary.chars().count() + 1 + text.chars().count() <= 500 {
@@ -51,7 +60,6 @@ impl AppModel {
             .filter(|value| !value.is_empty());
         if let Some(value) = description {
             args.set("conditions", value);
-            append(sentence("summary-conditions", &args));
         }
         if let Some(value) = outdoor {
             args.set("temperature", super::environment::format_temperature(value, &self.settings.temperature_unit));
@@ -59,11 +67,17 @@ impl AppModel {
         if let Some(weather) = weather {
             args.set("humidity", weather.humidity_percent.to_string());
         }
-        match (outdoor.is_some(), weather.is_some()) {
-            (true, true) => append(sentence("summary-temperature-humidity", &args)),
-            (true, false) => append(sentence("summary-temperature", &args)),
-            (false, true) => append(sentence("summary-humidity", &args)),
-            (false, false) => {}
+        let weather_id = match (description.is_some(), outdoor.is_some(), weather.is_some()) {
+            (true, true, true) => Some("summary-weather-all"),
+            (true, false, true) => Some("summary-conditions-humidity"),
+            (false, true, true) => Some("summary-temperature-humidity"),
+            (_, true, false) => Some("summary-temperature"),
+            (false, false, true) => Some("summary-humidity"),
+            (false, false, false) => None,
+            (true, _, false) => Some("summary-conditions"),
+        };
+        if let Some(id) = weather_id {
+            append(sentence(id, &args));
         }
         // Use completed recent calendar days, not a 24-hour extrapolation of
         // solar output. A projection must never be below today's accrued total.
