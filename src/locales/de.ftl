@@ -474,3 +474,19 @@ it-trivia-transistor = Heute im Jahr 1947 gelang der erste funktionsfähige Spit
 it-trivia-transistor-demo = Heute im Jahr 1947 wurde der Transistor der Leitung der Bell Labs vorgeführt.
 
 it-trivia-sysadmin = Alles Gute zum SysAdmin Day!
+
+it-trivia-pi = Alles Gute zum Pi-Tag!
+
+it-trivia-backup = Heute ist Welt-Backup-Tag. Denk an deine Backups!
+
+it-trivia-starwars = Möge die Macht mit dir sein!
+
+it-trivia-towel = Alles Gute zum Handtuchtag! Keine Panik, und vergiss dein Handtuch nicht.
+
+it-trivia-pi-approx = Alles Gute zum Pi-Annäherungstag (22/7)!
+
+it-trivia-pirate = Alles Gute zum Sprich-wie-ein-Pirat-Tag! Arrr!
+
+it-trivia-programmer = Alles Gute zum Tag der Programmierer! Heute ist der 256. Tag des Jahres.
+
+it-trivia-ada = Alles Gute zum Ada-Lovelace-Tag!
