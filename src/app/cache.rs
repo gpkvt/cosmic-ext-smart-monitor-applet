@@ -62,7 +62,7 @@ impl<T: Clone> IntervalCache<T> {
 #[derive(Debug, Clone, Default)]
 pub struct MenuEnergyCache {
     pub(super) daily: IntervalCache<DailyEnergy>,
-    pub(super) totals: IntervalCache<DayTotals>,
+    pub(super) flows: IntervalCache<(DayTotals, DayTotals)>,
     pub(super) device: IntervalCache<EnergyPair>,
     pub(super) ranges: IntervalCache<(String, String, String, String)>,
 }
@@ -70,7 +70,7 @@ pub struct MenuEnergyCache {
 impl MenuEnergyCache {
     pub(super) fn expire(&self, seconds: u32) {
         self.daily.expire(seconds);
-        self.totals.expire(seconds);
+        self.flows.expire(seconds);
         self.device.expire(seconds);
         self.ranges.expire(seconds);
     }

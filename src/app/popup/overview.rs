@@ -351,9 +351,14 @@ impl AppModel {
                 && (!self.readings.is_empty() || !self.missing_device_ains.is_empty());
             let show_overview = visible("total-power-output");
             let show_history = visible("history");
+            let (imports, surplus) = if has_input_device {
+                cache.flows.read("all").unwrap_or_default()
+            } else {
+                Default::default()
+            };
             let grid_import = (has_input_device && self.settings.solar_uncompensated_export
                 && (show_summary || show_history || (show_overview && !self.settings.collapsed_menu_sections.contains("total-power-overview"))))
-                .then(|| cache.totals.read("import").unwrap_or_default());
+                .then_some(imports);
             let mut menu_cards: Vec<(String, cosmic::Element<'_, Message>)> = Vec::new();
             if show_summary {
                 let energy_flow = energy_flow_overview(
@@ -371,7 +376,7 @@ impl AppModel {
                     .find(|(date, _, _)| *date == previous_date)
                     .map(|(_, input, output)| (*input, *output))
                     .unwrap_or_default();
-                let solar_surplus = has_input_device.then(|| cache.totals.read("surplus").unwrap_or_default());
+                let solar_surplus = has_input_device.then_some(surplus);
                 let summary_card = live_power_summary(
                     &self.settings.language,
                     LivePowerSummaryData {
