@@ -16,7 +16,19 @@ fn it_trivia(date: chrono::NaiveDate) -> Option<&'static str> {
     if date.month() == 7 && date.day() >= 25 && date.weekday() == Weekday::Fri {
         return Some("Happy SysAdmin Day!");
     }
+    if date.ordinal() == 256 {
+        return Some("Happy Programmer's Day! It's the 256th day of the year.");
+    }
+    if date.month() == 10 && (8..=14).contains(&date.day()) && date.weekday() == Weekday::Tue {
+        return Some("Happy Ada Lovelace Day!");
+    }
     match (date.month(), date.day()) {
+        (3, 14) => Some("Happy Pi Day!"),
+        (3, 31) => Some("It's World Backup Day. Remember your backups!"),
+        (5, 4) => Some("May the Fourth be with you!"),
+        (5, 25) => Some("Happy Towel Day! Don't panic, and remember your towel."),
+        (7, 22) => Some("Happy Pi Approximation Day (22/7)!"),
+        (9, 19) => Some("Happy Talk Like a Pirate Day! Arrr!"),
         (1, 24) => Some("On this day in 1984, Apple launched the Macintosh."),
         (2, 14) => Some("On this day in 1946, ENIAC was unveiled."),
         (5, 12) => Some("On this day in 1941, Konrad Zuse completed the Z3 computer."),
