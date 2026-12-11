@@ -448,3 +448,45 @@ daily-summary-consumption = Stromverbrauch heute:
 daily-summary-grid = Geschätzter Netzbezug heute:
 
 daily-summary-surplus = Solarüberschuss heute:
+
+it-trivia-macintosh = Heute im Jahr 1984 brachte Apple den Macintosh auf den Markt.
+
+it-trivia-eniac = Heute im Jahr 1946 wurde ENIAC vorgestellt.
+
+it-trivia-z3 = Heute im Jahr 1941 vollendete Konrad Zuse den Z3.
+
+it-trivia-baby = Heute im Jahr 1948 führte der Manchester Baby sein erstes Programm aus.
+
+it-trivia-intel = Heute im Jahr 1968 wurde Intel gegründet.
+
+it-trivia-ibmpc = Heute im Jahr 1981 stellte IBM seinen ersten PC vor.
+
+it-trivia-windows95 = Heute im Jahr 1995 erschien Windows 95.
+
+it-trivia-bug = Heute im Jahr 1947 wurde eine Motte als Computerbug protokolliert.
+
+it-trivia-arpanet = Heute im Jahr 1969 wurde die erste ARPANET-Nachricht gesendet.
+
+it-trivia-4004 = Heute im Jahr 1971 warb Intel für seinen 4004-Mikroprozessor.
+
+it-trivia-transistor = Heute im Jahr 1947 gelang der erste funktionsfähige Spitzentransistor.
+
+it-trivia-transistor-demo = Heute im Jahr 1947 wurde der Transistor der Leitung der Bell Labs vorgeführt.
+
+it-trivia-sysadmin = Alles Gute zum SysAdmin Day!
+
+it-trivia-pi = Alles Gute zum Pi-Tag!
+
+it-trivia-backup = Heute ist Welt-Backup-Tag. Denk an deine Backups!
+
+it-trivia-starwars = Möge die Macht mit dir sein!
+
+it-trivia-towel = Alles Gute zum Handtuchtag! Keine Panik, und vergiss dein Handtuch nicht.
+
+it-trivia-pi-approx = Alles Gute zum Pi-Annäherungstag (22/7)!
+
+it-trivia-pirate = Alles Gute zum Sprich-wie-ein-Pirat-Tag! Arrr!
+
+it-trivia-programmer = Alles Gute zum Tag der Programmierer! Heute ist der 256. Tag des Jahres.
+
+it-trivia-ada = Alles Gute zum Ada-Lovelace-Tag!
