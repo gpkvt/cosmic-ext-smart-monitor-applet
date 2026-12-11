@@ -448,43 +448,25 @@ daily-summary-grid = Estimated grid import today:
 
 daily-summary-surplus = Solar surplus today:
 
-it-trivia-macintosh = On this day in 1984, Apple launched the Macintosh.
 
-it-trivia-eniac = On this day in 1946, ENIAC was unveiled.
 
-it-trivia-z3 = On this day in 1941, Konrad Zuse completed the Z3 computer.
 
-it-trivia-baby = On this day in 1948, the Manchester Baby ran its first program.
 
-it-trivia-intel = On this day in 1968, Intel was founded.
 
-it-trivia-ibmpc = On this day in 1981, IBM introduced its first PC.
 
-it-trivia-windows95 = On this day in 1995, Windows 95 launched.
 
-it-trivia-bug = On this day in 1947, a moth was logged as a computer bug.
 
-it-trivia-arpanet = On this day in 1969, the first ARPANET message was sent.
 
-it-trivia-4004 = On this day in 1971, Intel advertised its 4004 microprocessor.
 
-it-trivia-transistor = On this day in 1947, the first working point-contact transistor was achieved.
 
-it-trivia-transistor-demo = On this day in 1947, Bell Labs demonstrated the transistor to its leadership.
 
 it-trivia-sysadmin = Happy SysAdmin Day!
 
-it-trivia-pi = Happy Pi Day!
 
-it-trivia-backup = It's World Backup Day. Remember your backups!
 
-it-trivia-starwars = May the Fourth be with you!
 
-it-trivia-towel = Happy Towel Day! Don't panic, and remember your towel.
 
-it-trivia-pi-approx = Happy Pi Approximation Day (22/7)!
 
-it-trivia-pirate = Happy Talk Like a Pirate Day! Arrr!
 
 it-trivia-programmer = Happy Programmer's Day! It's the 256th day of the year.
 
