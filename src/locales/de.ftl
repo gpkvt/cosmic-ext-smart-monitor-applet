@@ -467,3 +467,9 @@ it-trivia-programmer = Alles Gute zum Tag der Programmierer! Heute ist der 256. 
 it-trivia-ada = Alles Gute zum Ada-Lovelace-Tag!
 
 
+
+copying-daily-summary = Tagesübersicht wird kopiert…
+
+copied-to-clipboard = In die Zwischenablage kopiert
+
+copy-failed-try-again = Kopieren fehlgeschlagen – erneut versuchen

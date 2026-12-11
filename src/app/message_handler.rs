@@ -11,6 +11,21 @@ use cosmic::prelude::*;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+// The native clipboard write has no success result. Read it back after
+// giving the Wayland selection a moment to settle, and retry at most once.
+fn copy_and_check_summary(started: Instant, text: String, retried: bool) -> Task<cosmic::Action<Message>> {
+    cosmic::iced::clipboard::write(text.clone()).chain(
+        Task::perform(tokio::time::sleep(Duration::from_millis(80)), |_| ())
+            .then(move |_| {
+                let expected = text.clone();
+                cosmic::iced::clipboard::read().map(move |actual| {
+                    let matches = actual.as_deref() == Some(expected.as_str());
+                    cosmic::Action::App(Message::DailySummaryCopyChecked(started, expected.clone(), matches, retried))
+                })
+            }),
+    )
+}
+
 impl AppModel {
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         if crate::diagnostics::enabled() {
@@ -476,7 +491,31 @@ impl AppModel {
                 ));
             }
             Message::CopyDailySummary => {
-                return cosmic::iced::clipboard::write(self.daily_summary());
+                if self.daily_summary_copy.is_some_and(|(_, result)| result.is_none()) {
+                    return Task::none();
+                }
+                let started = Instant::now();
+                self.daily_summary_copy = Some((started, None));
+                return copy_and_check_summary(started, self.daily_summary(), false);
+            }
+            Message::DailySummaryCopyChecked(started, text, matches, retried) => {
+                if self.daily_summary_copy != Some((started, None)) {
+                    return Task::none();
+                }
+                if !matches && !retried && self.popup.is_some() && !self.settings_open {
+                    return copy_and_check_summary(started, text, true);
+                }
+                self.daily_summary_copy = Some((started, Some(matches)));
+                return Task::perform(
+                    tokio::time::sleep(Duration::from_millis(1200)),
+                    move |_| cosmic::Action::App(Message::DailySummaryCopyReset(started)),
+                );
+            }
+            Message::DailySummaryCopyReset(started) => {
+                if self.daily_summary_copy.is_some_and(|(current, _)| current == started) {
+                    self.daily_summary_copy = None;
+                }
+                return Task::none();
             }
             Message::CopyDiagnostic(text) => {
                 return cosmic::iced::clipboard::write(text);

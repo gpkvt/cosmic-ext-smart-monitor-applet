@@ -278,11 +278,15 @@ impl AppModel {
                     } else {
                         icon_action_button("view-refresh-symbolic", crate::i18n::tr(&self.settings.language, "Reload now"), Message::Refresh)
                     })
-                    .push(icon_action_button(
-                        "edit-copy-symbolic",
-                        crate::i18n::tr(&self.settings.language, "Copy daily summary"),
-                        Message::CopyDailySummary,
-                    ))
+                    .push({
+                        let (icon, label) = match self.daily_summary_copy {
+                            Some((_, None)) => ("document-send-symbolic", "Copying daily summary…"),
+                            Some((_, Some(true))) => ("emblem-ok-symbolic", "Copied to clipboard"),
+                            Some((_, Some(false))) => ("dialog-warning-symbolic", "Copy failed — try again"),
+                            None => ("edit-copy-symbolic", "Copy daily summary"),
+                        };
+                        icon_action_button(icon, crate::i18n::tr(&self.settings.language, label), Message::CopyDailySummary)
+                    })
                     .push(icon_action_button(
                         "preferences-system-symbolic",
                         crate::i18n::tr(&self.settings.language, "Settings"),
