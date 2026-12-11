@@ -588,7 +588,7 @@ impl AppModel {
     /// The worker owns a bounded snapshot; rendering never performs integration.
     fn refresh_menu_energy(&mut self) -> Task<cosmic::Action<Message>> {
         self.invalidate_energy_cache_if_needed();
-        if self.popup.is_none() || self.settings_open || self.energy_cache_running {
+        if self.popup.is_none() || self.settings_open || self.energy_cache_running || self.refresh_started_at.is_some() {
             return Task::none();
         }
         let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
@@ -649,7 +649,8 @@ impl AppModel {
                         // possible export without inventing missing power flows.
                         for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today)) {
                             if let (Some(solar), Some(home)) = (solar, home) {
-                                let minimum = (solar - home + observed_import.get(&date).copied().unwrap_or(0.0)).max(0.0);
+                                let import = observed_import.get(&date).copied().unwrap_or(0.0).clamp(0.0, home.max(0.0));
+                                let minimum = (solar - home + import).max(0.0);
                                 if minimum > 0.0 || surplus.contains_key(&date) {
                                     let value = surplus.entry(date).or_insert(minimum);
                                     *value = value.max(minimum);
