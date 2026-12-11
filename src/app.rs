@@ -243,6 +243,7 @@ pub enum Message {
 
     WriteDebugFile,
     CopyDiagnostic(String),
+    CopyDailySummary,
     DebugDumpGenerated(String),
     FetchForecastFromDiagnostics,
     CheckLatestVersion,

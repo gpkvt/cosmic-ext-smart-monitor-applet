@@ -1,6 +1,17 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Good morning!", "daily-summary-morning"),
+    ("Good afternoon!", "daily-summary-afternoon"),
+    ("Good evening!", "daily-summary-evening"),
+    ("Good night!", "daily-summary-night"),
+    ("Current weather:", "daily-summary-weather"),
+    ("Outside:", "daily-summary-outside"),
+    ("Outdoor humidity:", "daily-summary-humidity"),
+    ("Solar generation today:", "daily-summary-solar"),
+    ("Energy consumed today:", "daily-summary-consumption"),
+    ("Estimated grid import today:", "daily-summary-grid"),
+    ("Solar surplus today:", "daily-summary-surplus"),
     ("Copy daily summary", "copy-daily-summary"),
     ("Current weather", "current-weather"),
     ("Estimated grid import", "estimated-grid-import"),

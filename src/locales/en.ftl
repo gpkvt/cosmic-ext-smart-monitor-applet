@@ -425,3 +425,25 @@ device-relationships-description = Select the upstream meter for each child. Onl
 copy-daily-summary = Copy daily summary
 current-weather = Current weather
 estimated-grid-import = Estimated grid import
+
+daily-summary-morning = Good morning!
+
+daily-summary-afternoon = Good afternoon!
+
+daily-summary-evening = Good evening!
+
+daily-summary-night = Good night!
+
+daily-summary-weather = Current weather:
+
+daily-summary-outside = Outside:
+
+daily-summary-humidity = Outdoor humidity:
+
+daily-summary-solar = Solar generation today:
+
+daily-summary-consumption = Energy consumed today:
+
+daily-summary-grid = Estimated grid import today:
+
+daily-summary-surplus = Solar surplus today:
