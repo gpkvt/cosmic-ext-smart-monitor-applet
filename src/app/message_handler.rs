@@ -466,6 +466,9 @@ impl AppModel {
                     self.missing_device_ains.len()
                 ));
             }
+            Message::CopyDailySummary => {
+                return cosmic::iced::clipboard::write(self.daily_summary());
+            }
             Message::CopyDiagnostic(text) => {
                 return cosmic::iced::clipboard::write(text);
             }
