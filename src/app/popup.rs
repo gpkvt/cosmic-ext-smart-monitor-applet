@@ -166,7 +166,7 @@ impl AppModel {
             .map(|value| format!("{value:.0} Wh"));
         let solar = energy(today_input_wh.filter(|_| has_input_device));
         let consumption = energy(today_output_wh);
-        let grid = energy(grid_for_day(today, today_input_wh, today_output_wh));
+        let grid = energy(grid_for_day(today, today_input_wh, today_output_wh).filter(|_| has_input_device));
         let surplus = energy(solar_surplus.as_ref().and_then(|values| values.get(&today).copied()));
         let solar_estimate = energy(solar_estimate);
         let grid_estimate = energy(grid_estimate);
