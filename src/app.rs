@@ -643,12 +643,13 @@ impl AppModel {
                 if surplus {
                     cache.totals.get("surplus", interval, || {
                         let mut surplus = ledger.flow(today, true, &parents);
-                        // Live integration misses gaps between observations. Daily
-                        // meter totals establish a minimum possible export, but
-                        // cannot reconstruct the actual simultaneous power flow.
+                        let observed_import = ledger.flow(today, false, &parents);
+                        // Native counters cover the whole day. Combined with
+                        // observed/recovered imports they establish a minimum
+                        // possible export without inventing missing power flows.
                         for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today)) {
                             if let (Some(solar), Some(home)) = (solar, home) {
-                                let minimum = (solar - home).max(0.0);
+                                let minimum = (solar - home + observed_import.get(&date).copied().unwrap_or(0.0)).max(0.0);
                                 if minimum > 0.0 || surplus.contains_key(&date) {
                                     let value = surplus.entry(date).or_insert(minimum);
                                     *value = value.max(minimum);
