@@ -426,3 +426,25 @@ device-relationships-description = Für jedes untergeordnete Gerät das vorgesch
 copy-daily-summary = Tagesübersicht kopieren
 current-weather = Aktuelles Wetter
 estimated-grid-import = Geschätzter Netzbezug
+
+daily-summary-morning = Guten Morgen!
+
+daily-summary-afternoon = Guten Tag!
+
+daily-summary-evening = Guten Abend!
+
+daily-summary-night = Gute Nacht!
+
+daily-summary-weather = Aktuelles Wetter:
+
+daily-summary-outside = Draußen:
+
+daily-summary-humidity = Luftfeuchtigkeit außen:
+
+daily-summary-solar = Solarertrag heute:
+
+daily-summary-consumption = Stromverbrauch heute:
+
+daily-summary-grid = Geschätzter Netzbezug heute:
+
+daily-summary-surplus = Solarüberschuss heute:
