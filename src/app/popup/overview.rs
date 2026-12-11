@@ -372,39 +372,6 @@ impl AppModel {
                     .map(|(_, input, output)| (*input, *output))
                     .unwrap_or_default();
                 let solar_surplus = has_input_device.then(|| cache.totals.read("surplus").unwrap_or_default());
-                let tr = |key| crate::i18n::tr(&self.settings.language, key);
-                let mut lines = vec![format!("{} · {}", tr("Today"), crate::i18n::system_date(today))];
-                if let Some(weather) = self.weather.as_ref().filter(|_| self.settings.weather_enabled && self.weather_error.is_none()) {
-                    let temperature = self.live.weather_temperature
-                        .filter(|value| value.is_finite())
-                        .map(|value| format!(" · {}", format_temperature(value, &self.settings.temperature_unit)))
-                        .unwrap_or_default();
-                    lines.push(format!("{}: {}{}", tr("Current weather"), weather.description, temperature));
-                    lines.push(format!("{}: {}%", tr("Humidity"), weather.humidity_percent));
-                }
-                if let Some(value) = self.live.temperature.filter(|value| value.is_finite()) {
-                    lines.push(format!("{}: {}", tr("Temperature"), format_temperature(value, &self.settings.temperature_unit)));
-                }
-                for (label, value) in [
-                    ("Solar", today_input_wh.filter(|_| has_input_device)),
-                    ("Power consumption", today_output_wh),
-                    ("Estimated grid import", grid_import.as_ref().and_then(|values| values.get(&today).copied())),
-                    ("SURPLUS", solar_surplus.as_ref().and_then(|values| values.get(&today).copied())),
-                ] {
-                    if let Some(value) = value.filter(|value| value.is_finite()) {
-                        lines.push(format!("{}: {:.0} Wh", tr(label), value));
-                    }
-                }
-                // Keep complete lines and enforce the limit even for localized text.
-                let mut daily_summary = String::new();
-                for line in lines {
-                    if daily_summary.chars().count() + 1 + line.chars().count() <= 500 {
-                        if !daily_summary.is_empty() {
-                            daily_summary.push('\n');
-                        }
-                        daily_summary.push_str(&line);
-                    }
-                }
                 let summary_card = live_power_summary(
                     &self.settings.language,
                     LivePowerSummaryData {
@@ -423,11 +390,7 @@ impl AppModel {
 
                 );
 
-                let summary_card = widget::Column::new()
-                    .spacing(spacing.space_xs)
-                    .push(summary_card)
-                    .push(action_button("edit-copy-symbolic", tr("Copy daily summary"), Message::CopyDiagnostic(daily_summary)));
-                menu_cards.push(("0-summary".to_string(), summary_card.into()));
+                menu_cards.push(("0-summary".to_string(), summary_card));
             }
             if let Some(weather_card) = weather_menu_card.take() {
                 menu_cards.push(("1-weather".to_string(), weather_card));
