@@ -246,6 +246,7 @@ pub enum Message {
     CopyDiagnostic(String),
     CopyDailySummary,
     DailySummaryCopyChecked(Instant, String, bool, bool),
+    DailySummaryCopyFallbackFinished(Instant, bool),
     DailySummaryCopyReset(Instant),
     DebugDumpGenerated(String),
     FetchForecastFromDiagnostics,
