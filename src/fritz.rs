@@ -76,6 +76,8 @@ pub struct FritzFetchResult {
 pub struct FritzNativeHistory {
     pub ain: String,
     pub daily_wh: Vec<(chrono::NaiveDate, f64)>,
+    /// Recent FRITZ!Box power history at 10-second resolution (Unix seconds, W).
+    pub power_history: Vec<(i64, f64)>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -324,9 +326,11 @@ fn parse_native_device_history(xml: &str, ain: &str) -> Result<FritzNativeHistor
     let mut result = FritzNativeHistory {
         ain: normalize_ain_for_selection(ain),
         daily_wh: Vec::new(),
+        power_history: Vec::new(),
     };
     for actor in root.children().filter(|node| node.is_element()) {
-        if !actor.has_tag_name("energy") {
+        let is_power = actor.has_tag_name("power");
+        if !is_power && !actor.has_tag_name("energy") {
             continue;
         }
         for stats in actor.children().filter(|node| node.has_tag_name("stats")) {
@@ -355,7 +359,16 @@ fn parse_native_device_history(xml: &str, ain: &str) -> Result<FritzNativeHistor
             if values.len() != expected {
                 continue;
             }
-            if grid == 86_400 {
+            if is_power {
+                if grid != 10 { continue; }
+                for (index, value) in values.into_iter().enumerate() {
+                    let Some(timestamp) = newest.checked_sub(index as i64 * grid) else { break; };
+                    if let Ok(raw) = value.trim().parse::<f64>() && raw.is_finite() {
+                        // AHA statistics power units are hundredths of a watt.
+                        result.power_history.push((timestamp.div_euclid(grid) * grid, raw / 100.0));
+                    }
+                }
+            } else if grid == 86_400 {
                 let Some(latest_day) = chrono::Local
                     .timestamp_opt(newest, 0)
                     .single()
@@ -377,6 +390,8 @@ fn parse_native_device_history(xml: &str, ain: &str) -> Result<FritzNativeHistor
             }
         }
     }
+    result.power_history.sort_unstable_by_key(|(at, _)| *at);
+    result.power_history.dedup_by_key(|(at, _)| *at);
     result.daily_wh.sort_unstable_by_key(|(day, _)| *day);
     result.daily_wh.dedup_by_key(|(day, _)| *day);
     Ok(result)
@@ -754,6 +769,7 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
                             result.native_history.push(FritzNativeHistory {
                                 ain: normalize_ain_for_selection(&reading.id),
                                 daily_wh,
+                                power_history: Vec::new(),
                             });
                         }
                     }
