@@ -79,17 +79,16 @@ impl AppModel {
         if let Some(id) = weather_id {
             append(sentence(id, &args));
         }
-        // Use completed recent calendar days, not a 24-hour extrapolation of
-        // solar output. A projection must never be below today's accrued total.
+        // Use completed recent calendar days as a baseline for daily estimates.
+        let average = |historical: Vec<f64>| {
+            let (sum, count) = historical.into_iter()
+                .filter(|value| value.is_finite() && *value >= 0.0)
+                .fold((0.0, 0usize), |(sum, count), value| (sum + value, count + 1));
+            (count > 0).then(|| sum / count as f64)
+        };
         let project = |current: Option<f64>, historical: Vec<f64>| {
             let current = current.filter(|value| value.is_finite() && *value >= 0.0)?;
-            let valid: Vec<_> = historical.into_iter()
-                .filter(|value| value.is_finite() && *value >= 0.0)
-                .collect();
-            if valid.is_empty() {
-                return None;
-            }
-            Some(current.max(valid.iter().sum::<f64>() / valid.len() as f64))
+            Some(current.max(average(historical)?))
         };
         let recent = |date: chrono::NaiveDate| {
             let age = today.signed_duration_since(date).num_days();
@@ -104,11 +103,60 @@ impl AppModel {
                 Some((home? - solar?).max(0.0))
             }
         };
-        let solar_estimate = has_input_device.then(|| project(
-            today_input_wh,
-            days.iter().filter(|(date, _, _)| recent(*date))
-                .filter_map(|(_, solar, _)| *solar).collect(),
-        )).flatten();
+        let solar_estimate = if has_input_device {
+            today_input_wh.filter(|value| value.is_finite() && *value >= 0.0).and_then(|current| {
+                let historical = average(days.iter().filter(|(date, _, _)| recent(*date))
+                    .filter_map(|(_, solar, _)| *solar).collect());
+                let daylight = weather.and_then(|weather| {
+                    let sunrise = chrono::DateTime::from_timestamp(weather.sunrise_unix, 0)?;
+                    let sunset = chrono::DateTime::from_timestamp(weather.sunset_unix, 0)?;
+                    if sunrise.with_timezone(&chrono::Local).date_naive() != today
+                        || sunset.with_timezone(&chrono::Local).date_naive() != today
+                        || sunset <= sunrise {
+                        return None;
+                    }
+                    Some((weather.sunrise_unix, weather.sunset_unix))
+                });
+                let estimate = if let Some((sunrise, sunset)) = daylight {
+                    let at = now.timestamp();
+                    if at >= sunset {
+                        // Production is effectively finished; no forecast is needed.
+                        return None;
+                    }
+                    if at <= sunrise {
+                        historical?
+                    } else {
+                        // Approximate a daylight generation curve with a half sine.
+                        // Estimate remaining production from today's accumulated
+                        // energy; use the historical baseline early in the morning
+                        // to avoid division by a tiny elapsed generation fraction.
+                        let daylight_hours = (sunset - sunrise) as f64 / 3600.0;
+                        let phase = (at - sunrise) as f64 / (sunset - sunrise) as f64
+                            * std::f64::consts::PI;
+                        let fraction = (1.0 - phase.cos()) / 2.0;
+                        let live_daily = if self.error.is_none() && self.live.power.has_input {
+                            let watts = self.live.power.input_w.saturating_neg().max(0) as f64;
+                            Some(watts / phase.sin().max(0.25) * daylight_hours
+                                * 2.0 / std::f64::consts::PI)
+                        } else {
+                            None
+                        };
+                        let scale = if fraction >= 0.15 && current > 0.0 {
+                            current / fraction
+                        } else {
+                            historical.or(live_daily)?
+                        };
+                        current + scale * (1.0 - fraction)
+                    }
+                } else {
+                    historical?
+                };
+                // Do not present an unchanged rounded total as a useful forecast.
+                (estimate.is_finite() && estimate.round() > current.round()).then_some(estimate)
+            })
+        } else {
+            None
+        };
         let grid_estimate = project(
             grid_for_day(today, today_input_wh, today_output_wh),
             days.iter().filter(|(date, _, _)| recent(*date))
@@ -118,7 +166,7 @@ impl AppModel {
             .map(|value| format!("{value:.0} Wh"));
         let solar = energy(today_input_wh.filter(|_| has_input_device));
         let consumption = energy(today_output_wh);
-        let grid = energy(grid_import.as_ref().and_then(|values| values.get(&today).copied()));
+        let grid = energy(grid_for_day(today, today_input_wh, today_output_wh));
         let surplus = energy(solar_surplus.as_ref().and_then(|values| values.get(&today).copied()));
         let solar_estimate = energy(solar_estimate);
         let grid_estimate = energy(grid_estimate);
