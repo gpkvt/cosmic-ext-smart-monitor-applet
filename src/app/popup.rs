@@ -19,9 +19,7 @@ impl AppModel {
         let days = cache.daily.read("all").unwrap_or_default();
         let (_, today_input_wh) = crate::energy::energy_for_calendar_days(&days, today, true);
         let (_, today_output_wh) = crate::energy::energy_for_calendar_days(&days, today, false);
-        let grid_import = (has_input_device && self.settings.solar_uncompensated_export)
-            .then(|| cache.totals.read("import").unwrap_or_default());
-        let solar_surplus = has_input_device.then(|| cache.totals.read("surplus").unwrap_or_default());
+        let (grid_import, solar_surplus) = cache.flows.read("all").unwrap_or_default();
         let tr = |key| crate::i18n::tr(&self.settings.language, key);
         let greeting = tr(match now.hour() {
             5..=11 => "Good morning!",
@@ -86,24 +84,11 @@ impl AppModel {
                 .fold((0.0, 0usize), |(sum, count), value| (sum + value, count + 1));
             (count > 0).then(|| sum / count as f64)
         };
-        let project = |current: Option<f64>, historical: Vec<f64>| {
-            let current = current.filter(|value| value.is_finite() && *value >= 0.0)?;
-            Some(current.max(average(historical)?))
-        };
         let recent = |date: chrono::NaiveDate| {
             let age = today.signed_duration_since(date).num_days();
             (1..=7).contains(&age)
         };
-        let grid_for_day = |date, solar: Option<f64>, home: Option<f64>| {
-            if !has_input_device {
-                home
-            } else if self.settings.solar_uncompensated_export {
-                grid_import.as_ref().and_then(|values| values.get(&date).copied())
-            } else {
-                Some((home? - solar?).max(0.0))
-            }
-        };
-        let solar_estimate = if has_input_device {
+        let solar_projection = if has_input_device {
             today_input_wh.filter(|value| value.is_finite() && *value >= 0.0).and_then(|current| {
                 let historical = average(days.iter().filter(|(date, _, _)| recent(*date))
                     .filter_map(|(_, solar, _)| *solar).collect());
@@ -120,8 +105,8 @@ impl AppModel {
                 let estimate = if let Some((sunrise, sunset)) = daylight {
                     let at = now.timestamp();
                     if at >= sunset {
-                        // Production is effectively finished; no forecast is needed.
-                        return None;
+                        // No further generation expected after sunset.
+                        return Some(current);
                     }
                     if at <= sunrise {
                         historical?
@@ -151,23 +136,55 @@ impl AppModel {
                 } else {
                     historical?
                 };
-                // Do not present an unchanged rounded total as a useful forecast.
-                (estimate.is_finite() && estimate.round() > current.round()).then_some(estimate)
+                estimate.is_finite().then_some(estimate.max(current))
             })
         } else {
             None
         };
-        let grid_estimate = project(
-            grid_for_day(today, today_input_wh, today_output_wh),
-            days.iter().filter(|(date, _, _)| recent(*date))
-                .filter_map(|(date, solar, home)| grid_for_day(*date, *solar, *home)).collect(),
-        );
+        // Project only the remaining consumption and self-consumed solar.
+        // Derive the solar self-consumption share from reconciled historical
+        // days; never subtract energy already exported from grid imports.
+        let current_grid = if has_input_device {
+            grid_import.get(&today).copied()
+        } else {
+            today_output_wh
+        };
+        let grid_estimate = (|| {
+            let current = current_grid?;
+            let start = today.and_hms_opt(0, 0, 0)?.and_local_timezone(chrono::Local).earliest()?;
+            let end = today.succ_opt()?.and_hms_opt(0, 0, 0)?.and_local_timezone(chrono::Local).earliest()?;
+            let remaining_fraction = ((end - now).num_seconds() as f64 / (end - start).num_seconds() as f64).clamp(0.0, 1.0);
+            let remaining_home = average(days.iter().filter(|(date, _, _)| recent(*date))
+                .filter_map(|(_, _, home)| *home).collect())? * remaining_fraction;
+            let remaining_solar = if has_input_device {
+                (solar_projection? - today_input_wh?).max(0.0)
+            } else {
+                0.0
+            };
+            let solar_used = if remaining_solar > 0.0 {
+                let (generation, used) = days.iter().filter(|(date, _, _)| recent(*date))
+                    .filter_map(|(date, solar, _)| {
+                        let solar = (*solar).filter(|value| value.is_finite() && *value > 0.0)?;
+                        let export = solar_surplus.get(date).copied()?;
+                        Some((solar, (solar - export).clamp(0.0, solar)))
+                    }).fold((0.0, 0.0), |(generation, used), (solar, consumed)| {
+                        (generation + solar, used + consumed)
+                    });
+                if generation <= 0.0 { return None; }
+                (remaining_solar * (used / generation)).min(remaining_home)
+            } else {
+                0.0
+            };
+            let estimate = current + remaining_home - solar_used;
+            (estimate.is_finite() && estimate.round() > current.round()).then_some(estimate)
+        })();
+        let solar_estimate = solar_projection.filter(|estimate| today_input_wh.is_some_and(|current| estimate.round() > current.round()));
         let energy = |value: Option<f64>| value.filter(|value| value.is_finite())
             .map(|value| format!("{value:.0} Wh"));
         let solar = energy(today_input_wh.filter(|_| has_input_device));
         let consumption = energy(today_output_wh);
-        let grid = energy(grid_for_day(today, today_input_wh, today_output_wh).filter(|_| has_input_device));
-        let surplus = energy(solar_surplus.as_ref().and_then(|values| values.get(&today).copied()));
+        let grid = energy(current_grid.filter(|_| has_input_device));
+        let surplus = energy(solar_surplus.get(&today).copied());
         let solar_estimate = energy(solar_estimate);
         let grid_estimate = energy(grid_estimate);
 
