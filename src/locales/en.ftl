@@ -434,19 +434,12 @@ daily-summary-evening = Good evening!
 
 daily-summary-night = Good night!
 
-daily-summary-weather = Current weather:
 
-daily-summary-outside = Outside:
 
-daily-summary-humidity = Outdoor humidity:
 
-daily-summary-solar = Solar generation today:
 
-daily-summary-consumption = Energy consumed today:
 
-daily-summary-grid = Estimated grid import today:
 
-daily-summary-surplus = Solar surplus today:
 
 
 
@@ -472,6 +465,4 @@ it-trivia-programmer = Happy Programmer's Day! It's the 256th day of the year.
 
 it-trivia-ada = Happy Ada Lovelace Day!
 
-daily-summary-solar-estimate = Estimated solar by midnight:
 
-daily-summary-grid-estimate = Estimated grid by midnight:
