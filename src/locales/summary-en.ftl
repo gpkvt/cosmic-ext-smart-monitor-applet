@@ -1,3 +1,6 @@
+summary-history = On this day in { $year }: { $event }
+summary-weather-all = Outside it's { $temperature } with { $humidity }% humidity ({ $conditions }).
+summary-conditions-humidity = The weather report says { $conditions }, with { $humidity }% humidity.
 summary-conditions = The weather report says { $conditions }.
 summary-temperature-humidity = It's { $temperature } outside with { $humidity }% humidity.
 summary-temperature = It's { $temperature } outside.
