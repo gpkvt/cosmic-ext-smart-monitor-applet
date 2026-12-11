@@ -1,0 +1,12 @@
+summary-conditions = Der Wetterbericht meldet { $conditions }.
+summary-temperature-humidity = Draußen sind es { $temperature } bei { $humidity }% Luftfeuchtigkeit.
+summary-temperature = Draußen sind es { $temperature }.
+summary-humidity = Die Luftfeuchtigkeit draußen beträgt { $humidity }%.
+summary-solar = Die Solaranlage hat heute bisher { $actual } erzeugt.
+summary-solar-both = Die Solaranlage hat bisher { $actual } erzeugt, bis Mitternacht werden etwa { $estimate } erwartet.
+summary-solar-estimate = Heute werden etwa { $estimate } Solarertrag erwartet.
+summary-grid = Der geschätzte Netzbezug beträgt bisher { $actual }.
+summary-grid-both = Bisher wurden schätzungsweise { $actual } aus dem Netz bezogen, bis Mitternacht werden etwa { $estimate } erwartet.
+summary-grid-estimate = Der Netzbezug wird heute auf etwa { $estimate } geschätzt.
+summary-consumption = Heute haben wir bisher { $actual } Strom verbraucht.
+summary-surplus = Der Solarüberschuss beträgt heute { $actual }.
