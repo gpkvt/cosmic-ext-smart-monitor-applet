@@ -9,8 +9,11 @@ use cosmic::widget;
 use std::time::{Duration, Instant};
 
 impl AppModel {
-    fn daily_summary(&self) -> String {
-        let today = chrono::Local::now().date_naive();
+    pub(super) fn daily_summary(&self) -> String {
+        use chrono::Timelike;
+
+        let now = chrono::Local::now();
+        let today = now.date_naive();
         let cache = &self.menu_energy_cache;
         let has_input_device = crate::energy::has_input_device(&self.settings);
         let days = cache.daily.read("all").unwrap_or_default();
@@ -20,39 +23,45 @@ impl AppModel {
             .then(|| cache.totals.read("import").unwrap_or_default());
         let solar_surplus = has_input_device.then(|| cache.totals.read("surplus").unwrap_or_default());
         let tr = |key| crate::i18n::tr(&self.settings.language, key);
-        let mut lines = vec![format!("{} · {}", tr("Today"), crate::i18n::system_date(today))];
-        if let Some(weather) = self.weather.as_ref().filter(|_| self.settings.weather_enabled && self.weather_error.is_none()) {
-            let temperature = self.live.weather_temperature
-                .filter(|value| value.is_finite())
-                .map(|value| format!(" · {}", super::environment::format_temperature(value, &self.settings.temperature_unit)))
-                .unwrap_or_default();
-            lines.push(format!("{}: {}{}", tr("Current weather"), weather.description, temperature));
-            lines.push(format!("{}: {}%", tr("Humidity"), weather.humidity_percent));
+        let greeting = tr(match now.hour() {
+            5..=11 => "Good morning!",
+            12..=17 => "Good afternoon!",
+            18..=22 => "Good evening!",
+            _ => "Good night!",
+        });
+        let mut summary = greeting.to_owned();
+        let mut append = |sentence: String| {
+            if summary.chars().count() + 1 + sentence.chars().count() <= 500 {
+                summary.push(' ');
+                summary.push_str(&sentence);
+            }
+        };
+        let weather = self.weather.as_ref().filter(|_| self.settings.weather_enabled && self.weather_error.is_none());
+        let outdoor = self.live.outdoor_temperature.filter(|value| value.is_finite())
+            .or_else(|| weather.and(self.live.weather_temperature).filter(|value| value.is_finite()));
+        if let Some(weather) = weather {
+            let description = weather.description.trim().trim_end_matches('.');
+            if !description.is_empty() {
+                append(format!("{} {}.", tr("Current weather:"), description));
+            }
         }
-        if let Some(value) = self.live.temperature.filter(|value| value.is_finite()) {
-            lines.push(format!("{}: {}", tr("Temperature"), super::environment::format_temperature(value, &self.settings.temperature_unit)));
+        if let Some(value) = outdoor {
+            append(format!("{} {}.", tr("Outside:"), super::environment::format_temperature(value, &self.settings.temperature_unit)));
+        }
+        if let Some(weather) = weather {
+            append(format!("{} {}%.", tr("Outdoor humidity:"), weather.humidity_percent));
         }
         for (label, value) in [
-            ("Solar", today_input_wh.filter(|_| has_input_device)),
-            ("Power consumption", today_output_wh),
-            ("Estimated grid import", grid_import.as_ref().and_then(|values| values.get(&today).copied())),
-            ("SURPLUS", solar_surplus.as_ref().and_then(|values| values.get(&today).copied())),
+            ("Solar generation today:", today_input_wh.filter(|_| has_input_device)),
+            ("Energy consumed today:", today_output_wh),
+            ("Estimated grid import today:", grid_import.as_ref().and_then(|values| values.get(&today).copied())),
+            ("Solar surplus today:", solar_surplus.as_ref().and_then(|values| values.get(&today).copied())),
         ] {
             if let Some(value) = value.filter(|value| value.is_finite()) {
-                lines.push(format!("{}: {:.0} Wh", tr(label), value));
+                append(format!("{} {:.0} Wh.", tr(label), value));
             }
         }
-        // Keep complete lines and enforce the limit even for localized text.
-        let mut daily_summary = String::new();
-        for line in lines {
-            if daily_summary.chars().count() + 1 + line.chars().count() <= 500 {
-                if !daily_summary.is_empty() {
-                    daily_summary.push('\n');
-                }
-                daily_summary.push_str(&line);
-            }
-        }
-        daily_summary
+        summary
     }
 
     pub(super) fn popup_view(&self, id: Id) -> Element<'_, Message> {
@@ -137,7 +146,7 @@ impl AppModel {
                     .push(icon_action_button(
                         "edit-copy-symbolic",
                         crate::i18n::tr(&self.settings.language, "Copy daily summary"),
-                        Message::CopyDiagnostic(self.daily_summary()),
+                        Message::CopyDailySummary,
                     ))
                     .push(icon_action_button(
                         "preferences-system-symbolic",
