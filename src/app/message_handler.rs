@@ -418,6 +418,11 @@ impl AppModel {
                             self.readings = readings;
                             self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes);
                             self.energy_ledger.queue_save();
+                            // Recalculate from this new ledger snapshot, not from
+                            // the previous polling cycle. Discard in-flight older
+                            // results without clearing the last visible totals.
+                            self.menu_energy_cache.expire(self.settings.refresh_interval_seconds);
+                            self.energy_cache_generation = self.energy_cache_generation.wrapping_add(1);
 
                             self.error = None;
                             record_diagnostic_event(
