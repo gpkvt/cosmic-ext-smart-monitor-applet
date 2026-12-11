@@ -490,3 +490,7 @@ it-trivia-pirate = Alles Gute zum Sprich-wie-ein-Pirat-Tag! Arrr!
 it-trivia-programmer = Alles Gute zum Tag der Programmierer! Heute ist der 256. Tag des Jahres.
 
 it-trivia-ada = Alles Gute zum Ada-Lovelace-Tag!
+
+daily-summary-solar-estimate = Geschätzter Solarertrag bis Mitternacht:
+
+daily-summary-grid-estimate = Geschätzter Netzbezug bis Mitternacht:
