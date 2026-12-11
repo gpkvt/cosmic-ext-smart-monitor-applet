@@ -435,19 +435,12 @@ daily-summary-evening = Guten Abend!
 
 daily-summary-night = Gute Nacht!
 
-daily-summary-weather = Aktuelles Wetter:
 
-daily-summary-outside = Draußen:
 
-daily-summary-humidity = Luftfeuchtigkeit außen:
 
-daily-summary-solar = Solarertrag heute:
 
-daily-summary-consumption = Stromverbrauch heute:
 
-daily-summary-grid = Geschätzter Netzbezug heute:
 
-daily-summary-surplus = Solarüberschuss heute:
 
 
 
@@ -473,6 +466,4 @@ it-trivia-programmer = Alles Gute zum Tag der Programmierer! Heute ist der 256. 
 
 it-trivia-ada = Alles Gute zum Ada-Lovelace-Tag!
 
-daily-summary-solar-estimate = Geschätzter Solarertrag bis Mitternacht:
 
-daily-summary-grid-estimate = Geschätzter Netzbezug bis Mitternacht:

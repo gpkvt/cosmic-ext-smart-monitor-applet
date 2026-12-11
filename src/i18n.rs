@@ -142,3 +142,18 @@ fn translated_message(setting: &str, id: &str) -> Option<&'static str> {
 pub(crate) fn daily_trivia(setting: &str, date: chrono::NaiveDate) -> &'static str {
     translated_message(setting, trivia::key(date)).expect("complete daily trivia calendar")
 }
+
+/// The summary is formatted only on clipboard requests, not during UI rendering.
+pub(crate) fn summary_bundle(setting: &str) -> FluentBundle<FluentResource> {
+    let (locale, source) = if language(setting) == "de" {
+        ("de", include_str!("locales/summary-de.ftl"))
+    } else {
+        ("en", include_str!("locales/summary-en.ftl"))
+    };
+    let mut bundle = FluentBundle::new(vec![locale.parse().expect("valid locale")]);
+    bundle.set_use_isolating(false);
+    bundle.add_resource(FluentResource::try_new(source.to_owned())
+        .unwrap_or_else(|(_, errors)| panic!("invalid summary resource: {errors:?}")))
+        .expect("unique summary message IDs");
+    bundle
+}
