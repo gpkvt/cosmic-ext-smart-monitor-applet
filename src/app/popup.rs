@@ -29,38 +29,41 @@ impl AppModel {
             18..=22 => "Good evening!",
             _ => "Good night!",
         });
+        let bundle = crate::i18n::summary_bundle(&self.settings.language);
+        let mut args = fluent::FluentArgs::new();
+        let sentence = |id: &str, args: &fluent::FluentArgs<'_>| {
+            let pattern = bundle.get_message(id).and_then(|message| message.value())
+                .expect("daily summary message");
+            bundle.format_pattern(pattern, Some(args), &mut Vec::new()).into_owned()
+        };
         let trivia = crate::i18n::daily_trivia(&self.settings.language, today);
         let mut summary = format!("{greeting} {trivia}");
-        let mut append = |sentence: String| {
-            if summary.chars().count() + 1 + sentence.chars().count() <= 500 {
+        let mut append = |text: String| {
+            if summary.chars().count() + 1 + text.chars().count() <= 500 {
                 summary.push(' ');
-                summary.push_str(&sentence);
+                summary.push_str(&text);
             }
         };
         let weather = self.weather.as_ref().filter(|_| self.settings.weather_enabled && self.weather_error.is_none());
         let outdoor = self.live.outdoor_temperature.filter(|value| value.is_finite())
             .or_else(|| weather.and(self.live.weather_temperature).filter(|value| value.is_finite()));
-        if let Some(weather) = weather {
-            let description = weather.description.trim().trim_end_matches('.');
-            if !description.is_empty() {
-                append(format!("{} {}.", tr("Current weather:"), description));
-            }
+        let description = weather.map(|w| w.description.trim().trim_end_matches('.'))
+            .filter(|value| !value.is_empty());
+        if let Some(value) = description {
+            args.set("conditions", value);
+            append(sentence("summary-conditions", &args));
         }
         if let Some(value) = outdoor {
-            append(format!("{} {}.", tr("Outside:"), super::environment::format_temperature(value, &self.settings.temperature_unit)));
+            args.set("temperature", super::environment::format_temperature(value, &self.settings.temperature_unit));
         }
         if let Some(weather) = weather {
-            append(format!("{} {}%.", tr("Outdoor humidity:"), weather.humidity_percent));
+            args.set("humidity", weather.humidity_percent.to_string());
         }
-        for (label, value) in [
-            ("Solar generation today:", today_input_wh.filter(|_| has_input_device)),
-            ("Energy consumed today:", today_output_wh),
-            ("Estimated grid import today:", grid_import.as_ref().and_then(|values| values.get(&today).copied())),
-            ("Solar surplus today:", solar_surplus.as_ref().and_then(|values| values.get(&today).copied())),
-        ] {
-            if let Some(value) = value.filter(|value| value.is_finite()) {
-                append(format!("{} {:.0} Wh.", tr(label), value));
-            }
+        match (outdoor.is_some(), weather.is_some()) {
+            (true, true) => append(sentence("summary-temperature-humidity", &args)),
+            (true, false) => append(sentence("summary-temperature", &args)),
+            (false, true) => append(sentence("summary-humidity", &args)),
+            (false, false) => {}
         }
         // Use completed recent calendar days, not a 24-hour extrapolation of
         // solar output. A projection must never be below today's accrued total.
@@ -97,13 +100,39 @@ impl AppModel {
             days.iter().filter(|(date, _, _)| recent(*date))
                 .filter_map(|(date, solar, home)| grid_for_day(*date, *solar, *home)).collect(),
         );
-        for (label, estimate) in [
-            ("Estimated solar by midnight:", solar_estimate),
-            ("Estimated grid by midnight:", grid_estimate),
+        let energy = |value: Option<f64>| value.filter(|value| value.is_finite())
+            .map(|value| format!("{value:.0} Wh"));
+        let solar = energy(today_input_wh.filter(|_| has_input_device));
+        let consumption = energy(today_output_wh);
+        let grid = energy(grid_import.as_ref().and_then(|values| values.get(&today).copied()));
+        let surplus = energy(solar_surplus.as_ref().and_then(|values| values.get(&today).copied()));
+        let solar_estimate = energy(solar_estimate);
+        let grid_estimate = energy(grid_estimate);
+
+        for (actual, estimate, actual_id, estimate_id, both_id) in [
+            (solar, solar_estimate, "summary-solar", "summary-solar-estimate", "summary-solar-both"),
+            (grid, grid_estimate, "summary-grid", "summary-grid-estimate", "summary-grid-both"),
         ] {
-            if let Some(value) = estimate {
-                append(format!("{} {:.0} Wh.", tr(label), value));
+            if let Some(ref value) = actual {
+                args.set("actual", value.clone());
             }
+            if let Some(ref value) = estimate {
+                args.set("estimate", value.clone());
+            }
+            match (actual.is_some(), estimate.is_some()) {
+                (true, true) => append(sentence(both_id, &args)),
+                (true, false) => append(sentence(actual_id, &args)),
+                (false, true) => append(sentence(estimate_id, &args)),
+                (false, false) => {}
+            }
+        }
+        if let Some(value) = consumption {
+            args.set("actual", value);
+            append(sentence("summary-consumption", &args));
+        }
+        if let Some(value) = surplus {
+            args.set("actual", value);
+            append(sentence("summary-surplus", &args));
         }
         summary
     }
