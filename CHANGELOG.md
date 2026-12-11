@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.2
+
+- Added brief visual feedback when copying the daily summary.
+- Verify clipboard contents and retry once when copying fails, with localized success and failure tooltips.
+
 ## v0.10.1
 
 - Added an icon-only toolbar action to copy a localized daily briefing of up to 500 characters.
