@@ -30,11 +30,9 @@ impl AppModel {
             _ => "Good night!",
         });
         let trivia = crate::i18n::daily_trivia(&self.settings.language, today);
-        // Reserve space for the daily event before adding optional measurements.
-        let limit = 500 - trivia.chars().count() - 1;
-        let mut summary = greeting.to_owned();
+        let mut summary = format!("{greeting} {trivia}");
         let mut append = |sentence: String| {
-            if summary.chars().count() + 1 + sentence.chars().count() <= limit {
+            if summary.chars().count() + 1 + sentence.chars().count() <= 500 {
                 summary.push(' ');
                 summary.push_str(&sentence);
             }
@@ -107,8 +105,6 @@ impl AppModel {
                 append(format!("{} {:.0} Wh.", tr(label), value));
             }
         }
-        summary.push(' ');
-        summary.push_str(trivia);
         summary
     }
 
