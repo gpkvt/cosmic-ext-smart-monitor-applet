@@ -8,43 +8,6 @@ use cosmic::prelude::*;
 use cosmic::widget;
 use std::time::{Duration, Instant};
 
-// Historical dates: Computer History Museum (computerhistory.org/tdih/ and timeline).
-// SysAdmin Day: sysadminday.com, last Friday in July.
-fn it_trivia(date: chrono::NaiveDate) -> Option<&'static str> {
-    use chrono::{Datelike, Weekday};
-
-    if date.month() == 7 && date.day() >= 25 && date.weekday() == Weekday::Fri {
-        return Some("Happy SysAdmin Day!");
-    }
-    if date.ordinal() == 256 {
-        return Some("Happy Programmer's Day! It's the 256th day of the year.");
-    }
-    if date.month() == 10 && (8..=14).contains(&date.day()) && date.weekday() == Weekday::Tue {
-        return Some("Happy Ada Lovelace Day!");
-    }
-    match (date.month(), date.day()) {
-        (3, 14) => Some("Happy Pi Day!"),
-        (3, 31) => Some("It's World Backup Day. Remember your backups!"),
-        (5, 4) => Some("May the Fourth be with you!"),
-        (5, 25) => Some("Happy Towel Day! Don't panic, and remember your towel."),
-        (7, 22) => Some("Happy Pi Approximation Day (22/7)!"),
-        (9, 19) => Some("Happy Talk Like a Pirate Day! Arrr!"),
-        (1, 24) => Some("On this day in 1984, Apple launched the Macintosh."),
-        (2, 14) => Some("On this day in 1946, ENIAC was unveiled."),
-        (5, 12) => Some("On this day in 1941, Konrad Zuse completed the Z3 computer."),
-        (6, 21) => Some("On this day in 1948, the Manchester Baby ran its first program."),
-        (7, 18) => Some("On this day in 1968, Intel was founded."),
-        (8, 12) => Some("On this day in 1981, IBM introduced its first PC."),
-        (8, 24) => Some("On this day in 1995, Windows 95 launched."),
-        (9, 9) => Some("On this day in 1947, a moth was logged as a computer bug."),
-        (10, 29) => Some("On this day in 1969, the first ARPANET message was sent."),
-        (11, 15) => Some("On this day in 1971, Intel advertised its 4004 microprocessor."),
-        (12, 16) => Some("On this day in 1947, the first working point-contact transistor was achieved."),
-        (12, 23) => Some("On this day in 1947, Bell Labs demonstrated the transistor to its leadership."),
-        _ => None,
-    }
-}
-
 impl AppModel {
     pub(super) fn daily_summary(&self) -> String {
         use chrono::Timelike;
@@ -66,9 +29,12 @@ impl AppModel {
             18..=22 => "Good evening!",
             _ => "Good night!",
         });
+        let trivia = crate::i18n::daily_trivia(&self.settings.language, today);
+        // Reserve space for the daily event before adding optional measurements.
+        let limit = 500 - trivia.chars().count() - 1;
         let mut summary = greeting.to_owned();
         let mut append = |sentence: String| {
-            if summary.chars().count() + 1 + sentence.chars().count() <= 500 {
+            if summary.chars().count() + 1 + sentence.chars().count() <= limit {
                 summary.push(' ');
                 summary.push_str(&sentence);
             }
@@ -141,9 +107,8 @@ impl AppModel {
                 append(format!("{} {:.0} Wh.", tr(label), value));
             }
         }
-        if let Some(trivia) = it_trivia(today) {
-            append(tr(trivia).to_owned());
-        }
+        summary.push(' ');
+        summary.push_str(trivia);
         summary
     }
 

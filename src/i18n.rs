@@ -84,10 +84,12 @@ use std::sync::LazyLock;
 
 #[path = "locales/keys.rs"]
 mod keys;
+#[path = "locales/trivia.rs"]
+mod trivia;
 
 const RESOURCES: &[(&str, &str)] = &[
-    ("en", include_str!("locales/en.ftl")),
-    ("de", include_str!("locales/de.ftl")),
+    ("en", concat!(include_str!("locales/en.ftl"), "\n", include_str!("locales/trivia-en.ftl"))),
+    ("de", concat!(include_str!("locales/de.ftl"), "\n", include_str!("locales/trivia-de.ftl"))),
 ];
 
 type Messages = HashMap<&'static str, &'static str>;
@@ -104,7 +106,7 @@ fn catalogs() -> &'static HashMap<&'static str, Messages> {
             bundle.set_use_isolating(false);
             bundle.add_resource(resource).expect("unique Fluent message IDs");
             let mut messages = HashMap::new();
-            for &(_, id) in keys::KEYS {
+            for id in keys::KEYS.iter().map(|&(_, id)| id).chain(trivia::DATE_KEYS.iter().copied()) {
                 if let Some(pattern) = bundle.get_message(id).and_then(|message| message.value()) {
                     let mut errors = Vec::new();
                     let value = bundle.format_pattern(pattern, None, &mut errors).into_owned();
@@ -125,10 +127,18 @@ pub fn tr(setting: &str, key: &'static str) -> &'static str {
     static IDS: LazyLock<HashMap<&'static str, &'static str>> =
         LazyLock::new(|| keys::KEYS.iter().copied().collect());
     let Some(id) = IDS.get(key) else { return key; };
+    translated_message(setting, id).unwrap_or(key)
+}
+
+fn translated_message(setting: &str, id: &str) -> Option<&'static str> {
     let catalogs = catalogs();
     catalogs.get(language(setting))
         .and_then(|messages| messages.get(id))
         .or_else(|| catalogs.get("en").and_then(|messages| messages.get(id)))
         .copied()
-        .unwrap_or(key)
+}
+
+/// Date-specific computing history and geek culture, available offline.
+pub(crate) fn daily_trivia(setting: &str, date: chrono::NaiveDate) -> &'static str {
+    translated_message(setting, trivia::key(date)).expect("complete daily trivia calendar")
 }
