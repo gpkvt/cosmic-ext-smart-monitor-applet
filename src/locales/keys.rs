@@ -33,6 +33,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Happy Talk Like a Pirate Day! Arrr!", "it-trivia-pirate"),
     ("Happy Programmer's Day! It's the 256th day of the year.", "it-trivia-programmer"),
     ("Happy Ada Lovelace Day!", "it-trivia-ada"),
+    ("Estimated solar by midnight:", "daily-summary-solar-estimate"),
+    ("Estimated grid by midnight:", "daily-summary-grid-estimate"),
     ("Copy daily summary", "copy-daily-summary"),
     ("Current weather", "current-weather"),
     ("Estimated grid import", "estimated-grid-import"),
