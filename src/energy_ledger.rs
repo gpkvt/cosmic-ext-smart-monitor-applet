@@ -1,6 +1,6 @@
 //! Compact calendar-day energy accounting, without retained time series.
 use crate::device::DeviceId;
-use crate::fritz::{FritzReading, Watts};
+use crate::fritz::{FritzNativeHistory, FritzReading, Watts};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{DateTime, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,9 @@ struct FlowDay {
     surplus_wh: f64,
     #[serde(default)]
     flow_valid: bool,
+    /// Latest integrated endpoint. Older persisted totals have no known endpoint.
+    #[serde(default)]
+    covered_until: Option<i64>,
     input_range: Option<(i64, i64)>,
     output_range: Option<(i64, i64)>,
 }
@@ -54,6 +57,7 @@ struct DaySegment {
     left: f64,
     right: f64,
     hours: f64,
+    end_unix: i64,
 }
 
 impl DaySegment {
@@ -86,6 +90,7 @@ fn segments(start: DateTime<Local>, end: DateTime<Local>) -> Vec<DaySegment> {
             left: left_fraction,
             right: right_fraction,
             hours: (right - cursor).num_milliseconds() as f64 / 3_600_000.0,
+            end_unix: right.timestamp(),
         });
         cursor = right;
     }
@@ -195,6 +200,82 @@ impl EnergyLedger {
         self.previous = None;
     }
 
+    /// Recover available simultaneous FRITZ power samples only where live
+    /// observations cannot cover a gap. Do not retain time series or add an
+    /// interval twice. Tasmota daily counters do not supply this power series.
+    pub(crate) fn recover_flow_history(
+        &mut self,
+        readings: &[FritzReading],
+        histories: &[FritzNativeHistory],
+        inputs: &HashSet<DeviceId>,
+        parents: &BTreeMap<String, String>,
+        interval: u32,
+        at: DateTime<Local>,
+    ) {
+        let previous = self.previous.as_ref();
+        if previous.is_some_and(|sample| {
+            let elapsed = (at - sample.at).num_milliseconds();
+            elapsed > 0 && elapsed <= i64::from(interval.max(30)) * 3000
+        }) {
+            return;
+        }
+        let meters: HashSet<_> = readings.iter()
+            .filter(|reading| reading.measured_power().is_some())
+            .map(FritzReading::identity).collect();
+        if !inputs.iter().all(|id| meters.contains(id))
+            || inputs.is_empty() || !meters.iter().any(|id| !inputs.contains(id)) {
+            return;
+        }
+        let mut by_time: BTreeMap<i64, HashMap<DeviceId, f64>> = BTreeMap::new();
+        for meter in &meters {
+            let Some(history) = histories.iter().find(|history| DeviceId::parse(&history.ain) == *meter) else { return; };
+            if history.power_history.is_empty() { return; }
+            for &(timestamp, watts) in &history.power_history {
+                by_time.entry(timestamp).or_default().insert(meter.clone(), watts);
+            }
+            if history.power_history.iter().any(|(_, watts)| *watts < 0.0) {
+                self.signed_meters.insert(meter.as_str().to_owned());
+            }
+        }
+        let signed = &self.signed_meters;
+        let mut last: Option<(i64, f64)> = None;
+        for (timestamp, samples) in by_time {
+            if timestamp > at.timestamp() || samples.len() != meters.len() {
+                last = None;
+                continue;
+            }
+            let raw = samples.into_iter().map(|(id, watts)| {
+                let value = if inputs.contains(&id) && signed.contains(id.as_str()) {
+                    (-watts).max(0.0)
+                } else {
+                    watts.abs()
+                };
+                (id, value)
+            }).collect();
+            let net = crate::energy::subtract_child_values(&raw, parents, inputs, |a, b| a - b)
+                .iter().map(|(id, watts)| if inputs.contains(id) { -*watts } else { *watts }).sum::<f64>();
+            if let Some((start, start_net)) = last.replace((timestamp, net)) {
+                if timestamp - start != 10 { continue; }
+                if previous.is_some_and(|sample| start < sample.at.timestamp()) { continue; }
+                let Some(start_at) = DateTime::from_timestamp(start, 0).map(|time| time.with_timezone(&Local)) else { continue; };
+                let Some(end_at) = DateTime::from_timestamp(timestamp, 0).map(|time| time.with_timezone(&Local)) else { continue; };
+                for segment in segments(start_at, end_at) {
+                    let flow = self.flows.entry(segment.key.clone()).or_default();
+                    if flow.parents != *parents { *flow = FlowDay { parents: parents.clone(), ..Default::default() }; }
+                    // Old totals have an unknown integration boundary. Never
+                    // backfill over them; resume once a new endpoint is known.
+                    if flow.flow_valid && flow.covered_until.is_none() { continue; }
+                    if flow.covered_until.is_some_and(|end| start < end) { continue; }
+                    let (import, surplus) = segment.directional_wh(start_net, net);
+                    flow.import_wh += import;
+                    flow.surplus_wh += surplus;
+                    flow.flow_valid = true;
+                    flow.covered_until = Some(segment.end_unix);
+                }
+            }
+        }
+    }
+
     pub(crate) fn observe(&mut self, readings: &[FritzReading], inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, interval: u32, at: DateTime<Local>) {
         let watts: HashMap<DeviceId, Watts> = readings.iter().filter_map(|r| r.measured_power().map(|watts| (r.identity(), watts))).collect();
         for (id, value) in &watts {
@@ -256,6 +337,7 @@ impl EnergyLedger {
                         flow.flow_valid = true;
                         flow.import_wh += positive_wh;
                         flow.surplus_wh += negative_wh;
+                        flow.covered_until = Some(segment.end_unix);
                     }
                 }
             }

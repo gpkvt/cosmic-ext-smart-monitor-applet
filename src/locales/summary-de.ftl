@@ -12,4 +12,4 @@ summary-grid = Der geschätzte Netzbezug beträgt bisher { $actual }.
 summary-grid-both = Der geschätzte Netzbezug liegt bei { $actual }, bis Mitternacht wohl bei { $estimate }.
 summary-grid-estimate = Der Netzbezug wird heute auf etwa { $estimate } geschätzt.
 summary-consumption = Heute haben wir bisher { $actual } Strom verbraucht.
-summary-surplus = Der Solarüberschuss beträgt heute { $actual }.
+summary-surplus = Der geschätzte Solarüberschuss beträgt bisher { $actual }.

@@ -28,6 +28,16 @@ impl<T: Clone> IntervalCache<T> {
         })
     }
 
+    // Preserve the last visible snapshot while scheduling recalculation from
+    // newly received measurements. The next get() replaces the expired entry.
+    pub(super) fn expire(&self, seconds: u32) {
+        if let Some(expired_at) = Instant::now().checked_sub(Duration::from_secs(u64::from(seconds.max(1)))) {
+            for (at, _, _) in self.entries.borrow_mut().values_mut() {
+                *at = expired_at;
+            }
+        }
+    }
+
     pub(super) fn read(&self, key: &str) -> Option<T> {
         let today = chrono::Local::now().date_naive();
         self.entries.borrow().get(key).filter(|(_, date, _)| *date == today).map(|(_, _, value)| value.clone())
@@ -55,6 +65,15 @@ pub struct MenuEnergyCache {
     pub(super) totals: IntervalCache<DayTotals>,
     pub(super) device: IntervalCache<EnergyPair>,
     pub(super) ranges: IntervalCache<(String, String, String, String)>,
+}
+
+impl MenuEnergyCache {
+    pub(super) fn expire(&self, seconds: u32) {
+        self.daily.expire(seconds);
+        self.totals.expire(seconds);
+        self.device.expire(seconds);
+        self.ranges.expire(seconds);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

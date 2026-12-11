@@ -395,7 +395,11 @@ impl AppModel {
                                 "Refresh succeeded, but no device supplied a live reading; showing confirmed inactive devices.",
                             );
                         } else {
-                            self.energy_ledger.observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, chrono::Local::now());
+                            let observed_at = chrono::Local::now();
+                            if result.missing_devices.is_empty() {
+                                self.energy_ledger.recover_flow_history(&readings, &router_history, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
+                            }
+                            self.energy_ledger.observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             for reading in &readings {
                                 self.observe_temperature(&reading.ain, &reading.name, Some(reading.temperature_c));
                             }
@@ -414,6 +418,11 @@ impl AppModel {
                             self.readings = readings;
                             self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes);
                             self.energy_ledger.queue_save();
+                            // Recalculate from this new ledger snapshot, not from
+                            // the previous polling cycle. Discard in-flight older
+                            // results without clearing the last visible totals.
+                            self.menu_energy_cache.expire(self.settings.refresh_interval_seconds);
+                            self.energy_cache_generation = self.energy_cache_generation.wrapping_add(1);
 
                             self.error = None;
                             record_diagnostic_event(

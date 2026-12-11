@@ -588,15 +588,15 @@ impl AppModel {
     /// The worker owns a bounded snapshot; rendering never performs integration.
     fn refresh_menu_energy(&mut self) -> Task<cosmic::Action<Message>> {
         self.invalidate_energy_cache_if_needed();
-        if self.popup.is_none() || self.settings_open || self.energy_cache_running {
+        if self.popup.is_none() || self.settings_open || self.energy_cache_running || self.refresh_started_at.is_some() {
             return Task::none();
         }
         let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
-        let summary = visible("summary") && self.error.is_none()
-            && (!self.readings.is_empty() || !self.missing_device_ains.is_empty());
+        // The toolbar's daily summary is available even when energy sections
+        // are hidden. Keep its shared daily values current while the popup is open.
+        let summary = !self.settings.ains.is_empty();
         let overview = visible("total-power-output")
             && !self.settings.collapsed_menu_sections.contains("total-power-overview");
-        // Collapsed daily history still displays today's energy in its heading.
         let history_visible = visible("history");
         let interval = self.settings.refresh_interval_seconds;
         let has_input = has_input_device(&self.settings);
@@ -641,7 +641,24 @@ impl AppModel {
                     });
                 }
                 if surplus {
-                    cache.totals.get("surplus", interval, || ledger.flow(today, true, &parents));
+                    cache.totals.get("surplus", interval, || {
+                        let mut surplus = ledger.flow(today, true, &parents);
+                        let observed_import = ledger.flow(today, false, &parents);
+                        // Native counters cover the whole day. Combined with
+                        // observed/recovered imports they establish a minimum
+                        // possible export without inventing missing power flows.
+                        for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today)) {
+                            if let (Some(solar), Some(home)) = (solar, home) {
+                                let import = observed_import.get(&date).copied().unwrap_or(0.0).clamp(0.0, home.max(0.0));
+                                let minimum = (solar - home + import).max(0.0);
+                                if minimum > 0.0 || surplus.contains_key(&date) {
+                                    let value = surplus.entry(date).or_insert(minimum);
+                                    *value = value.max(minimum);
+                                }
+                            }
+                        }
+                        surplus
+                    });
                 }
                 if ranges {
                     cache.ranges.get("overview", interval, || {
