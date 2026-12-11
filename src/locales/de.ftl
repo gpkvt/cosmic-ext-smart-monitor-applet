@@ -422,3 +422,7 @@ device-relationships = Gerätebeziehungen
 no-parent = Kein übergeordnetes Gerät
 at-least-two-power-meters = Mindestens zwei Leistungsmessgeräte werden benötigt.
 device-relationships-description = Für jedes untergeordnete Gerät das vorgeschaltete Messgerät auswählen. Nur Messgeräte mit derselben Eingangs- oder Ausgangsrolle können verknüpft werden.
+
+copy-daily-summary = Tagesübersicht kopieren
+current-weather = Aktuelles Wetter
+estimated-grid-import = Geschätzter Netzbezug
