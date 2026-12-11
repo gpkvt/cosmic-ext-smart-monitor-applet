@@ -605,9 +605,8 @@ impl AppModel {
         let has_input = has_input_device(&self.settings);
         let cache = &self.menu_energy_cache;
         let daily = (summary || overview || history_visible) && cache.daily.due("all", interval);
-        let import = has_input && self.settings.solar_uncompensated_export
-            && (summary || overview || history_visible) && cache.totals.due("import", interval);
-        let surplus = has_input && summary && cache.totals.due("surplus", interval);
+        let flows = has_input && (summary || overview || history_visible)
+            && (daily || cache.flows.due("all", interval));
         let ranges = overview && cache.ranges.due("overview", interval);
         let devices: HashSet<String> = if visible("devices") && !self.settings.collapsed_menu_sections.contains("devices") {
             self.readings.iter()
@@ -615,7 +614,7 @@ impl AppModel {
                 .filter(|key| is_device_expanded(&self.settings.expanded_devices, key) && cache.device.due(key, interval))
                 .collect()
         } else { HashSet::new() };
-        if !(daily || import || surplus || ranges || !devices.is_empty()) {
+        if !(daily || flows || ranges || !devices.is_empty()) {
             return Task::none();
         }
         let cache = self.menu_energy_cache.clone();
@@ -630,37 +629,38 @@ impl AppModel {
                 if daily {
                     cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today));
                 }
-                if import {
-                    cache.totals.get("import", interval, || {
-                        let mut imports = ledger.flow(today, false, &parents);
-                        for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today)) {
-                            if let (Some(solar), Some(home)) = (solar, home) {
-                                let minimum = (home - solar).max(0.0);
-                                let value = imports.entry(date).or_insert(minimum);
-                                *value = value.max(minimum).min(home);
-                            }
-                        }
-                        imports
-                    });
-                }
-                if surplus {
-                    cache.totals.get("surplus", interval, || {
-                        let mut surplus = ledger.flow(today, true, &parents);
+                if flows {
+                    if daily {
+                        cache.flows.expire(interval);
+                    }
+                    cache.flows.get("all", interval, || {
                         let observed_import = ledger.flow(today, false, &parents);
-                        // Native counters cover the whole day. Combined with
-                        // observed/recovered imports they establish a minimum
-                        // possible export without inventing missing power flows.
+                        let observed_surplus = ledger.flow(today, true, &parents);
+                        let mut imports = cache::DayTotals::new();
+                        let mut surplus = cache::DayTotals::new();
+                        // Reconcile both directions together against the same
+                        // native daily totals. Export cannot exceed generation,
+                        // import cannot exceed home use, and both must balance.
                         for (date, solar, home) in cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today)) {
-                            if let (Some(solar), Some(home)) = (solar, home) {
-                                let import = observed_import.get(&date).copied().unwrap_or(0.0).clamp(0.0, home.max(0.0));
-                                let minimum = (solar - home + import).max(0.0);
-                                if minimum > 0.0 || surplus.contains_key(&date) {
-                                    let value = surplus.entry(date).or_insert(minimum);
-                                    *value = value.max(minimum);
-                                }
+                            let (Some(solar), Some(home)) = (solar, home) else { continue; };
+                            if !solar.is_finite() || !home.is_finite() || solar < 0.0 || home < 0.0 {
+                                continue;
                             }
+                            let imported = observed_import.get(&date).copied().filter(|value| value.is_finite());
+                            let exported = observed_surplus.get(&date).copied().filter(|value| value.is_finite());
+                            // With no flow samples, only a day with zero
+                            // generation or zero consumption has a unique split.
+                            if imported.is_none() && exported.is_none() && solar > 0.0 && home > 0.0 {
+                                continue;
+                            }
+                            let export = exported.unwrap_or(0.0)
+                                .max(solar - home + imported.unwrap_or(0.0).clamp(0.0, home))
+                                .clamp(0.0, solar);
+                            let import = (home - (solar - export)).clamp(0.0, home);
+                            imports.insert(date, import);
+                            surplus.insert(date, export);
                         }
-                        surplus
+                        (imports, surplus)
                     });
                 }
                 if ranges {
