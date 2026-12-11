@@ -152,7 +152,8 @@ pub(crate) fn summary_bundle(setting: &str) -> FluentBundle<FluentResource> {
     };
     let mut bundle = FluentBundle::new(vec![locale.parse().expect("valid locale")]);
     bundle.set_use_isolating(false);
-    bundle.add_resource(FluentResource::try_new(source.to_owned()).expect("valid summary resource"))
+    bundle.add_resource(FluentResource::try_new(source.to_owned())
+        .unwrap_or_else(|(_, errors)| panic!("invalid summary resource: {errors:?}")))
         .expect("unique summary message IDs");
     bundle
 }
