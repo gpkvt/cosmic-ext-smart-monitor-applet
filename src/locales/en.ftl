@@ -473,3 +473,19 @@ it-trivia-transistor = On this day in 1947, the first working point-contact tran
 it-trivia-transistor-demo = On this day in 1947, Bell Labs demonstrated the transistor to its leadership.
 
 it-trivia-sysadmin = Happy SysAdmin Day!
+
+it-trivia-pi = Happy Pi Day!
+
+it-trivia-backup = It's World Backup Day. Remember your backups!
+
+it-trivia-starwars = May the Fourth be with you!
+
+it-trivia-towel = Happy Towel Day! Don't panic, and remember your towel.
+
+it-trivia-pi-approx = Happy Pi Approximation Day (22/7)!
+
+it-trivia-pirate = Happy Talk Like a Pirate Day! Arrr!
+
+it-trivia-programmer = Happy Programmer's Day! It's the 256th day of the year.
+
+it-trivia-ada = Happy Ada Lovelace Day!
