@@ -421,3 +421,7 @@ device-relationships = Device relationships
 no-parent = No parent
 at-least-two-power-meters = At least two power meters are needed.
 device-relationships-description = Select the upstream meter for each child. Only meters with the same input/output role can be linked.
+
+copy-daily-summary = Copy daily summary
+current-weather = Current weather
+estimated-grid-import = Estimated grid import

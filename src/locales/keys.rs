@@ -1,6 +1,9 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Copy daily summary", "copy-daily-summary"),
+    ("Current weather", "current-weather"),
+    ("Estimated grid import", "estimated-grid-import"),
     ("Copy", "diagnostic-copy"),
     ("Available readings", "diagnostic-available-readings"),
     ("Missing devices", "diagnostic-missing-devices"),
