@@ -26,7 +26,67 @@ fn copy_and_check_summary(started: Instant, text: String, retried: bool) -> Task
     )
 }
 
+// The native Wayland provider silently drops writes without keyboard focus.
+// On failure, use the installed Wayland clipboard tools if available. Keep
+// the payload off the command line and bound the subprocess lifetime.
+async fn copy_summary_with_wayland_tools(text: &str) -> bool {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
+    use tokio::process::Command;
+
+    let result = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut child = Command::new("wl-copy")
+            .args(["--type", "text/plain;charset=utf-8"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut stdin = child.stdin.take().ok_or_else(|| std::io::Error::other("clipboard stdin unavailable"))?;
+        stdin.write_all(text.as_bytes()).await?;
+        drop(stdin);
+        if !child.wait().await?.success() {
+            return Ok::<bool, std::io::Error>(false);
+        }
+        let output = Command::new("wl-paste")
+            .args(["--no-newline", "--type", "text"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .output()
+            .await?;
+        Ok(output.status.success() && output.stdout == text.as_bytes())
+    }).await;
+    match result {
+        Ok(Ok(matches)) => matches,
+        Ok(Err(error)) => {
+            crate::diagnostics::debug(format!("Wayland clipboard helper unavailable: {error}"));
+            false
+        }
+        Err(_) => {
+            crate::diagnostics::debug("Wayland clipboard helper timed out");
+            false
+        }
+    }
+}
+
 impl AppModel {
+    fn finish_daily_summary_copy(&mut self, started: Instant, matches: bool) -> Task<cosmic::Action<Message>> {
+        if self.daily_summary_copy != Some((started, None)) {
+            return Task::none();
+        }
+        crate::diagnostics::debug(if matches {
+            "Daily summary clipboard verified"
+        } else {
+            "Daily summary clipboard verification failed"
+        });
+        self.daily_summary_copy = Some((started, Some(matches)));
+        Task::perform(
+            tokio::time::sleep(Duration::from_millis(1200)),
+            move |_| cosmic::Action::App(Message::DailySummaryCopyReset(started)),
+        )
+    }
+
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         if crate::diagnostics::enabled() {
             APPLET_UPDATE_COUNT.fetch_add(1, Ordering::Relaxed);
@@ -495,6 +555,7 @@ impl AppModel {
                     return Task::none();
                 }
                 let started = Instant::now();
+                crate::diagnostics::debug("Daily summary copy requested");
                 self.daily_summary_copy = Some((started, None));
                 return copy_and_check_summary(started, self.daily_summary(), false);
             }
@@ -503,13 +564,20 @@ impl AppModel {
                     return Task::none();
                 }
                 if !matches && !retried && self.popup.is_some() && !self.settings_open {
+                    crate::diagnostics::debug("Native clipboard verification failed; trying once more");
                     return copy_and_check_summary(started, text, true);
                 }
-                self.daily_summary_copy = Some((started, Some(matches)));
-                return Task::perform(
-                    tokio::time::sleep(Duration::from_millis(1200)),
-                    move |_| cosmic::Action::App(Message::DailySummaryCopyReset(started)),
-                );
+                if !matches && self.popup.is_some() && !self.settings_open {
+                    crate::diagnostics::debug("Native clipboard verification failed; trying optional Wayland clipboard tools");
+                    return Task::perform(
+                        async move { copy_summary_with_wayland_tools(&text).await },
+                        move |matches| cosmic::Action::App(Message::DailySummaryCopyFallbackFinished(started, matches)),
+                    );
+                }
+                return self.finish_daily_summary_copy(started, matches);
+            }
+            Message::DailySummaryCopyFallbackFinished(started, matches) => {
+                return self.finish_daily_summary_copy(started, matches);
             }
             Message::DailySummaryCopyReset(started) => {
                 if self.daily_summary_copy.is_some_and(|(current, _)| current == started) {
