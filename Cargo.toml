@@ -13,7 +13,7 @@ libcosmic = { git = "https://github.com/pop-os/libcosmic.git", features = [
     "wayland",
     "winit",
 ] }
-tokio = { version = "1", features = ["fs", "process", "rt-multi-thread", "signal", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "process", "rt-multi-thread", "signal", "time"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 mdns-sd = "0.22"
 serde = { version = "1", features = ["derive"] }
