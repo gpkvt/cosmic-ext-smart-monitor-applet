@@ -98,6 +98,49 @@ impl AppModel {
                 append(format!("{} {:.0} Wh.", tr(label), value));
             }
         }
+        // Use completed recent calendar days, not a 24-hour extrapolation of
+        // solar output. A projection must never be below today's accrued total.
+        let project = |current: Option<f64>, historical: Vec<f64>| {
+            let current = current.filter(|value| value.is_finite() && *value >= 0.0)?;
+            let valid: Vec<_> = historical.into_iter()
+                .filter(|value| value.is_finite() && *value >= 0.0)
+                .collect();
+            if valid.is_empty() {
+                return None;
+            }
+            Some(current.max(valid.iter().sum::<f64>() / valid.len() as f64))
+        };
+        let recent = |date: chrono::NaiveDate| {
+            let age = today.signed_duration_since(date).num_days();
+            (1..=7).contains(&age)
+        };
+        let grid_for_day = |date, solar: Option<f64>, home: Option<f64>| {
+            if !has_input_device {
+                home
+            } else if self.settings.solar_uncompensated_export {
+                grid_import.as_ref().and_then(|values| values.get(&date).copied())
+            } else {
+                Some((home? - solar?).max(0.0))
+            }
+        };
+        let solar_estimate = has_input_device.then(|| project(
+            today_input_wh,
+            days.iter().filter(|(date, _, _)| recent(*date))
+                .filter_map(|(_, solar, _)| *solar).collect(),
+        )).flatten();
+        let grid_estimate = project(
+            grid_for_day(today, today_input_wh, today_output_wh),
+            days.iter().filter(|(date, _, _)| recent(*date))
+                .filter_map(|(date, solar, home)| grid_for_day(*date, *solar, *home)).collect(),
+        );
+        for (label, estimate) in [
+            ("Estimated solar by midnight:", solar_estimate),
+            ("Estimated grid by midnight:", grid_estimate),
+        ] {
+            if let Some(value) = estimate {
+                append(format!("{} {:.0} Wh.", tr(label), value));
+            }
+        }
         if let Some(trivia) = it_trivia(today) {
             append(tr(trivia).to_owned());
         }

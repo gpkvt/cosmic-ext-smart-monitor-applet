@@ -489,3 +489,7 @@ it-trivia-pirate = Happy Talk Like a Pirate Day! Arrr!
 it-trivia-programmer = Happy Programmer's Day! It's the 256th day of the year.
 
 it-trivia-ada = Happy Ada Lovelace Day!
+
+daily-summary-solar-estimate = Estimated solar by midnight:
+
+daily-summary-grid-estimate = Estimated grid by midnight:
