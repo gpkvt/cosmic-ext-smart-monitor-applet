@@ -12,4 +12,4 @@ summary-grid = Estimated grid import so far is { $actual }.
 summary-grid-both = We've drawn an estimated { $actual } from the grid, with about { $estimate } expected by midnight.
 summary-grid-estimate = Grid import is expected to reach about { $estimate } today.
 summary-consumption = We've used { $actual } of energy today.
-summary-surplus = Today's solar surplus is { $actual }.
+summary-surplus = Estimated solar surplus so far is { $actual }.
