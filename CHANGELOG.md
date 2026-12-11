@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.1
+
+- Added an icon-only toolbar action to copy a localized daily briefing of up to 500 characters.
+- Included time-based greetings, outdoor weather, energy totals, daily solar and grid projections, and offline IT and geek-culture trivia for every calendar date, including leap day.
+- Improved solar projections using available daylight information and recovered historical FRITZ!Box power samples for surplus accounting.
+- Synchronized cached energy totals with new device readings.
+
 ## v0.10.0
 
 - Added device relationships to prevent double counting nested power meters in live and daily totals.
