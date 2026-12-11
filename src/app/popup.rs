@@ -311,7 +311,6 @@ impl AppModel {
                             .width(cosmic::iced::Length::Fixed(36.0))
                             .height(cosmic::iced::Length::Fixed(36.0))
                             .padding(8)
-                            .into()
                     })
                     .push(icon_action_button(
                         "preferences-system-symbolic",
