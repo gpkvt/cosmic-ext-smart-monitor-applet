@@ -302,7 +302,16 @@ impl AppModel {
                             Some((_, Some(false))) => ("dialog-warning-symbolic", "Copy failed — try again"),
                             None => ("edit-copy-symbolic", "Copy daily summary"),
                         };
-                        icon_action_button(icon, crate::i18n::tr(&self.settings.language, label), Message::CopyDailySummary)
+                        let label = crate::i18n::tr(&self.settings.language, label);
+                        widget::button::icon(widget::icon::from_name(icon))
+                            .id(cosmic::iced::widget::Id::new("daily-summary-copy"))
+                            .name(label)
+                            .on_press(Message::CopyDailySummary)
+                            .tooltip(label)
+                            .width(cosmic::iced::Length::Fixed(36.0))
+                            .height(cosmic::iced::Length::Fixed(36.0))
+                            .padding(8)
+                            .into()
                     })
                     .push(icon_action_button(
                         "preferences-system-symbolic",
