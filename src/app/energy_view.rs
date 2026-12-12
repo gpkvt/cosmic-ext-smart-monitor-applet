@@ -1,4 +1,5 @@
 use super::{Message, keep_value_unit_together};
+use super::widgets::popup_section_heading;
 use super::cache::{DailyEnergy, MenuEnergyCache};
 use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
@@ -208,35 +209,21 @@ pub(super) fn daily_energy_history_section(
         heading_content =
             heading_content.push(widget::text::body(format!("{} · {today_summary}", crate::i18n::tr(language, "Today"))));
     }
-    let heading = widget::button::custom(
-        heading_content.push(
-            widget::icon::from_name(if collapsed {
-                "go-next-symbolic"
-            } else {
-                "go-down-symbolic"
-            })
-            .size(16),
-        ),
-    )
-    .on_press(Message::ToggleMenuSection("daily-energy-history".into()))
-    .width(cosmic::iced::Length::Fill)
-    .padding([8, 12])
-    .class(cosmic::theme::Button::Text);
-
-    let heading_row = widget::Row::new()
-        .width(cosmic::iced::Length::Fill)
-        .align_y(cosmic::iced::Alignment::Center)
-        .push(heading);
     let mut section = widget::Column::new()
         .spacing(0)
         .width(cosmic::iced::Length::Fill)
-        .push(heading_row);
+        .push(popup_section_heading(
+            heading_content,
+            collapsed,
+            Message::ToggleMenuSection("daily-energy-history".into()),
+        ));
     if !collapsed {
+        let spacing = cosmic::theme::spacing();
         let value_width = cosmic::iced::Length::FillPortion(2);
         let mut header = widget::Row::new()
             .spacing(8)
             .align_y(cosmic::iced::Alignment::Center)
-            .padding([4, 12])
+            .padding([spacing.space_xxs, spacing.space_s])
             .push(widget::text::caption(crate::i18n::tr(language, "DAY")).width(cosmic::iced::Length::FillPortion(3)));
         if has_input_device {
             header = header.push(widget::text::caption(crate::i18n::tr(language, "SOLAR INPUT")).width(value_width).align_x(cosmic::iced::Alignment::End));
@@ -270,7 +257,7 @@ pub(super) fn daily_energy_history_section(
             let mut row = widget::Row::new()
                 .spacing(8)
                 .align_y(cosmic::iced::Alignment::Center)
-                .padding([3, 12])
+                .padding([3, spacing.space_s])
                 .push(widget::text::body(date_label).width(cosmic::iced::Length::FillPortion(3)));
             if has_input_device {
                 row = row.push(widget::text::body(keep_value_unit_together(format_wh(solar_wh))).width(value_width).align_x(cosmic::iced::Alignment::End));
@@ -503,8 +490,6 @@ pub(super) fn total_power_overview(
         }
         content
     });
-    // Match the other collapsed popup sections: one full-width disclosure
-    // button containing the title, trailing live summary, and chevron.
     let mut heading_content = widget::Row::new()
         .spacing(8)
         .align_y(cosmic::iced::Alignment::Center)
@@ -526,30 +511,17 @@ pub(super) fn total_power_overview(
             keep_value_unit_together(current_output)
         )));
     }
-    let heading = widget::button::custom(
-        heading_content.push(
-            widget::icon::from_name(if collapsed {
-                "go-next-symbolic"
-            } else {
-                "go-down-symbolic"
-            })
-            .size(16),
-        ),
-    )
-    .on_press(Message::ToggleMenuSection("total-power-overview".into()))
-    .width(cosmic::iced::Length::Fill)
-    .padding([8, 12])
-    .class(cosmic::theme::Button::Text);
-    let heading_row = widget::Row::new()
-        .width(cosmic::iced::Length::Fill)
-        .align_y(cosmic::iced::Alignment::Center)
-        .push(heading);
     let mut section = widget::Column::new()
         .spacing(0)
         .width(cosmic::iced::Length::Fill)
-        .push(heading_row);
+        .push(popup_section_heading(
+            heading_content,
+            collapsed,
+            Message::ToggleMenuSection("total-power-overview".into()),
+        ));
     if let Some(content) = content {
-        section = section.push(widget::container(content).padding([8, 12]));
+        let spacing = cosmic::theme::spacing();
+        section = section.push(widget::container(content).padding([spacing.space_xs, spacing.space_s]));
     }
     vec![("3-total-power-overview".to_string(), section.into())]
 }
