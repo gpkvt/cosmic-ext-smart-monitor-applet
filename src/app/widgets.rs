@@ -5,7 +5,7 @@ use cosmic::widget;
 
 pub(super) const LOCAL_REFRESH_ANCHORS: &[f32] = &[10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0];
 pub(super) const CLOUD_REFRESH_ANCHORS: &[f32] = &[5.0, 10.0, 30.0, 60.0, 120.0, 360.0, 720.0, 1440.0];
-pub(super) const RETENTION_ANCHORS: &[f32] = &[1440.0, 4320.0, 10080.0, 20160.0, 43200.0];
+pub(super) const RETENTION_ANCHORS: &[f32] = &[10080.0, 20160.0, 43200.0];
 static ANCHOR_POSITIONS: [f32; 8] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
 
 pub(super) fn keyboard_slider<'a>(
