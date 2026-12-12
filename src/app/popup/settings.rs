@@ -390,7 +390,7 @@ impl AppModel {
                 )))
                 .push(anchored_settings_slider(self.daily_energy_retention_preview as f32, RETENTION_ANCHORS, SliderTarget::DailyEnergyRetention,
                     |value| Message::DailyEnergyRetentionPreview((value / 60.0).round() as u32 * 60), Some(Message::CommitDailyEnergyRetention)))
-                .push(quick_slider_anchor_labels(["1d", "3d", "7d", "14d", "30d"]))
+                .push(quick_slider_anchor_labels(["7d", "14d", "30d"]))
                 .push(widget::text::caption(crate::i18n::tr(
                     &self.settings.language,
                     "Reducing this limit permanently deletes older daily energy totals.",
