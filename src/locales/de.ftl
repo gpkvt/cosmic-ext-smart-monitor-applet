@@ -211,6 +211,7 @@ notifications-are-working-correctly = Benachrichtigungen funktionieren ordnungsg
 notify-above-the-upper-limit-or-below-the-lower-limit = Bei Überschreitung des oberen oder Unterschreitung des unteren Grenzwerts benachrichtigen
 notify-once-when-co2-rises-above-the-limit-re-arm-after-it-returns-to-the-safe-range-disabled-by-default = Einmal bei CO₂-Grenzwertüberschreitung benachrichtigen; erneuter Alarm nach Rückkehr in den sicheren Bereich. Standardmäßig aus.
 out = VERBRAUCH
+output = VERBRAUCH
 output-high = MAX. VERBRAUCH
 output-low = MIN. VERBRAUCH
 off = Aus

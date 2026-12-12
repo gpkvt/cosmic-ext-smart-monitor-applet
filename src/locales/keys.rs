@@ -250,6 +250,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Notify above the upper limit or below the lower limit", "notify-above-the-upper-limit-or-below-the-lower-limit"),
     ("Notify once when CO₂ rises above the limit; re-arm after it returns to the safe range. Disabled by default.", "notify-once-when-co2-rises-above-the-limit-re-arm-after-it-returns-to-the-safe-range-disabled-by-default"),
     ("OUT", "out"),
+    ("OUTPUT", "output"),
     ("OUTPUT HIGH", "output-high"),
     ("OUTPUT LOW", "output-low"),
     ("Off", "off"),
