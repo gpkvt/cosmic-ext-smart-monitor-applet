@@ -40,7 +40,7 @@ fn main() -> cosmic::iced::Result {
             return Ok(());
         }
         headless::Command::Version => {
-            println!("cosmic-smartenergy-monitor v{}", env!("CARGO_PKG_VERSION"));
+            println!("cosmic-smartenergy-monitor v{}", env!("APP_DISPLAY_VERSION"));
             return Ok(());
         }
         headless::Command::ConfigureHeadless => {
@@ -79,7 +79,7 @@ fn main() -> cosmic::iced::Result {
         }));
         diagnostics::info(format!(
             "starting COSMIC applet v{}",
-            env!("CARGO_PKG_VERSION")
+            env!("APP_DISPLAY_VERSION")
         ));
         // A standalone thread remains responsive even if the Wayland/iced event
         // loop stops processing messages or can no longer render the panel.
