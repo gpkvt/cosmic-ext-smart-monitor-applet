@@ -276,7 +276,7 @@ impl AppModel {
                                 &self.settings.language,
                                 "COSMIC SmartEnergy Monitor",
                             )))
-                            .push(widget::text::caption(format!("v{}", env!("CARGO_PKG_VERSION")))),
+                            .push(widget::text::caption(format!("v{}", env!("APP_DISPLAY_VERSION")))),
                     )
                     .push(if self.refresh_started_at.is_some() {
                         icon_action_button(
