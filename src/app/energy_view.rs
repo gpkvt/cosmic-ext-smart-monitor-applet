@@ -1,7 +1,7 @@
 use super::{Message, keep_value_unit_together};
 use super::cache::{DailyEnergy, MenuEnergyCache};
 use super::widgets::surface_card;
-use crate::energy::{EnergyFlow, LivePower, energy_for_calendar_days, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
+use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
 use cosmic::iced::Alignment;
 use cosmic::widget;
@@ -466,36 +466,16 @@ pub(super) fn total_power_overview(
 ) -> Vec<(String, cosmic::Element<'static, Message>)> {
     let current_output = if power.has_output { format!("{} W", power.output_w) } else { "— W".into() };
     let current_input = if power.has_input { format!("{} W", input_display_power_w(power.input_w)) } else { "— W".into() };
-    // Match the current power daily table, followed by historical ranges and live power.
+    // Show historical ranges and live power without duplicating the daily summary.
     let collapsed = collapsed_sections.contains("total-power-overview");
     // Only build the expanded overview when visible.
     let has_input = has_input_device(settings);
     let content = (!collapsed).then(|| {
         let (output_low_label, output_high_label, input_low_label, input_high_label) =
             cache.ranges.read("overview").unwrap_or_else(|| ("— W".into(), "— W".into(), "— W".into(), "— W".into()));
-        let daily = cache.daily.read("all").unwrap_or_default();
-        let today = chrono::Local::now().date_naive();
-        let (output_yesterday_wh, output_today_wh) = energy_for_calendar_days(&daily, today, false);
-        let (input_yesterday_wh, input_today_wh) = energy_for_calendar_days(&daily, today, true);
-        let previous_date = today - chrono::Duration::days(2);
-        let previous = daily.iter()
-            .find(|(date, _, _)| *date == previous_date)
-            .map(|(_, input, output)| (*input, *output))
-            .unwrap_or_default();
         let mut content = widget::Column::new()
             .spacing(10)
             .width(cosmic::iced::Length::Fill)
-            .push(daily_power_metrics_grid(
-                &settings.language,
-                [
-                    (input_today_wh, output_today_wh),
-                    (input_yesterday_wh, output_yesterday_wh),
-                    previous,
-                ],
-                has_input,
-                None,
-            ))
-            .push(widget::divider::horizontal::default())
             .push(power_metrics_row(
                 &settings.language,
                 "OUTPUT LOW",
