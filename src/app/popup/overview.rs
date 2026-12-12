@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{weather_background, weather_detail_metric_label, weather_detail_metric, device_sort_header, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, weather_background, weather_detail_metric_label, weather_detail_metric, device_sort_header, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -137,36 +137,19 @@ impl AppModel {
                     metric_row.push(widget::Space::new().width(cosmic::iced::Length::Fill));
             }
             weather_metric_grid = weather_metric_grid.push(metric_row);
-            let weather_heading = widget::button::custom(
+            let weather_heading = popup_section_heading(
                 widget::Row::new()
-                    .spacing(spacing.space_xs)
-                    .align_y(cosmic::iced::Alignment::Center)
                     .push(widget::text::body(weather.description.to_uppercase()))
                     .push(widget::icon::from_name(weather.icon_name()).size(20))
                     .push(widget::Space::new().width(cosmic::iced::Length::Fill))
                     .push(widget::text::body(format_temperature(
                         self.live.weather_temperature.unwrap_or(f64::NAN),
                         &self.settings.temperature_unit,
-                    )))
-                    .push(
-                        widget::icon::from_name(if weather_collapsed {
-                            "go-next-symbolic"
-                        } else {
-                            "go-down-symbolic"
-                        })
-                        .size(16),
-                    ),
-            )
-            .on_press(Message::ToggleMenuSection("weather-details".into()))
-            .padding([spacing.space_xs, spacing.space_s])
-            .width(cosmic::iced::Length::Fill)
-            .class(cosmic::theme::Button::Text);
-            weather_section = weather_section.push(
-                widget::Row::new()
-                    .width(cosmic::iced::Length::Fill)
-                    .align_y(cosmic::iced::Alignment::Center)
-                    .push(weather_heading),
+                    ))),
+                weather_collapsed,
+                Message::ToggleMenuSection("weather-details".into()),
             );
+            weather_section = weather_section.push(weather_heading);
             if !weather_collapsed {
                 let weather_content = widget::Column::new()
                     .spacing(spacing.space_s)
@@ -180,30 +163,27 @@ impl AppModel {
                         .width(cosmic::iced::Length::Fill)
                         .padding([spacing.space_xs, spacing.space_s]))
                     .push(
-                        widget::button::custom(
+                        popup_section_heading(
                             widget::Row::new()
-                                .spacing(spacing.space_xs)
-                                .align_y(cosmic::iced::Alignment::Center)
                                 .push(widget::text::body(crate::i18n::tr(
                                     &self.settings.language,
                                     "Forecast data by Open-Meteo",
                                 )))
-                                .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-                                .push(widget::icon::from_name(if self.settings.weather_forecast_expanded {
-                                    "go-down-symbolic"
-                                } else {
-                                    "go-next-symbolic"
-                                }).size(16)),
-                        )
-                        .on_press(Message::ToggleWeatherForecast)
-                        .padding([spacing.space_xs, spacing.space_s])
-                        .width(cosmic::iced::Length::Fill)
-                        .class(cosmic::theme::Button::Text),
+                                .push(widget::Space::new().width(cosmic::iced::Length::Fill)),
+                            !self.settings.weather_forecast_expanded,
+                            Message::ToggleWeatherForecast,
+                        ),
                     );
             }
             let mut weather_section = widget::Column::new().spacing(0)
                 .width(cosmic::iced::Length::Fill)
-                .push(weather_background(&weather.icon_code, weather_section.into()));
+                .push(weather_background(
+                    &weather.icon_code,
+                    widget::container(weather_section)
+                        .width(cosmic::iced::Length::Fill)
+                        .padding([0, spacing.space_s])
+                        .into(),
+                ));
             if !weather_collapsed && self.settings.weather_forecast_expanded {
                 let forecast_days = self.weather_forecast_days.unwrap_or(7);
                 let forecast_range_selector = widget::dropdown::dropdown(
@@ -299,7 +279,9 @@ impl AppModel {
                         forecast_content = forecast_content.push(day_row);
                     }
                 }
-                weather_section = weather_section.push(forecast_content);
+                weather_section = weather_section.push(widget::container(forecast_content)
+                    .width(cosmic::iced::Length::Fill)
+                    .padding([0, spacing.space_s]));
             }
             if let Some(error) = self.weather_error.as_ref().filter(|_| !weather_collapsed) {
                 weather_section = weather_section.push(widget::container(error_notice(
@@ -1195,35 +1177,17 @@ impl AppModel {
                 if key.starts_with("2-") {
                     if !device_section_started {
                         let collapsed = self.settings.collapsed_menu_sections.contains("devices");
-                        let heading = widget::button::custom(
+                        device_cards = device_cards.push(popup_section_heading(
                             widget::Row::new()
-                                .spacing(spacing.space_xs)
-                                .align_y(cosmic::iced::Alignment::Center)
                                 .push(widget::text::body(crate::i18n::tr(
                                     &self.settings.language,
                                     "DEVICES",
                                 )))
                                 .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-                                .push(widget::text::caption(device_count.to_string()))
-                                .push(
-                                    widget::icon::from_name(if collapsed {
-                                        "go-next-symbolic"
-                                    } else {
-                                        "go-down-symbolic"
-                                    })
-                                    .size(16),
-                                ),
-                        )
-                        .on_press(Message::ToggleMenuSection("devices".to_string()))
-                        .width(cosmic::iced::Length::Fill)
-                        .padding([spacing.space_xs, spacing.space_s])
-                        .class(cosmic::theme::Button::Text);
-                        device_cards = device_cards.push(
-                            widget::Row::new()
-                                .width(cosmic::iced::Length::Fill)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .push(heading),
-                        );
+                                .push(widget::text::caption(device_count.to_string())),
+                            collapsed,
+                            Message::ToggleMenuSection("devices".into()),
+                        ));
                         if !collapsed {
                             device_cards = device_cards.push(device_sort_header(
                                 &self.settings.device_sort,
@@ -1356,25 +1320,14 @@ impl AppModel {
                 } else {
                     heading_row
                 };
-                let heading = widget::button::custom(
-                    heading_row.push(
-                        widget::icon::from_name(if collapsed {
-                            "go-next-symbolic"
-                        } else {
-                            "go-down-symbolic"
-                        })
-                        .size(16),
-                    ),
-                )
-                .on_press(Message::ToggleMenuSection(section.0.to_string()))
-                .width(cosmic::iced::Length::Fill)
-                .padding([spacing.space_xs, spacing.space_s])
-                .class(cosmic::theme::Button::Text);
-                let heading_row = widget::Row::new()
+                let mut section_column = widget::Column::new()
+                    .spacing(0)
                     .width(cosmic::iced::Length::Fill)
-                    .align_y(cosmic::iced::Alignment::Center)
-                    .push(heading);
-                let mut section_column = widget::Column::new().spacing(0).push(heading_row);
+                    .push(popup_section_heading(
+                        heading_row,
+                        collapsed,
+                        Message::ToggleMenuSection(section.0.into()),
+                    ));
                 if !collapsed {
                     section_column = section_column.push(card);
                 }
