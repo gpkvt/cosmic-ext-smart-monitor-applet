@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{weather_detail_metric_label, weather_detail_metric, device_sort_header, error_notice, action_button};
+use super::super::widgets::{weather_background, weather_detail_metric_label, weather_detail_metric, device_sort_header, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -202,6 +202,9 @@ impl AppModel {
                         .class(cosmic::theme::Button::Text),
                     );
             }
+            let mut weather_section = widget::Column::new().spacing(0)
+                .width(cosmic::iced::Length::Fill)
+                .push(weather_background(&weather.icon_code, weather_section.into()));
             if !weather_collapsed && self.settings.weather_forecast_expanded {
                 let forecast_days = self.weather_forecast_days.unwrap_or(7);
                 let forecast_range_selector = widget::dropdown::dropdown(
