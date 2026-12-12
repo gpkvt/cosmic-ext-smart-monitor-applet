@@ -3,6 +3,7 @@ use super::cache::{DailyEnergy, MenuEnergyCache};
 use super::widgets::surface_card;
 use crate::energy::{EnergyFlow, LivePower, energy_for_calendar_days, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
+use cosmic::iced::Alignment;
 use cosmic::widget;
 use std::collections::HashSet;
 use std::collections::BTreeMap;
@@ -12,9 +13,9 @@ pub(super) fn grid_import_summary(language: &str, values: &BTreeMap<chrono::Naiv
     let display = |date| values.get(&date).map(|wh| format!("{wh:.0} Wh")).unwrap_or_else(|| "—".into());
     widget::Column::new().spacing(4).width(cosmic::iced::Length::Fill)
         .push(widget::Row::new().spacing(10).width(cosmic::iced::Length::Fill)
-            .push(daily_power_metric(language, "TODAY GRID IMPORT", display(today)))
-            .push(daily_power_metric(language, "Y'DAY GRID IMPORT", display(today - chrono::Duration::days(1))))
-            .push(daily_power_metric(language, "DAY BEFORE Y'DAY GRID IMPORT", display(today - chrono::Duration::days(2)))))
+            .push(aligned_daily_power_metric(language, "TODAY GRID IMPORT", display(today), Alignment::Start))
+            .push(aligned_daily_power_metric(language, "Y'DAY GRID IMPORT", display(today - chrono::Duration::days(1)), Alignment::Center))
+            .push(aligned_daily_power_metric(language, "DAY BEFORE Y'DAY GRID IMPORT", display(today - chrono::Duration::days(2)), Alignment::End)))
         .into()
 }
 
@@ -68,19 +69,19 @@ fn menu_power_flow_summary(
     }
     let today = chrono::Local::now().date_naive();
     let dates = [
-        (0, "TODAY", data.today_input_wh, data.today_output_wh),
-        (1, "Y'DAY", data.yesterday_input_wh, data.yesterday_output_wh),
-        (2, "DAY BEFORE Y'DAY", data.previous_input_wh, data.previous_output_wh),
+        (0, "TODAY", data.today_input_wh, data.today_output_wh, Alignment::Start),
+        (1, "Y'DAY", data.yesterday_input_wh, data.yesterday_output_wh, Alignment::Center),
+        (2, "DAY BEFORE Y'DAY", data.previous_input_wh, data.previous_output_wh, Alignment::End),
     ];
     let mut days = widget::Column::new().spacing(spacing.space_xxs)
         .width(cosmic::iced::Length::Fill);
     let mut heading = widget::Row::new().spacing(spacing.space_xs)
         .width(cosmic::iced::Length::Fill)
         .push(widget::Space::new().width(cosmic::iced::Length::FillPortion(1)));
-    for (_, label, _, _) in dates {
+    for (_, label, _, _, alignment) in dates {
         heading = heading.push(widget::text::caption(crate::i18n::tr(language, label))
             .width(cosmic::iced::Length::FillPortion(1))
-            .align_x(cosmic::iced::Alignment::End));
+            .align_x(alignment));
     }
     days = days.push(heading);
     let labels: &[&str] = if data.has_input_device {
@@ -94,7 +95,7 @@ fn menu_power_flow_summary(
             .align_y(cosmic::iced::Alignment::Center)
             .push(widget::text::caption(crate::i18n::tr(language, label))
                 .width(cosmic::iced::Length::FillPortion(1)));
-        for (offset, _, input, output) in dates {
+        for (offset, _, input, output, alignment) in dates {
             let value = match label {
                 "SOLAR" => display(input, "Wh"),
                 "SURPLUS" => display(data.solar_surplus.as_ref()
@@ -105,7 +106,7 @@ fn menu_power_flow_summary(
             };
             row = row.push(widget::text::body(keep_value_unit_together(value))
                 .width(cosmic::iced::Length::FillPortion(1))
-                .align_x(cosmic::iced::Alignment::End));
+                .align_x(alignment));
         }
         days = days.push(row);
     }
@@ -114,12 +115,25 @@ fn menu_power_flow_summary(
 
 /// Two rows by three columns for the overview's daily energy figures.
 pub(super) fn daily_power_metric(language: &str, label: &'static str, value: String) -> cosmic::Element<'static, Message> {
+    aligned_daily_power_metric(language, label, value, Alignment::Start)
+}
+
+fn aligned_daily_power_metric(
+    language: &str,
+    label: &'static str,
+    value: String,
+    alignment: Alignment,
+) -> cosmic::Element<'static, Message> {
     widget::container(
         widget::Column::new()
             .spacing(5)
             .width(cosmic::iced::Length::Fill)
-            .push(widget::text::caption(crate::i18n::tr(language, label)))
-            .push(widget::text::title2(keep_value_unit_together(value))),
+            .push(widget::text::caption(crate::i18n::tr(language, label))
+                .width(cosmic::iced::Length::Fill)
+                .align_x(alignment))
+            .push(widget::text::title2(keep_value_unit_together(value))
+                .width(cosmic::iced::Length::Fill)
+                .align_x(alignment)),
     )
     .width(cosmic::iced::Length::FillPortion(1))
     .padding([6, 4])
