@@ -114,16 +114,17 @@ pub(super) fn weather_background<'a>(
     let background = widget::image(PHOTOS[index].clone())
         .width(Length::Fill)
         .height(Length::Fill)
-        .content_fit(ContentFit::Cover)
+        .content_fit(ContentFit::Fill)
         .opacity(0.20);
 
     cosmic::iced::widget::Stack::new()
         .push(content)
         .push_under(background)
         // Iced clips upper layers, not its first layer. Keep the photo in
-        // a clipped layer so Cover cannot paint into the next section.
+        // a clipped layer so the image cannot paint into the next section.
         .push_under(widget::Space::new().width(Length::Fill).height(Length::Fill))
         .width(Length::Fill)
+        .height(Length::Shrink)
         .clip(true)
         .into()
 }

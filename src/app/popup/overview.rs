@@ -159,9 +159,13 @@ impl AppModel {
                     .push(weather_summary)
                     .push(weather_metric_grid);
                 weather_section = weather_section
-                    .push(widget::container(weather_content)
-                        .width(cosmic::iced::Length::Fill)
-                        .padding([spacing.space_xs, spacing.space_s]))
+                    .push(weather_background(
+                        &weather.icon_code,
+                        widget::container(weather_content)
+                            .width(cosmic::iced::Length::Fill)
+                            .padding([spacing.space_xs, spacing.space_s])
+                            .into(),
+                    ))
                     .push(
                         popup_section_heading(
                             widget::Row::new()
@@ -175,15 +179,6 @@ impl AppModel {
                         ),
                     );
             }
-            let mut weather_section = widget::Column::new().spacing(0)
-                .width(cosmic::iced::Length::Fill)
-                .push(weather_background(
-                    &weather.icon_code,
-                    widget::container(weather_section)
-                        .width(cosmic::iced::Length::Fill)
-                        .padding([0, spacing.space_s])
-                        .into(),
-                ));
             if !weather_collapsed && self.settings.weather_forecast_expanded {
                 let forecast_days = self.weather_forecast_days.unwrap_or(7);
                 let forecast_range_selector = widget::dropdown::dropdown(
@@ -279,9 +274,7 @@ impl AppModel {
                         forecast_content = forecast_content.push(day_row);
                     }
                 }
-                weather_section = weather_section.push(widget::container(forecast_content)
-                    .width(cosmic::iced::Length::Fill)
-                    .padding([0, spacing.space_s]));
+                weather_section = weather_section.push(forecast_content);
             }
             if let Some(error) = self.weather_error.as_ref().filter(|_| !weather_collapsed) {
                 weather_section = weather_section.push(widget::container(error_notice(
@@ -1161,8 +1154,7 @@ impl AppModel {
                 .count();
             let mut device_section_started = false;
             let mut inactive_section_started = false;
-            let mut device_cards = widget::Column::new().spacing(0);
-            let mut sections = widget::Column::new().spacing(0)
+            let mut device_cards = widget::Column::new().spacing(0)
                 .width(cosmic::iced::Length::Fill);
             let devices_collapsed = self.settings.collapsed_menu_sections.contains("devices");
             for (index, (key, card)) in menu_cards.into_iter().enumerate() {
@@ -1247,18 +1239,9 @@ impl AppModel {
                     device_cards = device_cards.push(card);
                     continue;
                 }
-                // Let the weather photo reach the popup edges, while keeping
-                // the standard horizontal inset around the other sections.
+                // Weather owns its disclosure header and forecast controls.
                 if key == "1-weather" {
-                    let before_weather = std::mem::replace(
-                        &mut device_cards,
-                        widget::Column::new().spacing(0),
-                    );
-                    sections = sections
-                        .push(widget::container(before_weather)
-                            .width(cosmic::iced::Length::Fill)
-                            .padding([0, spacing.space_s]))
-                        .push(card);
+                    device_cards = device_cards.push(card);
                     continue;
                 }
                 let section = match key.as_str() {
@@ -1333,10 +1316,7 @@ impl AppModel {
                 }
                 device_cards = device_cards.push(section_column);
             }
-            let sections = sections.push(widget::container(device_cards)
-                .width(cosmic::iced::Length::Fill)
-                .padding([0, spacing.space_s]));
-            let device_list = widget::container(sections)
+            let device_list = widget::container(device_cards)
                 .width(cosmic::iced::Length::Fill)
                 .class(cosmic::theme::Container::List);
             content = content.push(device_list);
@@ -1410,14 +1390,6 @@ impl AppModel {
             }
         }
 
-        if !show_device_list {
-            content = widget::Column::new()
-                .spacing(spacing.space_s)
-                .width(cosmic::iced::Length::Fill)
-                .push(widget::container(content)
-                    .width(cosmic::iced::Length::Fill)
-                    .padding([0, spacing.space_s]));
-        }
         if let Some(weather_card) = weather_menu_card.take() {
             content = content.push(weather_card);
         }
