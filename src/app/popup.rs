@@ -278,6 +278,20 @@ impl AppModel {
                 .push(widget::container(header).padding([spacing.space_xs, spacing.space_s]))
                 .push(widget::divider::horizontal::default())
                 .push(scrollable_content)
+                .push(widget::divider::horizontal::default())
+                .push(widget::container(
+                    widget::Column::new()
+                        .spacing(spacing.space_xs)
+                        .width(cosmic::iced::Length::Fill)
+                        .push(widget::text::caption(metric.explanation(
+                            &self.settings.language,
+                            crate::energy::has_input_device(&self.settings),
+                        )))
+                        .push(widget::text::caption(crate::i18n::tr(
+                            &self.settings.language,
+                            "Today covers the day so far. A dash means no data. Last is today's value; missing values and lower bounds are excluded from min, average and max.",
+                        ))),
+                ).padding([spacing.space_xs, spacing.space_s]))
         } else {
             let title_bar = widget::container(
                 widget::Row::new()
