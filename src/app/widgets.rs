@@ -50,6 +50,32 @@ pub(super) fn quick_slider_anchor_labels<const N: usize>(labels: [&'static str; 
     row.into()
 }
 
+/// A compact, full-width disclosure row shared by popup sections.
+pub(super) fn popup_section_heading<'a>(
+    heading: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
+    collapsed: bool,
+    message: Message,
+) -> cosmic::Element<'a, Message> {
+    let spacing = cosmic::theme::spacing();
+    widget::button::custom(
+        heading
+            .spacing(spacing.space_xs)
+            .align_y(cosmic::iced::Alignment::Center)
+            .width(cosmic::iced::Length::Fill)
+            .push(widget::icon::from_name(if collapsed {
+                "go-next-symbolic"
+            } else {
+                "go-down-symbolic"
+            }).size(16)),
+    )
+    .on_press(message)
+    .width(cosmic::iced::Length::Fill)
+    .height(cosmic::iced::Length::Shrink)
+    .padding([spacing.space_xxs, spacing.space_s])
+    .class(cosmic::theme::Button::Text)
+    .into()
+}
+
 /// Display a locally bundled, translucent weather photograph behind the controls.
 /// Reuse image handles across views and select from the last weather snapshot.
 pub(super) fn weather_background<'a>(
