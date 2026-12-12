@@ -473,3 +473,9 @@ copying-daily-summary = Copying daily summary…
 copied-to-clipboard = Copied to clipboard
 
 copy-failed-try-again = Copy failed — try again
+
+graph-min = Min
+graph-average = Average
+graph-max = Max
+graph-last = Last
+graph-value-quality = ≈ Estimated · ≥ Minimum only (excluded from statistics)
