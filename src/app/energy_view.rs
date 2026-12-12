@@ -447,7 +447,6 @@ pub(super) struct LivePowerSummaryData {
     pub(super) previous_input_wh: Option<f64>,
     pub(super) previous_output_wh: Option<f64>,
     pub(super) has_input_device: bool,
-    pub(super) grid_import: Option<cosmic::Element<'static, Message>>,
     pub(super) solar_surplus: Option<BTreeMap<chrono::NaiveDate, f64>>,
 }
 pub(super) fn live_power_summary(language: &str, data: LivePowerSummaryData) -> cosmic::Element<'static, Message> {
@@ -455,7 +454,6 @@ pub(super) fn live_power_summary(language: &str, data: LivePowerSummaryData) -> 
     let mut data = data;
     if let Some(flow) = data.energy_flow.take() { content = content.push(flow); }
     content = content.push(menu_power_flow_summary(language, &data));
-    if let Some(grid_import) = data.grid_import { content = content.push(grid_import); }
     surface_card(content.into(), 14)
 }
 
