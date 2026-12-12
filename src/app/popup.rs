@@ -279,8 +279,9 @@ impl AppModel {
                 .push(widget::divider::horizontal::default())
                 .push(scrollable_content)
                 .push(widget::divider::horizontal::default())
-                .push(widget::container(
+                .push(
                     widget::Column::new()
+                        .padding([spacing.space_xs, spacing.space_s])
                         .spacing(spacing.space_xs)
                         .width(cosmic::iced::Length::Fill)
                         .push(widget::text::caption(metric.explanation(
@@ -289,9 +290,9 @@ impl AppModel {
                         )))
                         .push(widget::text::caption(crate::i18n::tr(
                             &self.settings.language,
-                            "Today covers the day so far. A dash means no data. Last is today's value; missing values and lower bounds are excluded from min, average and max.",
-                        ))),
-                ).padding([spacing.space_xs, spacing.space_s]))
+                            "The graph covers seven calendar days including today. Today's value is the total or ratio so far, not a forecast. A dash means missing data, not zero. Min and Max are the smallest and largest available daily values, Average is their arithmetic mean, and Last is today's value. Missing values and lower bounds are excluded from Min, Average and Max. If estimates are included, these statistics are marked ≈.",
+                        )),
+                )
         } else {
             let title_bar = widget::container(
                 widget::Row::new()
