@@ -1011,6 +1011,15 @@ impl AppModel {
             }
             Message::ShowDailyGraph(metric) => {
                 self.daily_graph = metric;
+                if metric.is_some() {
+                    return Task::batch([
+                        cosmic::iced::widget::scrollable::snap_to(
+                            cosmic::iced::widget::Id::new("daily-energy-graph-scroll"),
+                            cosmic::iced::widget::scrollable::RelativeOffset { x: Some(0.0), y: Some(0.0) },
+                        ),
+                        self.refresh_menu_energy(),
+                    ]);
+                }
             }
             Message::ToggleMenuSection(section) => {
                 toggle_collapsible_state(&mut self.settings.collapsed_menu_sections, section);
