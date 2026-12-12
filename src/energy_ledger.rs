@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{DateTime, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-pub const MIN_RETENTION_MINUTES: u32 = 1440;
+pub const MIN_RETENTION_MINUTES: u32 = 7 * 1440;
 pub const MAX_RETENTION_MINUTES: u32 = 30 * 1440;
 
 pub fn clamp_retention_minutes(minutes: u32) -> u32 {

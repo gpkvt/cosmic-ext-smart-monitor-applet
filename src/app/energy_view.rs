@@ -184,22 +184,42 @@ pub(super) fn daily_energy_history_section(
     has_input_device: bool,
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
 ) -> cosmic::Element<'static, Message> {
-    // The last entry always represents today, including a missing-data day.
-    let today_summary = history
-        .last()
-        .map(|(_, input, output)| {
-            if let Some(import) = grid_import {
-                import.get(&chrono::Local::now().date_naive()).map(|wh| format!("{wh:.0} Wh")).unwrap_or_else(|| "—".into())
+    let today = chrono::Local::now().date_naive();
+    let totals = |date| history.iter().find(|(day, _, _)| *day == date)
+        .map(|(_, input, output)| (*input, *output)).unwrap_or_default();
+    // Without simultaneous flow samples, daily totals determine only a
+    // lower bound on imports. Keep that bound separate from flow estimates
+    // so it cannot affect surplus or daily-summary projections.
+    let import_label = |date, solar: Option<f64>, home: Option<f64>| {
+        if let Some(value) = grid_import.and_then(|values| values.get(&date)).filter(|value| value.is_finite()) {
+            return format!("{value:.0} Wh");
+        }
+        match (solar, home) {
+            (Some(solar), Some(home)) if solar.is_finite() && home.is_finite() && solar >= 0.0 && home >= 0.0 => {
+                if solar == 0.0 || home == 0.0 {
+                    format!("{home:.0} Wh")
+                } else {
+                    format!("≥{} Wh", (home - solar).max(0.0).floor())
+                }
+            }
+            _ => "—".into(),
+        }
+    };
+    let (today_input, today_output) = totals(today);
+    let today_summary = {
+            let input = today_input;
+            let output = today_output;
+            if grid_import.is_some() {
+                import_label(today, input, output)
             } else if has_input_device {
-                format_daily_energy_percentage(*input, *output)
+                format_daily_energy_percentage(input, output)
             } else {
                 output
                     .filter(|wh| wh.is_finite())
                     .map(|wh| format!("{wh:.0} Wh"))
                     .unwrap_or_else(|| "—".to_string())
             }
-        })
-        .unwrap_or_else(|| "—".to_string());
+        };
     let mut heading_content = widget::Row::new()
         .spacing(8)
         .align_y(cosmic::iced::Alignment::Center)
@@ -243,8 +263,10 @@ pub(super) fn daily_energy_history_section(
             .spacing(2)
             .push(header)
             .push(widget::divider::horizontal::default());
-        for (date, solar_wh, grid_wh) in history.into_iter().rev() {
-            let date_label = if date == chrono::Local::now().date_naive() {
+        for offset in 0..7 {
+            let date = today - chrono::Duration::days(offset);
+            let (solar_wh, grid_wh) = totals(date);
+            let date_label = if date == today {
                 crate::i18n::tr(language, "Today").to_string()
             } else {
                 crate::i18n::system_date(date)
@@ -263,8 +285,8 @@ pub(super) fn daily_energy_history_section(
                 row = row.push(widget::text::body(keep_value_unit_together(format_wh(solar_wh))).width(value_width).align_x(cosmic::iced::Alignment::End));
             }
             row = row.push(widget::text::body(keep_value_unit_together(format_wh(grid_wh))).width(value_width).align_x(cosmic::iced::Alignment::End));
-            if let Some(values) = grid_import {
-                row = row.push(widget::text::body(keep_value_unit_together(format_wh(values.get(&date).copied()))).width(value_width).align_x(cosmic::iced::Alignment::End));
+            if grid_import.is_some() {
+                row = row.push(widget::text::body(keep_value_unit_together(import_label(date, solar_wh, grid_wh))).width(value_width).align_x(cosmic::iced::Alignment::End));
             }
             if has_input_device {
                 row = row.push(
