@@ -1,5 +1,5 @@
 //! Seven-day charts use the same calendar totals as the energy table.
-use super::{Message, cache::DailyEnergy, widgets::surface_card};
+use super::{Message, cache::DailyEnergy};
 use chrono::{Local, NaiveDate};
 use cosmic::{iced::{Alignment, Length}, widget};
 use std::{cell::RefCell, collections::{BTreeMap, HashMap}, fmt::Write};
@@ -274,5 +274,5 @@ pub(super) fn detail(language: &str, metric: DailyMetric, history: &DailyEnergy,
             .push(widget::text::body(label).width(Length::Fill))
             .push(widget::text::body(metric.label(value)).align_x(Alignment::End)));
     }
-    surface_card(content.push(rows).into(), spacing.space_s)
+    content.push(rows).padding(spacing.space_s).into()
 }
