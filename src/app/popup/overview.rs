@@ -1400,6 +1400,6 @@ impl AppModel {
                 error,
             )).padding([0, spacing.space_s]));
         }
-        content.padding([0, 0, spacing.space_s, 0]).into()
+        content.into()
     }
 }
