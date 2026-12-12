@@ -224,6 +224,7 @@ notifications-are-working-correctly = Notifications are working correctly.
 notify-above-the-upper-limit-or-below-the-lower-limit = Notify above the upper limit or below the lower limit
 notify-once-when-co2-rises-above-the-limit-re-arm-after-it-returns-to-the-safe-range-disabled-by-default = Notify once when CO₂ rises above the limit; re-arm after it returns to the safe range. Disabled by default.
 out = OUT
+output = OUTPUT
 output-high = OUTPUT HIGH
 output-low = OUTPUT LOW
 off = Off
