@@ -3,6 +3,7 @@ mod widgets;
 mod environment;
 mod device_list;
 mod energy_view;
+mod daily_graphs;
 mod message_handler;
 mod popup;
 mod panel;
@@ -50,6 +51,7 @@ pub struct AppModel {
     energy_cache_running: bool,
     core: cosmic::Core,
     popup: Option<Id>,
+    daily_graph: Option<daily_graphs::DailyMetric>,
     daily_summary_copy: Option<(Instant, Option<bool>)>,
     flow_animation_frame: u8,
     popup_max_height: Option<f32>,
@@ -259,6 +261,7 @@ pub enum Message {
 
     ToggleDeviceDetails(String),
     ToggleMenuSection(String),
+    ShowDailyGraph(Option<daily_graphs::DailyMetric>),
     MoveMenuElement(&'static str, bool),
     ToggleMenuElementVisibility(&'static str, bool),
     TogglePanelItemVisibility(&'static str, bool),
