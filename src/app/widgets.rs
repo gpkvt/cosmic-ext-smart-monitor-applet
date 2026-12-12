@@ -94,6 +94,9 @@ pub(super) fn weather_background<'a>(
     cosmic::iced::widget::Stack::new()
         .push(content)
         .push_under(background)
+        // Iced clips upper layers, not its first layer. Keep the photo in
+        // a clipped layer so Cover cannot paint into the next section.
+        .push_under(widget::Space::new().width(Length::Fill).height(Length::Fill))
         .width(Length::Fill)
         .clip(true)
         .into()
