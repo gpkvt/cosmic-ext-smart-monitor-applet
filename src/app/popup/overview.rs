@@ -13,7 +13,6 @@ impl AppModel {
         let has_input_device = has_input_device(&self.settings);
         let mut content = widget::Column::new()
             .spacing(spacing.space_s)
-            .padding(spacing.space_s)
             .width(cosmic::iced::Length::Fill);
 
         let mut weather_menu_card: Option<cosmic::Element<'_, Message>> = None;
@@ -342,11 +341,11 @@ impl AppModel {
 
         // Hue devices remain visible even if the router connection is down or
         // there are no selected metered devices.
-        if (self.error.is_none()
+        let show_device_list = (self.error.is_none()
             && (!self.readings.is_empty() || !self.missing_device_ains.is_empty()))
             || !self.settings.hue_bridge_ip.trim().is_empty()
-            || !self.netatmo_sensors.is_empty()
-        {
+            || !self.netatmo_sensors.is_empty();
+        if show_device_list {
             let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
             let cache = &self.menu_energy_cache;
             let daily = || cache.daily.read("all").unwrap_or_default();
@@ -1181,6 +1180,8 @@ impl AppModel {
             let mut device_section_started = false;
             let mut inactive_section_started = false;
             let mut device_cards = widget::Column::new().spacing(0);
+            let mut sections = widget::Column::new().spacing(0)
+                .width(cosmic::iced::Length::Fill);
             let devices_collapsed = self.settings.collapsed_menu_sections.contains("devices");
             for (index, (key, card)) in menu_cards.into_iter().enumerate() {
                 if menu_card_needs_divider(
@@ -1282,9 +1283,18 @@ impl AppModel {
                     device_cards = device_cards.push(card);
                     continue;
                 }
-                // Weather owns its disclosure header and independent forecast toggle.
+                // Let the weather photo reach the popup edges, while keeping
+                // the standard horizontal inset around the other sections.
                 if key == "1-weather" {
-                    device_cards = device_cards.push(card);
+                    let before_weather = std::mem::replace(
+                        &mut device_cards,
+                        widget::Column::new().spacing(0),
+                    );
+                    sections = sections
+                        .push(widget::container(before_weather)
+                            .width(cosmic::iced::Length::Fill)
+                            .padding([0, spacing.space_s]))
+                        .push(card);
                     continue;
                 }
                 let section = match key.as_str() {
@@ -1370,7 +1380,10 @@ impl AppModel {
                 }
                 device_cards = device_cards.push(section_column);
             }
-            let device_list = widget::container(device_cards)
+            let sections = sections.push(widget::container(device_cards)
+                .width(cosmic::iced::Length::Fill)
+                .padding([0, spacing.space_s]));
+            let device_list = widget::container(sections)
                 .width(cosmic::iced::Length::Fill)
                 .class(cosmic::theme::Container::List);
             content = content.push(device_list);
@@ -1444,16 +1457,24 @@ impl AppModel {
             }
         }
 
+        if !show_device_list {
+            content = widget::Column::new()
+                .spacing(spacing.space_s)
+                .width(cosmic::iced::Length::Fill)
+                .push(widget::container(content)
+                    .width(cosmic::iced::Length::Fill)
+                    .padding([0, spacing.space_s]));
+        }
         if let Some(weather_card) = weather_menu_card.take() {
             content = content.push(weather_card);
         }
 
         if let Some(error) = &self.error {
-            content = content.push(error_notice(
+            content = content.push(widget::container(error_notice(
                 crate::i18n::tr(&self.settings.language, "CONNECTION ERROR"),
                 error,
-            ));
+            )).padding([0, spacing.space_s]));
         }
-        content.into()
+        content.padding([spacing.space_s, 0]).into()
     }
 }
