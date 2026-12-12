@@ -50,93 +50,52 @@ pub(super) fn quick_slider_anchor_labels<const N: usize>(labels: [&'static str; 
     row.into()
 }
 
-/// A decorative, translucent condition image behind the existing weather controls.
-/// Static SVG handles are reused across views; the selected handle follows the
-/// last successful weather snapshot without another request or timer.
+/// Display a locally bundled, translucent weather photograph behind the controls.
+/// Reuse image handles across views and select from the last weather snapshot.
 pub(super) fn weather_background<'a>(
     icon_code: &str,
     content: cosmic::Element<'a, Message>,
 ) -> cosmic::Element<'a, Message> {
-    const DEFINITIONS: &str = r##"
-        <defs>
-            <g id="sun" fill="#e2a840" stroke="#e2a840" stroke-width="5" stroke-linecap="round">
-                <circle cx="0" cy="0" r="25" stroke="none"/>
-                <path d="M0 -43V-35 M0 35V43 M-43 0H-35 M35 0H43
-                         M-30 -30L-25 -25 M25 25L30 30 M-30 30L-25 25 M25 -25L30 -30"/>
-            </g>
-            <path id="moon" fill="#879dc8" d="M12 -36A38 38 0 1 0 38 12A32 32 0 0 1 12 -36Z"/>
-            <path id="cloud" fill="#8898ac" d="M-56 26A21 21 0 0 1 -62 -15
-                A30 30 0 0 1 -8 -29A37 37 0 0 1 62 -8A18 18 0 0 1 57 26Z"/>
-            <path id="rain" fill="none" stroke="#508ac0" stroke-width="6" stroke-linecap="round"
-                d="M-36 37L-45 54 M0 37L-9 54 M36 37L27 54"/>
-            <g id="snow" fill="none" stroke="#70a8c1" stroke-width="3" stroke-linecap="round">
-                <path d="M0 -10V10 M-9 -5L9 5 M-9 5L9 -5"/>
-            </g>
-        </defs>"##;
-    const SCENES: [&str; 11] = [
-        r##"<use xlink:href="#sun" transform="translate(132 70) scale(1.35)"/>"##,
-        r##"<use xlink:href="#moon" transform="translate(132 70) scale(1.3)"/>
-            <g fill="#879dc8"><circle cx="187" cy="30" r="3"/><circle cx="70" cy="29" r="2"/><circle cx="193" cy="87" r="2"/></g>"##,
-        r##"<use xlink:href="#sun" transform="translate(155 48)"/>
-            <use xlink:href="#cloud" transform="translate(118 88)"/>"##,
-        r##"<use xlink:href="#moon" transform="translate(155 48)"/>
-            <use xlink:href="#cloud" transform="translate(118 88)"/>"##,
-        r##"<use xlink:href="#cloud" transform="translate(153 47) scale(.8)"/>
-            <use xlink:href="#cloud" transform="translate(105 90)"/>"##,
-        r##"<use xlink:href="#cloud" transform="translate(156 42) scale(.85)"/>
-            <use xlink:href="#cloud" transform="translate(100 76) scale(1.1)"/>
-            <use xlink:href="#cloud" transform="translate(166 98) scale(.8)"/>"##,
-        r##"<use xlink:href="#cloud" transform="translate(120 58)"/>
-            <use xlink:href="#rain" transform="translate(120 58)"/>"##,
-        r##"<use xlink:href="#cloud" transform="translate(150 39) scale(.8)"/>
-            <use xlink:href="#cloud" transform="translate(110 63)"/>
-            <use xlink:href="#rain" transform="translate(110 63)"/>"##,
-        r##"<use xlink:href="#cloud" transform="translate(120 50)"/>
-            <path fill="#d2a13f" d="M122 68H104L90 99H111L99 128L141 88H119L133 68Z"/>
-            <path fill="none" stroke="#508ac0" stroke-width="5" stroke-linecap="round" d="M65 86L58 103 M165 86L158 103"/>"##,
-        r##"<use xlink:href="#cloud" transform="translate(120 50)"/>
-            <use xlink:href="#snow" transform="translate(78 92)"/>
-            <use xlink:href="#snow" transform="translate(120 110)"/>
-            <use xlink:href="#snow" transform="translate(164 94)"/>"##,
-        r##"<use xlink:href="#cloud" transform="translate(128 42) scale(.9)"/>
-            <path fill="none" stroke="#8898ac" stroke-width="6" stroke-linecap="round"
-                d="M40 77H198 M57 93H213 M34 109H184 M81 125H202"/>"##,
-    ];
-    static ARTWORK: std::sync::LazyLock<[widget::svg::Handle; 11]> =
-        std::sync::LazyLock::new(|| SCENES.map(|scene| {
-            let svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="140" viewBox="0 0 240 140">{DEFINITIONS}<g opacity="0.16">{scene}</g></svg>"#
-            );
-            widget::svg::Handle::from_memory(svg.into_bytes())
-        }));
-
+    use cosmic::iced::{ContentFit, Length};
+    use std::sync::LazyLock;
+    static PHOTOS: LazyLock<[widget::image::Handle; 10]> = LazyLock::new(|| {
+        [
+            &include_bytes!("../../assets/weather/clear-day.jpg")[..],
+            &include_bytes!("../../assets/weather/clear-night.jpg")[..],
+            &include_bytes!("../../assets/weather/partly-cloudy-day.jpg")[..],
+            &include_bytes!("../../assets/weather/cloudy-night.jpg")[..],
+            &include_bytes!("../../assets/weather/scattered-clouds.jpg")[..],
+            &include_bytes!("../../assets/weather/overcast.jpg")[..],
+            &include_bytes!("../../assets/weather/rain.jpg")[..],
+            &include_bytes!("../../assets/weather/thunderstorm.jpg")[..],
+            &include_bytes!("../../assets/weather/snow.jpg")[..],
+            &include_bytes!("../../assets/weather/fog.jpg")[..],
+        ].map(widget::image::Handle::from_bytes)
+    });
     let index = match icon_code {
         "01d" => 0,
         "01n" => 1,
         "02d" => 2,
-        "02n" => 3,
-        "03d" | "03n" => 4,
+        "02n" | "03n" => 3,
+        "03d" => 4,
         "04d" | "04n" => 5,
-        "09d" | "09n" => 6,
-        "10d" | "10n" => 7,
-        "11d" | "11n" => 8,
-        "13d" | "13n" => 9,
-        "50d" | "50n" => 10,
+        "09d" | "09n" | "10d" | "10n" => 6,
+        "11d" | "11n" => 7,
+        "13d" | "13n" => 8,
+        "50d" | "50n" => 9,
         _ => return content,
     };
-    let background = widget::container(
-        widget::svg(ARTWORK[index].clone())
-            .width(cosmic::iced::Length::Fixed(240.0))
-            .height(cosmic::iced::Length::Fill),
-    )
-    .width(cosmic::iced::Length::Fill)
-    .height(cosmic::iced::Length::Fill)
-    .align_x(cosmic::iced::Alignment::End);
+    let background = widget::image(PHOTOS[index].clone())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .content_fit(ContentFit::Cover)
+        .opacity(0.20);
 
     cosmic::iced::widget::Stack::new()
         .push(content)
         .push_under(background)
-        .width(cosmic::iced::Length::Fill)
+        .width(Length::Fill)
+        .clip(true)
         .into()
 }
 
