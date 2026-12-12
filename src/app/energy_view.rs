@@ -1,6 +1,5 @@
 use super::{Message, keep_value_unit_together};
 use super::cache::{DailyEnergy, MenuEnergyCache};
-use super::widgets::surface_card;
 use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
 use cosmic::iced::Alignment;
@@ -434,7 +433,7 @@ pub(super) fn energy_flow_overview(
                 .padding([6, 8])
                 .class(cosmic::theme::Container::Background),
         );
-    Some(surface_card(content.into(), 12))
+    Some(content.into())
 }
 
 pub(super) struct LivePowerSummaryData {
@@ -450,11 +449,14 @@ pub(super) struct LivePowerSummaryData {
     pub(super) solar_surplus: Option<BTreeMap<chrono::NaiveDate, f64>>,
 }
 pub(super) fn live_power_summary(language: &str, data: LivePowerSummaryData) -> cosmic::Element<'static, Message> {
-    let mut content = widget::Column::new().spacing(8).width(cosmic::iced::Length::Fill);
+    let spacing = cosmic::theme::spacing();
+    let mut content = widget::Column::new()
+        .spacing(8)
+        .width(cosmic::iced::Length::Fill)
+        .padding([spacing.space_xs, spacing.space_s]);
     let mut data = data;
     if let Some(flow) = data.energy_flow.take() { content = content.push(flow); }
-    content = content.push(menu_power_flow_summary(language, &data));
-    surface_card(content.into(), 14)
+    content.push(menu_power_flow_summary(language, &data)).into()
 }
 
 pub(super) fn total_power_overview(
