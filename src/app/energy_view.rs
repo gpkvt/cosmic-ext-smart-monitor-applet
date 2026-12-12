@@ -56,64 +56,94 @@ fn menu_power_flow_summary(
     language: &str,
     data: &LivePowerSummaryData,
 ) -> cosmic::Element<'static, Message> {
-    let display = |value: Option<f64>, unit: &str| {
-        value.filter(|v| v.is_finite())
-            .map(|v| format!("{v:.0} {unit}"))
-            .unwrap_or_else(|| "—".into())
-    };
     let spacing = cosmic::theme::spacing();
     let mut content = widget::Column::new().spacing(spacing.space_xs)
         .width(cosmic::iced::Length::Fill);
     if !data.has_input_device {
-        content = content.push(daily_power_metric(language, "CURRENT", display(Some(data.current_output_w), "W")));
+        let current = if data.current_output_w.is_finite() {
+            format!("{:.0} W", data.current_output_w)
+        } else {
+            "—".into()
+        };
+        content = content.push(daily_power_metric(language, "CURRENT", current));
     }
     let today = chrono::Local::now().date_naive();
-    let dates = [
-        (0, "TODAY", data.today_input_wh, data.today_output_wh, Alignment::Start),
-        (1, "Y'DAY", data.yesterday_input_wh, data.yesterday_output_wh, Alignment::Center),
-        (2, "DAY BEFORE Y'DAY", data.previous_input_wh, data.previous_output_wh, Alignment::End),
+    let surplus = data.has_input_device.then(|| [0, 1, 2].map(|offset| {
+        data.solar_surplus.as_ref()
+            .and_then(|values| values.get(&(today - chrono::Duration::days(offset))).copied())
+    }));
+    content.push(daily_power_metrics_grid(
+        language,
+        [
+            (data.today_input_wh, data.today_output_wh),
+            (data.yesterday_input_wh, data.yesterday_output_wh),
+            (data.previous_input_wh, data.previous_output_wh),
+        ],
+        data.has_input_device,
+        surplus,
+    )).into()
+}
+
+fn daily_power_metrics_grid(
+    language: &str,
+    dates: [(Option<f64>, Option<f64>); 3],
+    has_input_device: bool,
+    solar_surplus: Option<[Option<f64>; 3]>,
+) -> cosmic::Element<'static, Message> {
+    let columns = [
+        ("TODAY", Alignment::Start),
+        ("Y'DAY", Alignment::Center),
+        ("DAY BEFORE Y'DAY", Alignment::End),
     ];
-    let mut days = widget::Column::new().spacing(spacing.space_xxs)
-        .width(cosmic::iced::Length::Fill);
+    let display = |value: Option<f64>| {
+        value.filter(|v| v.is_finite())
+            .map(|v| format!("{v:.0} Wh"))
+            .unwrap_or_else(|| "—".into())
+    };
+    let spacing = cosmic::theme::spacing();
     let mut heading = widget::Row::new().spacing(spacing.space_xs)
         .width(cosmic::iced::Length::Fill)
         .push(widget::Space::new().width(cosmic::iced::Length::FillPortion(1)));
-    for (_, label, _, _, alignment) in dates {
+    for (label, alignment) in columns {
         heading = heading.push(widget::text::caption(crate::i18n::tr(language, label))
             .width(cosmic::iced::Length::FillPortion(1))
             .align_x(alignment));
     }
-    days = days.push(heading);
-    let labels: &[&str] = if data.has_input_device {
-        &["SOLAR", "GRID", "SURPLUS", "SOLAR / GRID"]
-    } else {
-        &["OUTPUT"]
-    };
-    for &label in labels {
+    let mut days = widget::Column::new().spacing(spacing.space_xxs)
+        .width(cosmic::iced::Length::Fill)
+        .push(heading);
+    let value_row = |label: &'static str, values: [String; 3]| {
         let mut row = widget::Row::new().spacing(spacing.space_xs)
             .width(cosmic::iced::Length::Fill)
-            .align_y(cosmic::iced::Alignment::Center)
+            .align_y(Alignment::Center)
             .push(widget::text::caption(crate::i18n::tr(language, label))
                 .width(cosmic::iced::Length::FillPortion(1)));
-        for (offset, _, input, output, alignment) in dates {
-            let value = match label {
-                "SOLAR" => display(input, "Wh"),
-                "SURPLUS" => display(data.solar_surplus.as_ref()
-                    .and_then(|values| values.get(&(today - chrono::Duration::days(offset))).copied()), "Wh"),
-                "SOLAR / GRID" => energy_input_output_ratio_percent(input, output)
-                    .map(|v| format!("{v:.1}%")).unwrap_or_else(|| "—".into()),
-                _ => display(output, "Wh"),
-            };
+        for (value, (_, alignment)) in values.into_iter().zip(columns) {
             row = row.push(widget::text::body(keep_value_unit_together(value))
                 .width(cosmic::iced::Length::FillPortion(1))
                 .align_x(alignment));
         }
-        days = days.push(row);
+        row
+    };
+    if has_input_device {
+        days = days.push(value_row("SOLAR", dates.map(|(input, _)| display(input))));
     }
-    content.push(days).into()
+    days = days.push(value_row(
+        if has_input_device { "GRID" } else { "OUTPUT" },
+        dates.map(|(_, output)| display(output)),
+    ));
+    if let Some(surplus) = solar_surplus {
+        days = days.push(value_row("SURPLUS", surplus.map(display)));
+    }
+    if has_input_device {
+        days = days.push(value_row("SOLAR / GRID", dates.map(|(input, output)| {
+            format_daily_energy_percentage(input, output)
+        })));
+    }
+    days.into()
 }
 
-/// Two rows by three columns for the overview's daily energy figures.
+/// A metric tile with the default leading alignment.
 pub(super) fn daily_power_metric(language: &str, label: &'static str, value: String) -> cosmic::Element<'static, Message> {
     aligned_daily_power_metric(language, label, value, Alignment::Start)
 }
@@ -138,87 +168,6 @@ fn aligned_daily_power_metric(
     .width(cosmic::iced::Length::FillPortion(1))
     .padding([6, 4])
     .into()
-}
-
-pub(super) fn daily_power_metrics_grid(
-    language: &str,
-    today_input_wh: Option<f64>,
-    today_output_wh: Option<f64>,
-    yesterday_input_wh: Option<f64>,
-    yesterday_output_wh: Option<f64>,
-    has_input_device: bool,
-) -> cosmic::Element<'static, Message> {
-    let energy_display = |value: Option<f64>| {
-        value
-            .filter(|value| value.is_finite())
-            .map(|value| format!("{value:.0} Wh"))
-            .unwrap_or_else(|| "— Wh".to_string())
-    };
-    if !has_input_device {
-        return widget::Column::new()
-            .spacing(10)
-            .width(cosmic::iced::Length::Fill)
-            .push(daily_power_metric(
-                language,
-                "TODAY OUTPUT",
-                energy_display(today_output_wh),
-            ))
-            .push(widget::divider::horizontal::default())
-            .push(daily_power_metric(
-                language,
-                "Y'DAY OUTPUT",
-                energy_display(yesterday_output_wh),
-            ))
-            .into();
-    }
-    let percent_display = |input: Option<f64>, output: Option<f64>| {
-        energy_input_output_ratio_percent(input, output)
-            .map(|value| format!("{value:.1}%"))
-            .unwrap_or_else(|| "—".to_string())
-    };
-    let today = widget::Row::new()
-        .spacing(10)
-        .width(cosmic::iced::Length::Fill)
-        .push(daily_power_metric(
-                language,
-            "TODAY INPUT",
-            energy_display(today_input_wh),
-        ))
-        .push(daily_power_metric(
-                language,
-            "TODAY OUTPUT",
-            energy_display(today_output_wh),
-        ))
-        .push(daily_power_metric(
-                language,
-            "TODAY IN / OUT",
-            percent_display(today_input_wh, today_output_wh),
-        ));
-    let yesterday = widget::Row::new()
-        .spacing(10)
-        .width(cosmic::iced::Length::Fill)
-        .push(daily_power_metric(
-                language,
-            "Y'DAY INPUT",
-            energy_display(yesterday_input_wh),
-        ))
-        .push(daily_power_metric(
-                language,
-            "Y'DAY OUTPUT",
-            energy_display(yesterday_output_wh),
-        ))
-        .push(daily_power_metric(
-                language,
-            "Y'DAY IN / OUT",
-            percent_display(yesterday_input_wh, yesterday_output_wh),
-        ));
-    widget::Column::new()
-        .spacing(10)
-        .width(cosmic::iced::Length::Fill)
-        .push(today)
-        .push(widget::divider::horizontal::default())
-        .push(yesterday)
-        .into()
 }
 
 /// Append only live Netatmo values not already present in the OpenWeatherMap weather summary.
@@ -363,9 +312,9 @@ pub(super) fn power_metrics_row(
     widget::Row::new()
         .spacing(10)
         .width(cosmic::iced::Length::Fill)
-        .push(daily_power_metric(language, low_label, low))
-        .push(daily_power_metric(language, high_label, high))
-        .push(daily_power_metric(language, now_label, now))
+        .push(aligned_daily_power_metric(language, low_label, low, Alignment::Start))
+        .push(aligned_daily_power_metric(language, high_label, high, Alignment::Center))
+        .push(aligned_daily_power_metric(language, now_label, now, Alignment::End))
         .into()
 }
 
@@ -523,8 +472,7 @@ pub(super) fn total_power_overview(
 ) -> Vec<(String, cosmic::Element<'static, Message>)> {
     let current_output = if power.has_output { format!("{} W", power.output_w) } else { "— W".into() };
     let current_input = if power.has_input { format!("{} W", input_display_power_w(power.input_w)) } else { "— W".into() };
-    // One consistent large-value layout: daily energy first, then two
-    // three-column rows combining historical range with current power.
+    // Match the current power daily table, followed by historical ranges and live power.
     let collapsed = collapsed_sections.contains("total-power-overview");
     // Only build the expanded overview when visible.
     let has_input = has_input_device(settings);
@@ -535,16 +483,23 @@ pub(super) fn total_power_overview(
         let today = chrono::Local::now().date_naive();
         let (output_yesterday_wh, output_today_wh) = energy_for_calendar_days(&daily, today, false);
         let (input_yesterday_wh, input_today_wh) = energy_for_calendar_days(&daily, today, true);
+        let previous_date = today - chrono::Duration::days(2);
+        let previous = daily.iter()
+            .find(|(date, _, _)| *date == previous_date)
+            .map(|(_, input, output)| (*input, *output))
+            .unwrap_or_default();
         let mut content = widget::Column::new()
             .spacing(10)
             .width(cosmic::iced::Length::Fill)
             .push(daily_power_metrics_grid(
                 &settings.language,
-                input_today_wh,
-                output_today_wh,
-                input_yesterday_wh,
-                output_yesterday_wh,
+                [
+                    (input_today_wh, output_today_wh),
+                    (input_yesterday_wh, output_yesterday_wh),
+                    previous,
+                ],
                 has_input,
+                None,
             ))
             .push(widget::divider::horizontal::default())
             .push(power_metrics_row(
