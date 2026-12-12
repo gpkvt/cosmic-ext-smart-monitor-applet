@@ -226,6 +226,11 @@ impl AppModel {
 
         let content = if self.settings_open {
             self.settings_content()
+        } else if let Some(metric) = self.daily_graph {
+            let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
+            let (imports, _) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
+            let has_solar = crate::energy::has_input_device(&self.settings);
+            super::daily_graphs::detail(&self.settings.language, metric, &history, has_solar.then_some(&imports), has_solar)
         } else {
             self.overview_content()
         };
@@ -254,6 +259,18 @@ impl AppModel {
                 .width(cosmic::iced::Length::Fill)
                 .height(cosmic::iced::Length::Fill)
                 .push(widget::container(sticky_header).padding([cosmic::theme::spacing().space_xs, cosmic::theme::spacing().space_s]))
+                .push(widget::divider::horizontal::default())
+                .push(scrollable_content)
+        } else if let Some(metric) = self.daily_graph {
+            let spacing = cosmic::theme::spacing();
+            let title = metric.title(&self.settings.language, crate::energy::has_input_device(&self.settings));
+            let header = widget::Row::new().spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
+                .push(icon_action_button("go-previous-symbolic", crate::i18n::tr(&self.settings.language, "Back"), Message::ShowDailyGraph(None)))
+                .push(widget::text::title3(title));
+            widget::Column::new()
+                .width(cosmic::iced::Length::Fill)
+                .height(cosmic::iced::Length::Fill)
+                .push(widget::container(header).padding([spacing.space_xs, spacing.space_s]))
                 .push(widget::divider::horizontal::default())
                 .push(scrollable_content)
         } else {
