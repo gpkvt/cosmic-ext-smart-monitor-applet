@@ -90,11 +90,7 @@ fn daily_power_metrics_grid(
     has_input_device: bool,
     solar_surplus: Option<[Option<f64>; 3]>,
 ) -> cosmic::Element<'static, Message> {
-    let columns = [
-        ("TODAY", Alignment::Start),
-        ("Y'DAY", Alignment::Center),
-        ("DAY BEFORE Y'DAY", Alignment::End),
-    ];
+    let columns = ["TODAY", "Y'DAY", "DAY BEFORE Y'DAY"];
     let display = |value: Option<f64>| {
         value.filter(|v| v.is_finite())
             .map(|v| format!("{v:.0} Wh"))
@@ -104,10 +100,10 @@ fn daily_power_metrics_grid(
     let mut heading = widget::Row::new().spacing(spacing.space_xs)
         .width(cosmic::iced::Length::Fill)
         .push(widget::Space::new().width(cosmic::iced::Length::FillPortion(1)));
-    for (label, alignment) in columns {
+    for label in columns {
         heading = heading.push(widget::text::caption(crate::i18n::tr(language, label))
             .width(cosmic::iced::Length::FillPortion(1))
-            .align_x(alignment));
+            .align_x(Alignment::End));
     }
     let mut days = widget::Column::new().spacing(spacing.space_xxs)
         .width(cosmic::iced::Length::Fill)
@@ -118,10 +114,10 @@ fn daily_power_metrics_grid(
             .align_y(Alignment::Center)
             .push(widget::text::caption(crate::i18n::tr(language, label))
                 .width(cosmic::iced::Length::FillPortion(1)));
-        for (value, (_, alignment)) in values.into_iter().zip(columns) {
+        for value in values {
             row = row.push(widget::text::body(keep_value_unit_together(value))
                 .width(cosmic::iced::Length::FillPortion(1))
-                .align_x(alignment));
+                .align_x(Alignment::End));
         }
         row
     };
