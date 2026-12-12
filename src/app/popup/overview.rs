@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, weather_background, weather_detail_metric_label, weather_detail_metric, device_sort_header, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, weather_background, weather_detail_metric_label, weather_detail_metric, device_sort_header, device_toggle_column_width, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -496,8 +496,8 @@ impl AppModel {
                             .align_x(cosmic::iced::Alignment::End),
                         )
                         .push(
-                            widget::container(power_toggle)
-                                .width(cosmic::iced::Length::Fixed(52.0)),
+                            widget::container(power_toggle).padding([0, spacing.space_s, 0, 0])
+                                .width(device_toggle_column_width()),
                         );
                     // Use COSMIC's list-column disclosure pattern so the
                     // header, separator, and expanded content share native list spacing.
@@ -607,8 +607,8 @@ impl AppModel {
                                     .align_x(cosmic::iced::Alignment::End),
                                 )
                                 .push(
-                                    widget::container(widget::toggler(false))
-                                        .width(cosmic::iced::Length::Fixed(52.0)),
+                                    widget::container(widget::toggler(false)).padding([0, spacing.space_s, 0, 0])
+                                        .width(device_toggle_column_width()),
                                 ),
                         );
                     let device_row = if is_expanded {
@@ -692,7 +692,7 @@ impl AppModel {
                                 .width(cosmic::iced::Length::Fixed(90.0))
                                 .align_x(cosmic::iced::Alignment::End),
                         )
-                        .push(widget::container(toggle).width(cosmic::iced::Length::Fixed(52.0)));
+                        .push(widget::container(toggle).padding([0, spacing.space_s, 0, 0]).width(device_toggle_column_width()));
                     let mut card = widget::list::list_column()
                         .style(cosmic::theme::Container::Transparent)
                         .list_item_padding([0, 0])
@@ -789,7 +789,7 @@ impl AppModel {
                                 .width(cosmic::iced::Length::Fixed(90.0))
                                 .align_x(cosmic::iced::Alignment::End),
                         )
-                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(52.0)));
+                        .push(widget::Space::new().width(device_toggle_column_width()));
                     let mut card = widget::list::list_column()
                         .style(cosmic::theme::Container::Transparent)
                         .list_item_padding([0, 0])
@@ -880,7 +880,7 @@ impl AppModel {
                                 .width(cosmic::iced::Length::Fixed(90.0))
                                 .align_x(cosmic::iced::Alignment::End),
                         )
-                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(52.0)));
+                        .push(widget::Space::new().width(device_toggle_column_width()));
                     let mut card = widget::list::list_column()
                         .style(cosmic::theme::Container::Transparent)
                         .list_item_padding([0, 0])

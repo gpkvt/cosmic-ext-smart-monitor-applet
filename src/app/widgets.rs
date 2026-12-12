@@ -329,6 +329,11 @@ pub(super) fn device_sort_button(
     .into()
 }
 
+/// Reserve the same trailing column for toggles, read-only devices and sorting.
+pub(super) fn device_toggle_column_width() -> cosmic::iced::Length {
+    cosmic::iced::Length::Fixed(52.0 + f32::from(cosmic::theme::spacing().space_s))
+}
+
 pub(super) fn device_sort_header(
     current_column: &str,
     descending: bool,
@@ -365,7 +370,7 @@ pub(super) fn device_sort_header(
             descending,
             cosmic::iced::Length::Fixed(90.0),
         ))
-        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(52.0)))
+        .push(widget::Space::new().width(device_toggle_column_width()))
         .into()
 }
 
