@@ -241,6 +241,11 @@ impl AppModel {
         // This keeps the applet name and toolbar actions visible while the device
         // cards scroll independently beneath it.
         let scrollable_content = widget::scrollable(content)
+            .id(cosmic::iced::widget::Id::new(if self.daily_graph.is_some() {
+                "daily-energy-graph-scroll"
+            } else {
+                "popup-overview-scroll"
+            }))
             .width(cosmic::iced::Length::Fill)
             .height(cosmic::iced::Length::Fill);
 
