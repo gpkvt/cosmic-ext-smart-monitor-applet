@@ -117,8 +117,27 @@ pub(super) fn weather_background<'a>(
         .content_fit(ContentFit::Fill)
         .opacity(0.20);
 
+    // A soft inset shadow along the bottom edge, behind the foreground text.
+    let shadow = widget::container(
+        widget::container(widget::Space::new())
+            .width(Length::Fill)
+            .height(16)
+            .style(|_| {
+                use cosmic::iced::{Color, gradient};
+                widget::container::Style::default().background(
+                    gradient::Linear::new(std::f32::consts::PI)
+                        .add_stop(0.0, Color::TRANSPARENT)
+                        .add_stop(1.0, Color::from_rgba(0.0, 0.0, 0.0, 0.18)),
+                )
+            }),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(cosmic::iced::Alignment::End);
+
     cosmic::iced::widget::Stack::new()
         .push(content)
+        .push_under(shadow)
         .push_under(background)
         // Iced clips upper layers, not its first layer. Keep the photo in
         // a clipped layer so the image cannot paint into the next section.
