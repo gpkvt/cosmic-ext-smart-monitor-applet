@@ -1009,6 +1009,9 @@ impl AppModel {
                 );
                 self.schedule_settings_save();
             }
+            Message::ShowDailyGraph(metric) => {
+                self.daily_graph = metric;
+            }
             Message::ToggleMenuSection(section) => {
                 toggle_collapsible_state(&mut self.settings.collapsed_menu_sections, section);
                 self.schedule_settings_save();
@@ -1104,6 +1107,7 @@ impl AppModel {
                 self.persist_settings();
             }
             Message::ToggleSettings => {
+                self.daily_graph = None;
                 self.expanded_device_settings.clear();
                 self.settings_open = !self.settings_open;
                 self.settings_status = None;
@@ -2090,6 +2094,7 @@ impl AppModel {
                 self.schedule_settings_save();
             }
             Message::TogglePopup => {
+                self.daily_graph = None;
                 return if let Some(id) = self.popup.take() {
                     destroy_popup(id)
                 } else {
@@ -2150,6 +2155,7 @@ impl AppModel {
             }
             Message::PopupClosed(id) => {
                 if self.popup == Some(id) {
+                    self.daily_graph = None;
                     self.expanded_device_settings.clear();
                     self.popup = None;
                 }
