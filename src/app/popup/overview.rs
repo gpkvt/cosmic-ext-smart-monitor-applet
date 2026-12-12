@@ -328,8 +328,9 @@ impl AppModel {
                 && (!self.readings.is_empty() || !self.missing_device_ains.is_empty());
             let show_overview = visible("total-power-output");
             let show_history = visible("history");
-            let show_grid_import = has_input_device && self.settings.solar_uncompensated_export
-                && (show_history || (show_overview && !self.settings.collapsed_menu_sections.contains("total-power-overview")));
+            let show_grid_import = has_input_device && (show_history
+                || (self.settings.solar_uncompensated_export && show_overview
+                    && !self.settings.collapsed_menu_sections.contains("total-power-overview")));
             let (imports, surplus) = if has_input_device && (show_summary || show_grid_import) {
                 cache.flows.read("all").unwrap_or_default()
             } else {
@@ -1002,7 +1003,7 @@ impl AppModel {
                     self.live.power,
                     &self.settings,
                     &self.settings.collapsed_menu_sections,
-                    grid_import.as_ref(),
+                    grid_import.as_ref().filter(|_| self.settings.solar_uncompensated_export),
                     cache,
                 ));
             }
