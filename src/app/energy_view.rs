@@ -187,23 +187,9 @@ pub(super) fn daily_energy_history_section(
     let today = chrono::Local::now().date_naive();
     let totals = |date| history.iter().find(|(day, _, _)| *day == date)
         .map(|(_, input, output)| (*input, *output)).unwrap_or_default();
-    // Without simultaneous flow samples, daily totals determine only a
-    // lower bound on imports. Keep that bound separate from flow estimates
-    // so it cannot affect surplus or daily-summary projections.
-    let import_label = |date, solar: Option<f64>, home: Option<f64>| {
-        if let Some(value) = grid_import.and_then(|values| values.get(&date)).filter(|value| value.is_finite()) {
-            return format!("{value:.0} Wh");
-        }
-        match (solar, home) {
-            (Some(solar), Some(home)) if solar.is_finite() && home.is_finite() && solar >= 0.0 && home >= 0.0 => {
-                if solar == 0.0 || home == 0.0 {
-                    format!("{home:.0} Wh")
-                } else {
-                    format!("≥{} Wh", (home - solar).max(0.0).floor())
-                }
-            }
-            _ => "—".into(),
-        }
+    let import_label = |date, solar, home| {
+        super::daily_graphs::grid_value(solar, home, grid_import.and_then(|values| values.get(&date).copied()))
+            .map(|value| value.label(false)).unwrap_or_else(|| "—".into())
     };
     let (today_input, today_output) = totals(today);
     let today_summary = {
@@ -297,8 +283,7 @@ pub(super) fn daily_energy_history_section(
             }
             rows = rows.push(row);
         }
-        section = section.push(rows);
-
+        section = section.push(rows).push(super::daily_graphs::previews(language, &history, grid_import, has_input_device, today));
     }
     section.into()
 }

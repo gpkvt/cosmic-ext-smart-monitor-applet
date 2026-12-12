@@ -474,3 +474,9 @@ copying-daily-summary = Tagesübersicht wird kopiert…
 copied-to-clipboard = In die Zwischenablage kopiert
 
 copy-failed-try-again = Kopieren fehlgeschlagen – erneut versuchen
+
+graph-min = Min.
+graph-average = Durchschnitt
+graph-max = Max.
+graph-last = Letzter Wert
+graph-value-quality = ≈ Geschätzt · ≥ Mindestwert (nicht in der Statistik)

@@ -424,4 +424,9 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("DAY BEFORE Y'DAY", "day-before-y-day"),
     ("DAY BEFORE Y'DAY GRID IMPORT", "day-before-y-day-grid-import"),
     ("SOLAR / GRID", "solar-grid-ratio"),
+    ("Min", "graph-min"),
+    ("Average", "graph-average"),
+    ("Max", "graph-max"),
+    ("Last", "graph-last"),
+    ("≈ Estimated · ≥ Minimum only (excluded from statistics)", "graph-value-quality"),
 ];
