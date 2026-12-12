@@ -1,6 +1,6 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
 use super::super::widgets::{weather_detail_metric_label, weather_detail_metric, device_sort_header, error_notice, action_button};
-use super::super::energy_view::{grid_import_summary, menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
+use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
 use crate::energy::{energy_for_calendar_days, has_input_device};
@@ -351,14 +351,14 @@ impl AppModel {
                 && (!self.readings.is_empty() || !self.missing_device_ains.is_empty());
             let show_overview = visible("total-power-output");
             let show_history = visible("history");
-            let (imports, surplus) = if has_input_device {
+            let show_grid_import = has_input_device && self.settings.solar_uncompensated_export
+                && (show_history || (show_overview && !self.settings.collapsed_menu_sections.contains("total-power-overview")));
+            let (imports, surplus) = if has_input_device && (show_summary || show_grid_import) {
                 cache.flows.read("all").unwrap_or_default()
             } else {
                 Default::default()
             };
-            let grid_import = (has_input_device && self.settings.solar_uncompensated_export
-                && (show_summary || show_history || (show_overview && !self.settings.collapsed_menu_sections.contains("total-power-overview"))))
-                .then_some(imports);
+            let grid_import = show_grid_import.then_some(imports);
             let mut menu_cards: Vec<(String, cosmic::Element<'_, Message>)> = Vec::new();
             if show_summary {
                 let energy_flow = energy_flow_overview(
@@ -389,7 +389,6 @@ impl AppModel {
                         previous_input_wh,
                         previous_output_wh,
                         has_input_device,
-                        grid_import: grid_import.as_ref().map(|values| grid_import_summary(&self.settings.language, values)),
                         solar_surplus,
                     },
 
