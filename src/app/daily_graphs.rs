@@ -230,22 +230,17 @@ pub(super) fn previews(language: &str, history: &DailyEnergy, imports: Option<&B
     preview_rows(language, history, imports, has_solar, today, metrics, None)
 }
 
-pub(super) fn group_previews(language: &str, groups: &[(String, DailyEnergy)], today: NaiveDate) -> cosmic::Element<'static, Message> {
+pub(super) fn retain_group_plots(groups: &[String]) {
     PLOTS.with(|cache| cache.borrow_mut().retain(|(_, _, group), _|
-        group.as_ref().is_none_or(|name| groups.iter().any(|(group, _)| group == name))));
-    let spacing = cosmic::theme::spacing();
-    let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
-    for (name, history) in groups {
-        let metrics: Vec<_> = [DailyMetric::GroupUse, DailyMetric::GroupSolar].into_iter()
-            .filter(|&metric| series(metric, history, None, today).iter().any(Option::is_some))
-            .collect();
-        if metrics.is_empty() { continue; }
-        cards = cards
-            .push(widget::divider::horizontal::default())
-            .push(widget::container(widget::text::body(name.clone())).padding([0, spacing.space_s]))
-            .push(preview_rows(language, history, None, true, today, &metrics, Some(name)));
-    }
-    cards.into()
+        group.as_ref().is_none_or(|name| groups.contains(name))));
+}
+
+pub(super) fn group_previews(language: &str, name: &str, history: &DailyEnergy, today: NaiveDate) -> Option<cosmic::Element<'static, Message>> {
+    let metrics: Vec<_> = [DailyMetric::GroupUse, DailyMetric::GroupSolar].into_iter()
+        .filter(|&metric| series(metric, history, None, today).iter().any(Option::is_some))
+        .collect();
+    if metrics.is_empty() { return None; }
+    Some(preview_rows(language, history, None, true, today, &metrics, Some(name)))
 }
 
 fn preview_rows(language: &str, history: &DailyEnergy, imports: Option<&BTreeMap<NaiveDate, f64>>, has_solar: bool, today: NaiveDate, metrics: &[DailyMetric], group: Option<&str>) -> cosmic::Element<'static, Message> {
