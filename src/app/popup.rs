@@ -229,8 +229,7 @@ impl AppModel {
         } else if let Some(graph) = &self.daily_graph {
             let has_solar = crate::energy::has_input_device(&self.settings);
             if let Some(name) = &graph.group {
-                let history = self.menu_energy_cache.groups.read("all").unwrap_or_default()
-                    .into_iter().find(|(group, _)| group == name).map(|(_, history)| history).unwrap_or_default();
+                let history = self.menu_energy_cache.groups.read(name).unwrap_or_default();
                 super::daily_graphs::detail(&self.settings.language, graph, &history, None, has_solar)
             } else {
                 let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
