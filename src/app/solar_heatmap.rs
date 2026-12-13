@@ -31,15 +31,29 @@ fn wh_label(wh: f64) -> String {
 pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals)
     -> cosmic::Element<'static, Message> {
     let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
-    let count = SOLAR_HEATMAP_DAYS as usize;
-    let leading = first.weekday().num_days_from_monday() as usize;
-    let value = |date| {
+    // Hash the actual measurements, preserving the difference between
+    // missing and zero. Date formatting and widget construction run only
+    // when the measurements, day, language or spacing change.
+    let values: [Option<u64>; SOLAR_HEATMAP_DAYS as usize] = std::array::from_fn(|offset| {
+        let date = first + chrono::Duration::days(offset as i64);
         history.iter().find(|(day, _, _)| *day == date)
             .map_or_else(|| older.get(&date).copied(), |(_, solar, _)| *solar)
             .filter(|wh| wh.is_finite() && *wh >= 0.0)
-    };
-    let maximum = (0..SOLAR_HEATMAP_DAYS).filter_map(|offset| value(first + chrono::Duration::days(offset)))
-        .fold(0.0, f64::max);
+            .map(f64::to_bits)
+    });
+    let spacing = cosmic::theme::spacing();
+    widget::container(widget::lazy(
+        (language.to_owned(), today, values, spacing.space_xxs, spacing.space_xs, spacing.space_s),
+        |(language, today, values, _, _, _)| build_calendar(language, *today, values.map(|value| value.map(f64::from_bits))),
+    )).width(Length::Fill).into()
+}
+
+fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize])
+    -> cosmic::Element<'static, Message> {
+    let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
+    let count = values.len();
+    let leading = first.weekday().num_days_from_monday() as usize;
+    let maximum = values.iter().flatten().copied().fold(0.0, f64::max);
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
     let mut calendar = widget::Column::new().width(Length::Fill).spacing(spacing.space_xxs)
@@ -63,7 +77,7 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
                 continue;
             }
             let date = first + chrono::Duration::days((slot - leading) as i64);
-            let wh = value(date);
+            let wh = values[slot - leading];
             let day = if date == today { format!("{}*", date.day()) } else { date.day().to_string() };
             let label = wh.map(wh_label).unwrap_or_else(|| "—".into());
             let color = wh.map_or(Color::TRANSPARENT, |wh| solar_color(wh, maximum));
