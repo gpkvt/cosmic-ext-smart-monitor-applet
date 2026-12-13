@@ -10,10 +10,6 @@ pub fn system_date(date: chrono::NaiveDate) -> String {
     system_calendar_label(date, c"%x", "%Y-%m-%d")
 }
 
-pub(crate) fn system_month(date: chrono::NaiveDate) -> String {
-    system_calendar_label(date, c"%B %Y", "%Y-%m")
-}
-
 pub(crate) fn system_weekday(date: chrono::NaiveDate) -> String {
     system_calendar_label(date, c"%a", "%a")
 }
