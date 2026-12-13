@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 pub(super) type DailyEnergy = Vec<(chrono::NaiveDate, Option<f64>, Option<f64>)>;
+pub(super) type GroupDailyEnergy = Vec<(String, DailyEnergy)>;
 pub(super) type DayTotals = BTreeMap<chrono::NaiveDate, f64>;
 pub(super) type EnergyPair = (Option<f64>, Option<f64>);
 
@@ -62,6 +63,7 @@ impl<T: Clone> IntervalCache<T> {
 #[derive(Debug, Clone, Default)]
 pub struct MenuEnergyCache {
     pub(super) daily: IntervalCache<DailyEnergy>,
+    pub(super) groups: IntervalCache<GroupDailyEnergy>,
     pub(super) flows: IntervalCache<(DayTotals, DayTotals)>,
     pub(super) device: IntervalCache<EnergyPair>,
     pub(super) ranges: IntervalCache<(String, String, String, String)>,
@@ -70,6 +72,7 @@ pub struct MenuEnergyCache {
 impl MenuEnergyCache {
     pub(super) fn expire(&self, seconds: u32) {
         self.daily.expire(seconds);
+        self.groups.expire(seconds);
         self.flows.expire(seconds);
         self.device.expire(seconds);
         self.ranges.expire(seconds);
@@ -81,6 +84,8 @@ pub(super) struct EnergyCacheContext {
     pub(super) input_ains: HashSet<DeviceId>,
     pub(super) selected_ains: Vec<String>,
     pub(super) device_parents: BTreeMap<String, String>,
+    pub(super) device_groups: Vec<String>,
+    pub(super) group_assignments: BTreeMap<String, String>,
     pub(super) interval_seconds: u32,
     pub(super) retention_minutes: u32,
     pub(super) uncompensated_export: bool,
@@ -92,6 +97,8 @@ impl From<&FritzSettings> for EnergyCacheContext {
             input_ains: settings.input_ains.clone(),
             selected_ains: settings.ains.clone(),
             device_parents: settings.device_parents.clone(),
+            device_groups: settings.device_groups.clone(),
+            group_assignments: settings.device_group_assignments.iter().map(|(id, name)| (id.clone(), name.clone())).collect(),
             interval_seconds: settings.refresh_interval_seconds,
             retention_minutes: settings.daily_energy_retention_minutes,
             uncompensated_export: settings.solar_uncompensated_export,
