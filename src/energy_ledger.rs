@@ -357,25 +357,51 @@ impl EnergyLedger {
     pub(crate) fn daily(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, selected: Option<&HashSet<String>>, today: NaiveDate)
         -> Vec<(NaiveDate, Option<f64>, Option<f64>)> {
         let selected = selected.map(crate::device::selection_ids);
-        let meters: Vec<_> = self.meters.iter().map(|(id, days)| {
-            (id, DeviceId::parse(id), days)
-        }).collect();
-
-        (0..7).rev().map(|offset| {
-            let date = today - chrono::Duration::days(offset);
-            let key = date.to_string();
+        self.attributed_days(inputs, parents, today).into_iter().map(|(date, attributed)| {
             let (mut input, mut output) = (None, None);
-            let raw = meters.iter().filter_map(|(id, identity, days)| {
-                let day = days.get(&key)?;
-                let wh = day.native_wh.unwrap_or_else(|| if inputs.contains(identity) && self.signed_meters.contains(*id) { day.export_wh } else { day.absolute_wh });
-                Some((identity.clone(), wh))
-            }).collect();
-            for (id, wh) in crate::energy::subtract_child_values(&raw, parents, inputs, |a, b| a - b) {
+            for (id, wh) in attributed {
                 if selected.as_ref().is_some_and(|ids| !ids.contains(&id)) { continue; }
                 let total = if inputs.contains(&id) { &mut input } else { &mut output };
                 *total = Some(total.unwrap_or(0.0) + wh);
             }
             (date, input, output)
+        }).collect()
+    }
+
+    fn attributed_days(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, today: NaiveDate)
+        -> Vec<(NaiveDate, HashMap<DeviceId, f64>)> {
+        let meters: Vec<_> = self.meters.iter().map(|(id, days)| {
+            (id, DeviceId::parse(id), days)
+        }).collect();
+        (0..7).rev().map(|offset| {
+            let date = today - chrono::Duration::days(offset);
+            let key = date.to_string();
+            let raw = meters.iter().filter_map(|(id, identity, days)| {
+                let day = days.get(&key)?;
+                let wh = day.native_wh.unwrap_or_else(|| if inputs.contains(identity) && self.signed_meters.contains(*id) { day.export_wh } else { day.absolute_wh });
+                Some((identity.clone(), wh))
+            }).collect();
+            (date, crate::energy::subtract_child_values(&raw, parents, inputs, |a, b| a - b))
+        }).collect()
+    }
+
+    /// Attribute parent/child energy before grouping, including across rooms.
+    pub(crate) fn daily_groups(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>,
+        groups: &[(String, HashSet<DeviceId>)], today: NaiveDate)
+        -> Vec<(String, Vec<(NaiveDate, Option<f64>, Option<f64>)>)> {
+        if groups.is_empty() { return Vec::new(); }
+        let days = self.attributed_days(inputs, parents, today);
+        groups.iter().map(|(name, members)| {
+            let history = days.iter().map(|(date, attributed)| {
+                let (mut input, mut output) = (None, None);
+                for (id, wh) in attributed {
+                    if !members.contains(id) { continue; }
+                    let total = if inputs.contains(id) { &mut input } else { &mut output };
+                    *total = Some(total.unwrap_or(0.0) + *wh);
+                }
+                (*date, input, output)
+            }).collect();
+            (name.clone(), history)
         }).collect()
     }
 
