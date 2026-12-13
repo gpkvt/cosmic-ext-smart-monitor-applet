@@ -7,12 +7,24 @@ use chrono::Datelike;
 /// Format dates using the system LC_TIME category, independently of the UI language.
 /// A private locale avoids changing the process-wide locale on the UI thread.
 pub fn system_date(date: chrono::NaiveDate) -> String {
-    format_date_in_locale(date, c"")
-        .or_else(|| format_date_in_locale(date, c"C"))
-        .unwrap_or_else(|| date.format("%Y-%m-%d").to_string())
+    system_calendar_label(date, c"%x", "%Y-%m-%d")
 }
 
-fn format_date_in_locale(date: chrono::NaiveDate, name: &std::ffi::CStr) -> Option<String> {
+pub(crate) fn system_month(date: chrono::NaiveDate) -> String {
+    system_calendar_label(date, c"%B %Y", "%Y-%m")
+}
+
+pub(crate) fn system_weekday(date: chrono::NaiveDate) -> String {
+    system_calendar_label(date, c"%a", "%a")
+}
+
+fn system_calendar_label(date: chrono::NaiveDate, format: &std::ffi::CStr, fallback: &str) -> String {
+    format_date_in_locale(date, c"", format)
+        .or_else(|| format_date_in_locale(date, c"C", format))
+        .unwrap_or_else(|| date.format(fallback).to_string())
+}
+
+fn format_date_in_locale(date: chrono::NaiveDate, name: &std::ffi::CStr, format: &std::ffi::CStr) -> Option<String> {
     // All pointers refer to live local storage; the locale is released after use.
     unsafe {
         let locale = libc::newlocale(libc::LC_TIME_MASK, name.as_ptr(), std::ptr::null_mut());
@@ -29,7 +41,7 @@ fn format_date_in_locale(date: chrono::NaiveDate, name: &std::ffi::CStr) -> Opti
         let length = libc::strftime_l(
             buffer.as_mut_ptr().cast(),
             buffer.len(),
-            c"%x".as_ptr(),
+            format.as_ptr(),
             &tm,
             locale,
         );
