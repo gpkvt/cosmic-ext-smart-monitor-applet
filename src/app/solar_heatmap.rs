@@ -1,6 +1,7 @@
-//! Monthly calendar view of the existing daily solar energy totals.
+//! Rolling calendar view of the existing daily solar energy totals.
 use super::{Message, cache::{DailyEnergy, DayTotals}};
 use chrono::{Datelike, NaiveDate};
+use crate::energy_ledger::SOLAR_HEATMAP_DAYS;
 use cosmic::{iced::{Alignment, Color, Length}, widget};
 
 const SOLAR_COLORS: [(u8, u8, u8); 5] = [
@@ -29,22 +30,21 @@ fn wh_label(wh: f64) -> String {
 
 pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals)
     -> cosmic::Element<'static, Message> {
-    let first = today.with_day(1).expect("valid month start");
-    let next = first.checked_add_months(chrono::Months::new(1)).expect("valid next month");
-    let count = next.signed_duration_since(first).num_days() as usize;
+    let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
+    let count = SOLAR_HEATMAP_DAYS as usize;
     let leading = first.weekday().num_days_from_monday() as usize;
     let value = |date| {
         history.iter().find(|(day, _, _)| *day == date)
             .map_or_else(|| older.get(&date).copied(), |(_, solar, _)| *solar)
             .filter(|wh| wh.is_finite() && *wh >= 0.0)
     };
-    let maximum = (0..today.day()).filter_map(|offset| value(first + chrono::Duration::days(i64::from(offset))))
+    let maximum = (0..SOLAR_HEATMAP_DAYS).filter_map(|offset| value(first + chrono::Duration::days(offset)))
         .fold(0.0, f64::max);
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
     let mut calendar = widget::Column::new().width(Length::Fill).spacing(spacing.space_xxs)
-        .push(widget::text::body(format!("{} · {}", tr("Monthly solar production"), crate::i18n::system_month(today))))
-        .push(widget::text::caption("Wh"));
+        .push(widget::text::body(tr("Solar production · Last 30 days")))
+        .push(widget::text::caption(format!("{} – {} · Wh", crate::i18n::system_date(first), crate::i18n::system_date(today))));
 
     let mut weekdays = widget::Row::new().width(Length::Fill).spacing(spacing.space_xxs);
     let monday = first - chrono::Duration::days(leading as i64);
@@ -63,9 +63,9 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
                 continue;
             }
             let date = first + chrono::Duration::days((slot - leading) as i64);
-            let wh = (date <= today).then(|| value(date)).flatten();
+            let wh = value(date);
             let day = if date == today { format!("{}*", date.day()) } else { date.day().to_string() };
-            let label = if date > today { String::new() } else { wh.map(wh_label).unwrap_or_else(|| "—".into()) };
+            let label = wh.map(wh_label).unwrap_or_else(|| "—".into());
             let color = wh.map_or(Color::TRANSPARENT, |wh| solar_color(wh, maximum));
             row = row.push(widget::Column::new().width(Length::Fill).spacing(2)
                 .push(widget::text::caption(day).width(Length::Fill).align_x(Alignment::Center))
@@ -87,6 +87,6 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
         legend = legend.push(widget::text::caption(format!("{} Wh", wh_label(maximum))));
     }
     calendar = calendar.push(legend)
-        .push(widget::text::caption(tr("Colors compare available daily totals with this month's highest recorded production. — means no data, not zero. * marks today's total so far.")));
+        .push(widget::text::caption(tr("Colors compare available daily totals with the highest recorded production in the last 30 days. — means no data, not zero. * marks today's total so far.")));
     widget::container(calendar).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into()
 }

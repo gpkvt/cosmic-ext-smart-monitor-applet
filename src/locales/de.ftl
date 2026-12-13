@@ -491,8 +491,8 @@ group-energy-use = ENERGIEVERBRAUCH
 graph-explanation-group-use = Jeder Balken zeigt den täglichen Energieverbrauch der messenden Geräte in diesem Raum oder dieser Gruppe in Wattstunden (Wh). Über- und untergeordnete Geräte werden nur einmal gezählt. Historische Summen verwenden die aktuellen Gruppenzuordnungen und enthalten nur verfügbare Messwerte; fehlende Geräte können die Summen unvollständig machen.
 graph-explanation-group-solar = Jeder Balken zeigt den täglichen Solarertrag der messenden Eingangsgeräte in diesem Raum oder dieser Gruppe in Wattstunden (Wh). Historische Summen verwenden die aktuellen Gruppenzuordnungen und enthalten nur verfügbare Messwerte; fehlende Geräte können die Summen unvollständig machen.
 
-monthly-solar-production = Monatlicher Solarertrag
+solar-production-last-30-days = Solarertrag · Letzte 30 Tage
 
 solar-low-production = Geringer Ertrag
 
-solar-heatmap-explanation = Die Farben vergleichen verfügbare Tageswerte mit dem höchsten erfassten Ertrag dieses Monats. — bedeutet keine Daten, nicht null. * kennzeichnet den heutigen Ertrag bis jetzt.
+solar-heatmap-explanation = Die Farben vergleichen verfügbare Tageswerte mit dem höchsten erfassten Ertrag der letzten 30 Tage. — bedeutet keine Daten, nicht null. * kennzeichnet den heutigen Ertrag bis jetzt.
