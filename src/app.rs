@@ -1006,9 +1006,12 @@ impl cosmic::Application for AppModel {
         // is flowing. Closed popups and settings never receive animation ticks.
         let animate_flow = self.popup.is_some()
             && !self.settings_open
+            && self.daily_graph.is_none()
+            && self.error.is_none()
+            && !self.settings.collapsed_menu_sections.contains("summary")
             && !self.settings.hidden_menu_elements.iter().any(|item| item == "summary")
-            && self.live.flow
-                .is_some_and(|flow| flow.solar_to_home_w > 0 || flow.grid_import_w > 0 || flow.grid_export_w > 0);
+            && self.live.flow.is_some_and(|flow| flow.solar_to_home_w > 0 || flow.grid_import_w > 0
+                || (flow.grid_export_w > 0 && !self.settings.solar_uncompensated_export));
         let mut subscriptions = vec![clock];
         if animate_flow {
             subscriptions.push(Subscription::run(flow_animation_ticks));
