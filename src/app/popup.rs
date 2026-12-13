@@ -226,11 +226,17 @@ impl AppModel {
 
         let content = if self.settings_open {
             self.settings_content()
-        } else if let Some(metric) = self.daily_graph {
-            let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
-            let (imports, _) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
+        } else if let Some(graph) = &self.daily_graph {
             let has_solar = crate::energy::has_input_device(&self.settings);
-            super::daily_graphs::detail(&self.settings.language, metric, &history, has_solar.then_some(&imports), has_solar)
+            if let Some(name) = &graph.group {
+                let history = self.menu_energy_cache.groups.read("all").unwrap_or_default()
+                    .into_iter().find(|(group, _)| group == name).map(|(_, history)| history).unwrap_or_default();
+                super::daily_graphs::detail(&self.settings.language, graph, &history, None, has_solar)
+            } else {
+                let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
+                let (imports, _) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
+                super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar)
+            }
         } else {
             self.overview_content()
         };
@@ -266,9 +272,9 @@ impl AppModel {
                 .push(widget::container(sticky_header).padding([cosmic::theme::spacing().space_xs, cosmic::theme::spacing().space_s]))
                 .push(widget::divider::horizontal::default())
                 .push(scrollable_content)
-        } else if let Some(metric) = self.daily_graph {
+        } else if let Some(graph) = &self.daily_graph {
             let spacing = cosmic::theme::spacing();
-            let title = metric.title(&self.settings.language, crate::energy::has_input_device(&self.settings));
+            let title = graph.title(&self.settings.language, crate::energy::has_input_device(&self.settings));
             let header = widget::Row::new().spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
                 .push(icon_action_button("go-previous-symbolic", crate::i18n::tr(&self.settings.language, "Back"), Message::ShowDailyGraph(None)))
                 .push(widget::text::title3(title));
@@ -284,7 +290,7 @@ impl AppModel {
                         .padding([spacing.space_xs, spacing.space_s])
                         .spacing(spacing.space_xs)
                         .width(cosmic::iced::Length::Fill)
-                        .push(widget::text::caption(metric.explanation(
+                        .push(widget::text::caption(graph.metric.explanation(
                             &self.settings.language,
                             crate::energy::has_input_device(&self.settings),
                         )))
