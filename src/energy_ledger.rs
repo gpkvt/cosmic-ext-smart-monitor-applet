@@ -6,7 +6,7 @@ use chrono::{DateTime, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 pub const MIN_RETENTION_MINUTES: u32 = 7 * 1440;
-pub const MAX_RETENTION_MINUTES: u32 = 30 * 1440;
+pub const MAX_RETENTION_MINUTES: u32 = 31 * 1440;
 
 pub fn clamp_retention_minutes(minutes: u32) -> u32 {
     minutes.clamp(MIN_RETENTION_MINUTES, MAX_RETENTION_MINUTES)
@@ -343,7 +343,7 @@ impl EnergyLedger {
             }
         }
         self.previous = Some(Observation { at, watts, inputs: inputs.clone(), parents: parents.clone() });
-        self.prune(at.date_naive(), 30);
+        self.prune(at.date_naive(), i64::from(MAX_RETENTION_MINUTES / 1440));
     }
 
 
@@ -357,7 +357,7 @@ impl EnergyLedger {
     pub(crate) fn daily(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, selected: Option<&HashSet<String>>, today: NaiveDate)
         -> Vec<(NaiveDate, Option<f64>, Option<f64>)> {
         let selected = selected.map(crate::device::selection_ids);
-        self.attributed_days(inputs, parents, today).into_iter().map(|(date, attributed)| {
+        self.attributed_days(inputs, parents, today - chrono::Duration::days(6), today).into_iter().map(|(date, attributed)| {
             let (mut input, mut output) = (None, None);
             for (id, wh) in attributed {
                 if selected.as_ref().is_some_and(|ids| !ids.contains(&id)) { continue; }
@@ -368,13 +368,13 @@ impl EnergyLedger {
         }).collect()
     }
 
-    fn attributed_days(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, today: NaiveDate)
+    fn attributed_days(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, first: NaiveDate, last: NaiveDate)
         -> Vec<(NaiveDate, HashMap<DeviceId, f64>)> {
         let meters: Vec<_> = self.meters.iter().map(|(id, days)| {
             (id, DeviceId::parse(id), days)
         }).collect();
-        (0..7).rev().map(|offset| {
-            let date = today - chrono::Duration::days(offset);
+        (0..=last.signed_duration_since(first).num_days()).map(|offset| {
+            let date = first + chrono::Duration::days(offset);
             let key = date.to_string();
             let raw = meters.iter().filter_map(|(id, identity, days)| {
                 let day = days.get(&key)?;
@@ -385,12 +385,26 @@ impl EnergyLedger {
         }).collect()
     }
 
+    /// Older days in the current month, excluding the shared seven-day snapshot.
+    pub(crate) fn older_month_solar(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, today: NaiveDate)
+        -> BTreeMap<NaiveDate, f64> {
+        use chrono::Datelike;
+        let first = today.with_day(1).expect("valid month start");
+        let last = today - chrono::Duration::days(7);
+        if last < first || inputs.is_empty() { return BTreeMap::new(); }
+        self.attributed_days(inputs, parents, first, last).into_iter().filter_map(|(date, attributed)| {
+            let mut values = attributed.into_iter().filter_map(|(id, wh)| inputs.contains(&id).then_some(wh));
+            let total = values.next().map(|first| values.fold(first, |sum, wh| sum + wh))?;
+            (total.is_finite() && total >= 0.0).then_some((date, total))
+        }).collect()
+    }
+
     /// Attribute parent/child energy before grouping, including across rooms.
     pub(crate) fn daily_groups(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>,
         groups: &[(String, HashSet<DeviceId>)], today: NaiveDate)
         -> Vec<(String, Vec<(NaiveDate, Option<f64>, Option<f64>)>)> {
         if groups.is_empty() { return Vec::new(); }
-        let days = self.attributed_days(inputs, parents, today);
+        let days = self.attributed_days(inputs, parents, today - chrono::Duration::days(6), today);
         groups.iter().map(|(name, members)| {
             let history = days.iter().map(|(date, attributed)| {
                 let (mut input, mut output) = (None, None);
@@ -424,7 +438,7 @@ impl EnergyLedger {
     }
 
     pub(crate) fn prune(&mut self, today: NaiveDate, days: i64) {
-        let first = (today - chrono::Duration::days(days.clamp(1, 30) - 1)).to_string();
+        let first = (today - chrono::Duration::days(days.clamp(1, i64::from(MAX_RETENTION_MINUTES / 1440)) - 1)).to_string();
         let last = today.to_string();
         self.meters.retain(|_, records| {
             records.retain(|date, _| date >= &first && date <= &last);
