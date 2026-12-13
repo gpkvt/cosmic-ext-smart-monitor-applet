@@ -11,8 +11,10 @@ HEADLESS_UNIT := $(HOME)/.config/systemd/user/cosmic-smartenergy-monitor-headles
 
 UPDATE ?= 1
 HEADLESS ?= 0
+MKDOCS ?= mkdocs
+PYTHON ?= python3
 
-.PHONY: build update install install-current install-files install-headless reload uninstall uninstall-files uninstall-headless
+.PHONY: build update install install-current install-files install-headless reload uninstall uninstall-files uninstall-headless docs docs-serve
 
 build:
 	cargo build --release --locked
@@ -70,3 +72,10 @@ uninstall: uninstall-headless
 
 uninstall-files:
 	rm -f "$(BINDIR)/$(APP_NAME)" "$(DESKTOP_FILE)" "$(ICON_FILE)"
+
+# Optional offline user handbook; independent of the Rust build and install.
+docs:
+	$(MKDOCS) build --strict
+
+docs-serve: docs
+	$(PYTHON) -m http.server --bind 127.0.0.1 --directory site 8000

@@ -1,0 +1,19 @@
+# Energy and groups
+
+## Measurements
+
+Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate production meters as input devices in Settings → Devices. Consumption and solar generation remain separate. Only supported FRITZ!Box and Tasmota meters supply electricity measurements. Hue and Netatmo readings do not contribute to energy totals.
+
+## Daily energy graphs
+
+The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the generation-to-consumption ratio. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The ratio is not the fraction of consumption supplied by solar.
+
+## Groups / Rooms
+
+Create named groups in Settings → Groups / Rooms and assign devices. The popup shows summed available power and average environmental measurements. Expand a group to view its members. A `~` marks a potentially incomplete power total. Groups do not change the global energy calculations.
+
+Expand a room to see its available seven-day consumption and solar generation graphs below its members. Click a preview for a detailed view. Historical energy uses current group assignments and meter relationships; unavailable metrics are omitted. Environmental readings are live values, not historical graphs.
+
+## Device relationships
+
+Under **Settings → Device relationships**, assign an upstream power meter to each child meter. The child's gross measurement is subtracted from the parent's attributed consumption; nested meters are handled without double counting. Only meters with the same input/output role can be linked. Raw measurements and history are preserved. Daily totals use the current relationships; previously recorded grid-flow and range data are only reused for matching relationships. Prometheus retains raw device power and exposes `fritz_monitor_device_attributed_power_watts` separately.
