@@ -20,7 +20,7 @@ COSMIC SmartEnergy Monitor is an independent, native [COSMIC](https://system76.c
 | --- | --- | --- |
 | **FRITZ!Box Smart Home** | Device state, power/energy and temperature where supported; switching for compatible devices | Local FRITZ!Box API |
 | **Tasmota** | Power readings and supported switching; mDNS discovery and targeted LAN scanning | Local HTTP |
-| **Philips Hue Bridge** | Light switching; compatible sensor temperature, illuminance and motion | Local CLIP v2 API |
+| **Philips Hue Bridge** | Light switching; motion detection switching; compatible sensor temperature, illuminance and motion | Local CLIP v2 API |
 | **Netatmo Weather Stations** | Read-only station/module readings and sensor readings; no power data | Netatmo cloud HTTPS API, OAuth `read_station` |
 | **OpenWeatherMap** | Conditions, outdoor pollutant concentrations and 1–5 air pollution index, plus forecast | Internet API key |
 
