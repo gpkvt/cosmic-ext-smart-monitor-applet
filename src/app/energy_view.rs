@@ -183,6 +183,7 @@ pub(super) fn daily_energy_history_section(
     collapsed: bool,
     has_input_device: bool,
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
+    groups: &[(String, DailyEnergy)],
 ) -> cosmic::Element<'static, Message> {
     let today = chrono::Local::now().date_naive();
     let totals = |date| history.iter().find(|(day, _, _)| *day == date)
@@ -283,7 +284,11 @@ pub(super) fn daily_energy_history_section(
             }
             rows = rows.push(row);
         }
-        section = section.push(rows).push(super::daily_graphs::previews(language, &history, grid_import, has_input_device, today));
+        section = section.push(rows)
+            .push(super::daily_graphs::previews(language, &history, grid_import, has_input_device, today));
+        if !groups.is_empty() {
+            section = section.push(super::daily_graphs::group_previews(language, groups, today));
+        }
     }
     section.into()
 }
