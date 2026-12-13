@@ -611,9 +611,9 @@ impl AppModel {
         let has_input = has_input_device(&self.settings);
         let cache = &self.menu_energy_cache;
         let daily = (summary || overview || history_visible) && cache.daily.due("all", interval);
-        let month_solar = has_input && history_visible && self.daily_graph.is_none()
+        let solar_history = has_input && history_visible && self.daily_graph.is_none()
             && !self.settings.collapsed_menu_sections.contains("daily-energy-history")
-            && cache.older_month_solar.due("all", interval);
+            && cache.older_solar.due("all", interval);
         let flows = has_input && (summary || overview || history_visible)
             && (daily || cache.flows.due("all", interval));
         let group_due = |name: &str| self.settings.device_groups.iter().any(|group| group == name)
@@ -632,7 +632,7 @@ impl AppModel {
                 .filter(|key| is_device_expanded(&self.settings.expanded_devices, key) && cache.device.due(key, interval))
                 .collect()
         } else { HashSet::new() };
-        if !(daily || month_solar || flows || ranges || !groups.is_empty() || !devices.is_empty()) {
+        if !(daily || solar_history || flows || ranges || !groups.is_empty() || !devices.is_empty()) {
             return Task::none();
         }
         let cache = self.menu_energy_cache.clone();
@@ -654,8 +654,8 @@ impl AppModel {
                 if daily {
                     cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today));
                 }
-                if month_solar {
-                    cache.older_month_solar.get("all", interval, || ledger.older_month_solar(&inputs, &parents, today));
+                if solar_history {
+                    cache.older_solar.get("all", interval, || ledger.older_solar(&inputs, &parents, today));
                 }
                 for (name, history) in ledger.daily_groups(&inputs, &parents, &group_members, today) {
                     cache.groups.get(&name, interval, || history);
