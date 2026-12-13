@@ -51,7 +51,7 @@ pub struct AppModel {
     energy_cache_running: bool,
     core: cosmic::Core,
     popup: Option<Id>,
-    daily_graph: Option<daily_graphs::DailyMetric>,
+    daily_graph: Option<daily_graphs::DailyGraph>,
     daily_summary_copy: Option<(Instant, Option<bool>)>,
     flow_animation_frame: u8,
     popup_max_height: Option<f32>,
@@ -262,7 +262,7 @@ pub enum Message {
 
     ToggleDeviceDetails(String),
     ToggleMenuSection(String),
-    ShowDailyGraph(Option<daily_graphs::DailyMetric>),
+    ShowDailyGraph(Option<daily_graphs::DailyGraph>),
     MoveMenuElement(&'static str, bool),
     ToggleMenuElementVisibility(&'static str, bool),
     TogglePanelItemVisibility(&'static str, bool),
@@ -612,6 +612,11 @@ impl AppModel {
         let daily = (summary || overview || history_visible) && cache.daily.due("all", interval);
         let flows = has_input && (summary || overview || history_visible)
             && (daily || cache.flows.due("all", interval));
+        let groups_visible = self.daily_graph.as_ref().map_or_else(
+            || history_visible && !self.settings.collapsed_menu_sections.contains("daily-energy-history"),
+            |graph| graph.group.is_some(),
+        );
+        let groups = groups_visible && !self.settings.device_groups.is_empty() && cache.groups.due("all", interval);
         let ranges = overview && cache.ranges.due("overview", interval);
         let devices: HashSet<String> = if visible("devices") && !self.settings.collapsed_menu_sections.contains("devices") {
             self.readings.iter()
@@ -619,12 +624,21 @@ impl AppModel {
                 .filter(|key| is_device_expanded(&self.settings.expanded_devices, key) && cache.device.due(key, interval))
                 .collect()
         } else { HashSet::new() };
-        if !(daily || flows || ranges || !devices.is_empty()) {
+        if !(daily || flows || ranges || groups || !devices.is_empty()) {
             return Task::none();
         }
         let cache = self.menu_energy_cache.clone();
         let inputs = self.settings.input_ains.clone();
         let parents = self.settings.device_parents.clone();
+        let group_members = if groups {
+            self.settings.device_groups.iter().map(|name| {
+                let members: HashSet<DeviceId> = self.settings.ains.iter()
+                    .map(|id| DeviceId::parse(id))
+                    .filter(|id| self.settings.device_group_assignments.get(id.as_str()) == Some(name))
+                    .collect();
+                (name.clone(), members)
+            }).filter(|(_, members)| !members.is_empty()).collect()
+        } else { Vec::new() };
         let ledger = self.energy_ledger.clone();
         let generation = self.energy_cache_generation;
         self.energy_cache_running = true;
@@ -633,6 +647,9 @@ impl AppModel {
                 let today = chrono::Local::now().date_naive();
                 if daily {
                     cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today));
+                }
+                if groups {
+                    cache.groups.get("all", interval, || ledger.daily_groups(&inputs, &parents, &group_members, today));
                 }
                 if flows {
                     if daily {
