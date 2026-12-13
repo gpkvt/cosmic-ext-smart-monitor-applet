@@ -427,6 +427,13 @@ impl AppModel {
             let mut device_sort_metadata: HashMap<String, (String, Option<f64>, Option<f64>)> =
                 HashMap::new();
             if visible("devices") {
+                let device_type = |ain: &str| {
+                    crate::i18n::tr(&self.settings.language, if crate::device::is_tasmota(ain) {
+                        "Tasmota device"
+                    } else {
+                        "FRITZ!Box device"
+                    })
+                };
                 // Custom order remains the default; column sort overrides it only in this list.
                 let ordered_readings = sorted_device_readings(
                     &self.readings,
@@ -468,7 +475,13 @@ impl AppModel {
                             widget::Row::new()
                                 .spacing(spacing.space_xs)
                                 .align_y(cosmic::iced::Alignment::Center)
-                                .push(widget::text::body(reading.name.clone()).width(cosmic::iced::Length::Fill))
+                                .push(
+                                    widget::Column::new()
+                                        .spacing(spacing.space_xxxs)
+                                        .width(cosmic::iced::Length::Fill)
+                                        .push(widget::text::body(reading.name.clone()))
+                                        .push(widget::text::caption(device_type(&reading.ain))),
+                                )
                                 .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16)),
                         )
                         .padding([spacing.space_xs, spacing.space_s])
@@ -585,7 +598,13 @@ impl AppModel {
                             widget::Row::new()
                                 .spacing(spacing.space_xs)
                                 .align_y(cosmic::iced::Alignment::Center)
-                                .push(widget::text::body(device.name.clone()).width(cosmic::iced::Length::Fill))
+                                .push(
+                                    widget::Column::new()
+                                        .spacing(spacing.space_xxxs)
+                                        .width(cosmic::iced::Length::Fill)
+                                        .push(widget::text::body(device.name.clone()))
+                                        .push(widget::text::caption(device_type(&device.ain))),
+                                )
                                 .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16)),
                         )
                         .padding([spacing.space_xs, spacing.space_s])
