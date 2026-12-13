@@ -183,6 +183,7 @@ pub(super) fn daily_energy_history_section(
     collapsed: bool,
     has_input_device: bool,
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
+    older_month_solar: &BTreeMap<chrono::NaiveDate, f64>,
 ) -> cosmic::Element<'static, Message> {
     let today = chrono::Local::now().date_naive();
     let totals = |date| history.iter().find(|(day, _, _)| *day == date)
@@ -285,6 +286,10 @@ pub(super) fn daily_energy_history_section(
         }
         section = section.push(rows)
             .push(super::daily_graphs::previews(language, &history, grid_import, has_input_device, today));
+        if has_input_device {
+            section = section.push(widget::divider::horizontal::default())
+                .push(super::solar_heatmap::view(language, today, &history, older_month_solar));
+        }
     }
     section.into()
 }
