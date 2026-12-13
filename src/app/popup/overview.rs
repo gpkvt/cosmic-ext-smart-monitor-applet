@@ -1063,7 +1063,7 @@ impl AppModel {
                         has_input_device,
                         grid_import.as_ref(),
                         &if has_input_device && !self.settings.collapsed_menu_sections.contains("daily-energy-history") {
-                            cache.older_month_solar.read("all").unwrap_or_default()
+                            cache.older_solar.read("all").unwrap_or_default()
                         } else { Default::default() },
                     ),
                 ));
