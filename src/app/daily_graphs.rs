@@ -1,8 +1,8 @@
 //! Seven-day charts use the same calendar totals as the energy table.
 use super::{Message, cache::DailyEnergy};
 use chrono::{Local, NaiveDate};
-use cosmic::{iced::{Alignment, Length}, widget};
-use std::{cell::RefCell, collections::{BTreeMap, HashMap}, fmt::Write, hash::{Hash, Hasher}};
+use cosmic::{iced::{Alignment, Color, Length, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
+use std::{collections::BTreeMap, hash::{Hash, Hasher}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DailyMetric {
@@ -101,12 +101,12 @@ impl DailyMetric {
         })
     }
 
-    fn color(self) -> &'static str {
+    fn color(self) -> Color {
         match self {
-            Self::Solar | Self::GroupSolar => "#73bf69",
-            Self::Home | Self::GroupUse => "#5794f2",
-            Self::Grid => "#ff9830",
-            Self::Ratio => "#b877d9",
+            Self::Solar | Self::GroupSolar => Color::from_rgb8(115, 191, 105),
+            Self::Home | Self::GroupUse => Color::from_rgb8(87, 148, 242),
+            Self::Grid => Color::from_rgb8(255, 152, 48),
+            Self::Ratio => Color::from_rgb8(184, 119, 217),
         }
     }
 
@@ -145,61 +145,75 @@ fn ceiling(values: &Series) -> f64 {
     (max / magnitude).ceil() * magnitude
 }
 
-thread_local! {
-    // Cache one handle per metric, room and size; regenerate only when values change.
-    static PLOTS: RefCell<HashMap<(DailyMetric, bool, Option<String>), (Series, widget::svg::Handle)>> =
-        RefCell::new(HashMap::new());
+// Draw directly through Iced geometry rather than rasterizing translucent
+// SVGs. This keeps the original bar styling on both rendering backends.
+// The lazy graph subtree owns the cache, so scrolling only reuses geometry.
+struct Plot {
+    metric: DailyMetric,
+    values: Series,
+    cache: canvas::Cache<cosmic::Renderer>,
 }
 
-fn plot(metric: DailyMetric, values: Series, large: bool, group: Option<&str>) -> widget::svg::Handle {
-    PLOTS.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        let key = (metric, large, group.map(str::to_owned));
-        if let Some((old, handle)) = cache.get(&key) {
-            if *old == values { return handle.clone(); }
-        }
-        let (width, height) = if large { (560.0, 280.0) } else { (280.0, 92.0) };
-        let color = metric.color();
-        let limit = ceiling(&values);
-        let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">"#);
-        for tick in 0..=4 {
-            let y = height - 1.0 - (height - 2.0) * f64::from(tick) / 4.0;
-            let _ = write!(svg, r##"<path d="M0 {y:.2}H{width}" stroke="#8c939e" stroke-opacity=".28" stroke-width="1"/>"##);
-        }
-        let cell = width / 7.0;
-        for (i, sample) in values.iter().enumerate() {
-            let Some(sample) = sample else { continue; };
+impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &cosmic::Renderer,
+        _theme: &cosmic::Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry<cosmic::Renderer>> {
+        vec![self.cache.draw(renderer, bounds.size(), |frame| {
+            let width = frame.width();
+            let height = frame.height();
+            let color = self.metric.color();
+            let limit = ceiling(&self.values);
+            let grid_color = Color { a: 0.28, ..Color::from_rgb8(140, 147, 158) };
+            for tick in 0..=4 {
+                let y = height - 1.0 - (height - 2.0) * tick as f32 / 4.0;
+                frame.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)),
+                    canvas::Stroke::default().with_color(grid_color));
+            }
+            let cell = width / 7.0;
             let bar_width = cell * 0.64;
-            let bar_height = (sample.value / limit * (height - 2.0)).clamp(1.0, height - 2.0);
-            let x = cell * (i as f64 + 0.5) - bar_width / 2.0;
-            let y = height - 1.0 - bar_height;
-            let (fill, dash) = if sample.minimum { ("none", "4 3") } else { (color, "none") };
-            let opacity = if sample.estimated { 0.45 } else { 0.72 };
-            let _ = write!(svg, r#"<rect x="{x:.2}" y="{y:.2}" width="{bar_width:.2}" height="{bar_height:.2}" rx="1" fill="{fill}" fill-opacity="{opacity}" stroke="{color}" stroke-width="1" stroke-dasharray="{dash}"/>"#);
-        }
-        svg.push_str("</svg>");
-        let handle = widget::svg::Handle::from_memory(svg.into_bytes());
-        cache.insert(key, (values, handle.clone()));
-        handle
-    })
+            for (i, sample) in self.values.iter().enumerate() {
+                let Some(sample) = sample else { continue; };
+                let bar_height = (sample.value / limit * f64::from(height - 2.0))
+                    .clamp(1.0, f64::from((height - 2.0).max(1.0))) as f32;
+                let x = cell * (i as f32 + 0.5) - bar_width / 2.0;
+                let y = height - 1.0 - bar_height;
+                let radius = 1.0_f32.min(bar_width / 2.0).min(bar_height / 2.0);
+                let path = canvas::Path::rounded_rectangle(
+                    Point::new(x, y), Size::new(bar_width, bar_height), radius.into(),
+                );
+                let mut stroke = canvas::Stroke::default().with_color(color);
+                if sample.minimum {
+                    stroke.line_dash = canvas::LineDash { segments: &[4.0, 3.0], offset: 0 };
+                } else {
+                    let opacity = if sample.estimated { 0.45 } else { 0.72 };
+                    frame.fill(&path, Color { a: opacity, ..color });
+                }
+                frame.stroke(&path, stroke);
+            }
+        })]
+    }
 }
 
 fn legend(metric: DailyMetric, language: &str, has_solar: bool) -> cosmic::Element<'static, Message> {
     let color = metric.color();
-    let rgb = u32::from_str_radix(&color[1..], 16).unwrap_or_default();
     let swatch = widget::container(widget::Space::new())
         .width(12)
         .height(8)
-        .style(move |_| widget::container::Style::default().background(cosmic::iced::Color::from_rgb8(
-            (rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8,
-        )));
+        .style(move |_| widget::container::Style::default().background(color));
     widget::Row::new().spacing(6).align_y(Alignment::Center)
         .push(swatch)
         .push(widget::text::caption(metric.title(language, has_solar)))
         .into()
 }
 
-fn graph(metric: DailyMetric, values: Series, language: &str, today: NaiveDate, large: bool, group: Option<&str>) -> cosmic::Element<'static, Message> {
+fn graph(metric: DailyMetric, values: Series, language: &str, today: NaiveDate, large: bool) -> cosmic::Element<'static, Message> {
     let height = if large { 280 } else { 92 };
     let limit = ceiling(&values);
     let mut ticks = widget::Column::new().width(Length::Fixed(if large { 62.0 } else { 40.0 })).height(height);
@@ -208,10 +222,9 @@ fn graph(metric: DailyMetric, values: Series, language: &str, today: NaiveDate, 
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         ticks = ticks.push(widget::text::caption(if limit < 10.0 { format!("{value:.1}") } else { format!("{value:.0}") }));
     }
-    let image = widget::svg(plot(metric, values, large, group))
+    let image = widget::Canvas::new(Plot { metric, values, cache: canvas::Cache::new() })
         .width(Length::Fill)
-        .height(height)
-        .content_fit(cosmic::iced::ContentFit::Fill);
+        .height(height);
     let mut labels = widget::Row::new().width(Length::Fill);
     for date in dates(today) {
         let label = if large {
@@ -237,11 +250,6 @@ pub(super) fn previews(language: &str, history: &DailyEnergy, imports: Option<&B
     };
     let values = metrics.iter().map(|&metric| (metric, series(metric, history, imports, today))).collect();
     preview_rows(language, has_solar, today, values, None)
-}
-
-pub(super) fn retain_group_plots(groups: &[String]) {
-    PLOTS.with(|cache| cache.borrow_mut().retain(|(_, _, group), _|
-        group.as_ref().is_none_or(|name| groups.contains(name))));
 }
 
 pub(super) fn group_previews(language: &str, name: &str, history: &DailyEnergy, today: NaiveDate) -> Option<cosmic::Element<'static, Message>> {
@@ -278,7 +286,7 @@ fn build_previews(language: &str, has_solar: bool, today: NaiveDate, metrics: &[
                 .push(widget::icon::from_name("view-fullscreen-symbolic").size(16));
             let card = widget::Column::new().spacing(6).width(Length::Fill)
                 .push(header)
-                .push(graph(metric, values, language, today, false, group));
+                .push(graph(metric, values, language, today, false));
             row = row.push(widget::button::custom(card)
                 .width(Length::Fill)
                 .padding(spacing.space_xs)
@@ -328,7 +336,7 @@ fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_so
     }
     let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
         .push(widget::text::caption(format!("{} · {}", tr("DAILY ENERGY · LAST 7 DAYS"), metric.unit())))
-        .push(graph(metric, values, language, today, true, selection.group.as_deref()))
+        .push(graph(metric, values, language, today, true))
         .push(legend(metric, language, has_solar))
         .push(stats);
     if values.iter().flatten().any(|v| v.estimated || v.minimum) {
