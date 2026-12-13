@@ -2,7 +2,7 @@
 use super::{Message, cache::DailyEnergy};
 use chrono::{Local, NaiveDate};
 use cosmic::{iced::{Alignment, Length}, widget};
-use std::{cell::RefCell, collections::{BTreeMap, HashMap}, fmt::Write};
+use std::{cell::RefCell, collections::{BTreeMap, HashMap}, fmt::Write, hash::{Hash, Hasher}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DailyMetric {
@@ -32,6 +32,14 @@ pub(super) struct DayValue {
     value: f64,
     minimum: bool,
     estimated: bool,
+}
+
+impl Hash for DayValue {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.value.to_bits().hash(state);
+        self.minimum.hash(state);
+        self.estimated.hash(state);
+    }
 }
 
 impl DayValue {
@@ -227,7 +235,8 @@ pub(super) fn previews(language: &str, history: &DailyEnergy, imports: Option<&B
     } else {
         &[DailyMetric::Home]
     };
-    preview_rows(language, history, imports, has_solar, today, metrics, None)
+    let values = metrics.iter().map(|&metric| (metric, series(metric, history, imports, today))).collect();
+    preview_rows(language, has_solar, today, values, None)
 }
 
 pub(super) fn retain_group_plots(groups: &[String]) {
@@ -236,20 +245,32 @@ pub(super) fn retain_group_plots(groups: &[String]) {
 }
 
 pub(super) fn group_previews(language: &str, name: &str, history: &DailyEnergy, today: NaiveDate) -> Option<cosmic::Element<'static, Message>> {
-    let metrics: Vec<_> = [DailyMetric::GroupUse, DailyMetric::GroupSolar].into_iter()
-        .filter(|&metric| series(metric, history, None, today).iter().any(Option::is_some))
+    let values: Vec<_> = [DailyMetric::GroupUse, DailyMetric::GroupSolar].into_iter()
+        .map(|metric| (metric, series(metric, history, None, today)))
+        .filter(|(_, values)| values.iter().any(Option::is_some))
         .collect();
-    if metrics.is_empty() { return None; }
-    Some(preview_rows(language, history, None, true, today, &metrics, Some(name)))
+    if values.is_empty() { return None; }
+    Some(preview_rows(language, true, today, values, Some(name)))
 }
 
-fn preview_rows(language: &str, history: &DailyEnergy, imports: Option<&BTreeMap<NaiveDate, f64>>, has_solar: bool, today: NaiveDate, metrics: &[DailyMetric], group: Option<&str>) -> cosmic::Element<'static, Message> {
+fn preview_rows(language: &str, has_solar: bool, today: NaiveDate, values: Vec<(DailyMetric, Series)>, group: Option<&str>) -> cosmic::Element<'static, Message> {
+    let spacing = cosmic::theme::spacing();
+    // Native lazy widgets preserve the chart subtree across unrelated applet
+    // updates. The key includes all data, labels and layout dependencies.
+    widget::container(widget::lazy(
+        (language.to_owned(), has_solar, today, values, group.map(str::to_owned), spacing.space_xs, spacing.space_s),
+        |(language, has_solar, today, values, group, _, _)| {
+            build_previews(language, *has_solar, *today, values, group.as_deref())
+        },
+    )).width(Length::Fill).into()
+}
+
+fn build_previews(language: &str, has_solar: bool, today: NaiveDate, metrics: &[(DailyMetric, Series)], group: Option<&str>) -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
     let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
     for pair in metrics.chunks(2) {
         let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-        for &metric in pair {
-            let values = series(metric, history, imports, today);
+        for &(metric, values) in pair {
             let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
                 .push(legend(metric, language, has_solar))
                 .push(widget::Space::new().width(Length::Fill))
@@ -273,6 +294,17 @@ pub(super) fn detail(language: &str, selection: &DailyGraph, history: &DailyEner
     let metric = selection.metric;
     let today = Local::now().date_naive();
     let values = series(metric, history, imports, today);
+    let spacing = cosmic::theme::spacing();
+    widget::container(widget::lazy(
+        (language.to_owned(), selection.clone(), today, has_solar, values, spacing.space_s),
+        |(language, selection, today, has_solar, values, _)| {
+            build_detail(language, selection, *today, *has_solar, *values)
+        },
+    )).width(Length::Fill).into()
+}
+
+fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_solar: bool, values: Series) -> cosmic::Element<'static, Message> {
+    let metric = selection.metric;
     let mut count = 0;
     let mut sum = 0.0;
     let mut min = f64::INFINITY;
