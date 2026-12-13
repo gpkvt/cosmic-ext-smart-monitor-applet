@@ -761,12 +761,29 @@ impl AppModel {
                         .unwrap_or_else(|| "—".into());
                     let motion = if !sensor.reachable {
                         crate::i18n::tr(&self.settings.language, "Unavailable")
+                    } else if sensor.motion_enabled == Some(false) {
+                        crate::i18n::tr(&self.settings.language, "Disabled")
                     } else {
                         match sensor.motion {
                             Some(true) => crate::i18n::tr(&self.settings.language, "Motion detected"),
                             Some(false) => crate::i18n::tr(&self.settings.language, "No motion"),
                             None => crate::i18n::tr(&self.settings.language, "Motion unavailable"),
                         }
+                    };
+                    let toggle: cosmic::Element<'_, Message> = if let Some(id) = &sensor.motion_id {
+                        let toggle = widget::toggler(sensor.motion_enabled.unwrap_or(false));
+                        let toggle = if sensor.reachable && sensor.motion_enabled.is_some()
+                            && !self.hue_loading && !self.hue_pending.contains(id)
+                        {
+                            let id = id.clone();
+                            toggle.on_toggle(move |enabled| Message::SetHueMotionEnabled(id.clone(), enabled))
+                        } else {
+                            toggle
+                        };
+                        widget::container(toggle).padding([0, spacing.space_s, 0, 0])
+                            .width(device_toggle_column_width()).into()
+                    } else {
+                        widget::Space::new().width(device_toggle_column_width()).into()
                     };
                     let heading = widget::Row::new()
                         .spacing(spacing.space_xs)
@@ -808,7 +825,7 @@ impl AppModel {
                                 .width(cosmic::iced::Length::Fixed(90.0))
                                 .align_x(cosmic::iced::Alignment::End),
                         )
-                        .push(widget::Space::new().width(device_toggle_column_width()));
+                        .push(toggle);
                     let mut card = widget::list::list_column()
                         .style(cosmic::theme::Container::Transparent)
                         .list_item_padding([0, 0])
