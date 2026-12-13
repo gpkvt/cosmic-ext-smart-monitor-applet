@@ -285,7 +285,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Read-only cloud sensor", "read-only-cloud-sensor"),
     ("Recent FRITZ!Box requests", "recent-fritz-box-requests"),
     ("Recent HTTP responses, events and export tools", "recent-http-responses-events-and-export-tools"),
-    ("Reducing this limit permanently deletes older daily energy totals.", "daily-energy-retention-warning"),
+    ("Reducing this limit permanently deletes older daily energy totals. Solar input totals are retained for at least 30 days.", "daily-energy-retention-warning"),
     ("Refresh", "refresh"),
     ("Refresh Hue lights", "refresh-hue-lights"),
     ("Refresh now", "refresh-now"),
