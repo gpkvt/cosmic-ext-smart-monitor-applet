@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub const MIN_RETENTION_MINUTES: u32 = 7 * 1440;
 pub const MAX_RETENTION_MINUTES: u32 = 31 * 1440;
+pub(crate) const SOLAR_HEATMAP_DAYS: i64 = 30;
 
 pub fn clamp_retention_minutes(minutes: u32) -> u32 {
     minutes.clamp(MIN_RETENTION_MINUTES, MAX_RETENTION_MINUTES)
@@ -385,13 +386,12 @@ impl EnergyLedger {
         }).collect()
     }
 
-    /// Older days in the current month, excluding the shared seven-day snapshot.
-    pub(crate) fn older_month_solar(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, today: NaiveDate)
+    /// Older days in the rolling solar heatmap, excluding the shared seven-day snapshot.
+    pub(crate) fn older_solar(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, today: NaiveDate)
         -> BTreeMap<NaiveDate, f64> {
-        use chrono::Datelike;
-        let first = today.with_day(1).expect("valid month start");
+        let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
         let last = today - chrono::Duration::days(7);
-        if last < first || inputs.is_empty() { return BTreeMap::new(); }
+        if inputs.is_empty() { return BTreeMap::new(); }
         self.attributed_days(inputs, parents, first, last).into_iter().filter_map(|(date, attributed)| {
             let mut values = attributed.into_iter().filter_map(|(id, wh)| inputs.contains(&id).then_some(wh));
             let total = values.next().map(|first| values.fold(first, |sum, wh| sum + wh))?;
