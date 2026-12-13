@@ -393,7 +393,7 @@ impl AppModel {
                 .push(quick_slider_anchor_labels(["7d", "14d", "31d"]))
                 .push(widget::text::caption(crate::i18n::tr(
                     &self.settings.language,
-                    "Reducing this limit permanently deletes older daily energy totals.",
+                    "Reducing this limit permanently deletes older daily energy totals. Solar input totals are retained for at least 30 days.",
                 )))));
         }
 
