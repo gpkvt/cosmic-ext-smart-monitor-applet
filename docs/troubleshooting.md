@@ -10,6 +10,10 @@
 | Netatmo readings missing | Verify Internet connectivity and OAuth `read_station` scope |
 | Weather unavailable | Check OpenWeatherMap API key and location; core power monitoring remains independent |
 
+## Graphics rendering
+
+The graphical applet enables libcosmic's GPU-accelerated renderer alongside its software renderer. Iced normally tries the GPU backend first and falls back to software rendering if initialization fails. This avoids CPU rasterization of large scrolling popup surfaces on supported graphics drivers. If graphics initialization causes problems, set `ICED_BACKEND=tiny-skia` in the environment of the applet process before it starts to select the software renderer. Headless monitoring does not initialize a graphical renderer.
+
 Journal diagnostics are disabled by default. For troubleshooting, use the diagnostics report in settings or start the executable with `--debug` (also supported with `--headless`). Stop the existing instance before starting a debug instance. To inspect its journal output:
 
 ```bash
