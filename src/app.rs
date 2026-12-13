@@ -884,7 +884,7 @@ impl cosmic::Application for AppModel {
             settings.url = "http://fritz.box".into();
         }
         let mut energy_ledger = crate::energy_ledger::EnergyLedger::load();
-        energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), settings.daily_energy_retention_minutes);
+        energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), settings.daily_energy_retention_minutes, &settings.input_ains);
 
         if setup_assistant {
             settings.settings_section.clear();

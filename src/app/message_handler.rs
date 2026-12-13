@@ -491,7 +491,7 @@ impl AppModel {
                                 }
                             }
                             self.readings = readings;
-                            self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes);
+                            self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes, &self.settings.input_ains);
                             self.energy_ledger.queue_save();
                             // Recalculate from this new ledger snapshot, not from
                             // the previous polling cycle. Discard in-flight older
@@ -1762,7 +1762,7 @@ impl AppModel {
                 let minutes = crate::energy_ledger::clamp_retention_minutes(self.daily_energy_retention_preview);
                 if self.settings.daily_energy_retention_minutes != minutes {
                     self.settings.daily_energy_retention_minutes = minutes;
-                    self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), minutes);
+                    self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), minutes, &self.settings.input_ains);
                     self.energy_ledger.queue_save();
                     self.persist_settings();
                 }

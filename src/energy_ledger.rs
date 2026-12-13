@@ -344,7 +344,7 @@ impl EnergyLedger {
             }
         }
         self.previous = Some(Observation { at, watts, inputs: inputs.clone(), parents: parents.clone() });
-        self.prune(at.date_naive(), i64::from(MAX_RETENTION_MINUTES / 1440));
+        self.prune(at.date_naive(), i64::from(MAX_RETENTION_MINUTES / 1440), inputs);
     }
 
 
@@ -432,16 +432,19 @@ impl EnergyLedger {
         self.flows.get(&today.to_string()).filter(|day| day.parents == *parents).map(|day| (day.output_range, day.input_range)).unwrap_or_default()
     }
 
-    /// Apply the configured retention period to whole calendar days.
-    pub(crate) fn prune_to_retention(&mut self, today: NaiveDate, minutes: u32) {
-        self.prune(today, i64::from(clamp_retention_minutes(minutes).div_ceil(1440)));
+    /// Keep a full solar heatmap independently of the configurable retention period.
+    pub(crate) fn prune_to_retention(&mut self, today: NaiveDate, minutes: u32, inputs: &HashSet<DeviceId>) {
+        self.prune(today, i64::from(clamp_retention_minutes(minutes).div_ceil(1440)), inputs);
     }
 
-    pub(crate) fn prune(&mut self, today: NaiveDate, days: i64) {
-        let first = (today - chrono::Duration::days(days.clamp(1, i64::from(MAX_RETENTION_MINUTES / 1440)) - 1)).to_string();
+    fn prune(&mut self, today: NaiveDate, days: i64, inputs: &HashSet<DeviceId>) {
+        let days = days.clamp(1, i64::from(MAX_RETENTION_MINUTES / 1440));
+        let first = (today - chrono::Duration::days(days - 1)).to_string();
+        let solar_first = (today - chrono::Duration::days(days.max(SOLAR_HEATMAP_DAYS) - 1)).to_string();
         let last = today.to_string();
-        self.meters.retain(|_, records| {
-            records.retain(|date, _| date >= &first && date <= &last);
+        self.meters.retain(|id, records| {
+            let cutoff = if inputs.contains(&DeviceId::parse(id)) { &solar_first } else { &first };
+            records.retain(|date, _| date >= cutoff && date <= &last);
             !records.is_empty()
         });
         self.flows.retain(|date, _| date >= &first && date <= &last);

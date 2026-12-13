@@ -246,7 +246,7 @@ read-only-netatmo-cloud-api-create-an-application-and-generate-a-refresh-token-w
 read-only-cloud-sensor = Cloud-Sensor (nur Lesen)
 recent-fritz-box-requests = Letzte FRITZ!Box-Anfragen
 recent-http-responses-events-and-export-tools = Letzte HTTP-Antworten, Ereignisse und Exportwerkzeuge
-daily-energy-retention-warning = Ein kürzerer Zeitraum löscht ältere Tagesenergiewerte dauerhaft.
+daily-energy-retention-warning = Ein kürzerer Zeitraum löscht ältere Tagesenergiewerte dauerhaft. Solarerträge werden mindestens 30 Tage aufbewahrt.
 refresh = Aktualisieren
 refresh-hue-lights = Hue-Leuchten aktualisieren
 refresh-now = Jetzt aktualisieren
