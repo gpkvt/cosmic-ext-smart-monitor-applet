@@ -1621,6 +1621,7 @@ impl AppModel {
                             sensor.temperature_c = None;
                             sensor.illuminance_lux = None;
                             sensor.motion = None;
+                            sensor.motion_enabled = None;
                         }
                         self.hue_sensor_warning = None;
                         self.hue_error = Some(error);
@@ -1644,10 +1645,30 @@ impl AppModel {
                         id.clone(),
                         on,
                     ),
-                    move |result| cosmic::Action::App(Message::HueLightPowerFinished(id, result)),
+                    move |result| cosmic::Action::App(Message::HueSwitchFinished(id, result)),
                 );
             }
-            Message::HueLightPowerFinished(id, result) => {
+            Message::SetHueMotionEnabled(id, enabled) => {
+                if self.hue_loading || self.hue_pending.contains(&id)
+                    || !self.hue_sensors.iter().any(|sensor| {
+                        sensor.motion_id.as_deref() == Some(id.as_str())
+                            && sensor.reachable && sensor.motion_enabled.is_some()
+                    })
+                {
+                    return Task::none();
+                }
+                self.hue_pending.insert(id.clone());
+                return Task::perform(
+                    crate::hue::set_motion_enabled(
+                        self.settings.hue_bridge_ip.clone(),
+                        self.settings.hue_application_key.clone(),
+                        id.clone(),
+                        enabled,
+                    ),
+                    move |result| cosmic::Action::App(Message::HueSwitchFinished(id, result)),
+                );
+            }
+            Message::HueSwitchFinished(id, result) => {
                 self.hue_pending.remove(&id);
                 match result {
                     Ok(()) => {
@@ -1657,7 +1678,7 @@ impl AppModel {
                             crate::hue::fetch_snapshot(
                                 self.settings.hue_bridge_ip.clone(),
                                 self.settings.hue_application_key.clone(),
-                                false,
+                                true,
                             ),
                             |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
                         );

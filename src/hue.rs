@@ -22,7 +22,7 @@ pub struct HueLight {
     pub reachable: bool,
 }
 
-/// Read-only measurements published by Hue motion/presence sensors.
+/// Measurements and motion-service state published by Hue sensors.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HueSensor {
     /// Stable physical Hue device resource ID (not a power meter AIN).
@@ -31,6 +31,9 @@ pub struct HueSensor {
     pub temperature_c: Option<f64>,
     pub illuminance_lux: Option<f64>,
     pub motion: Option<bool>,
+    /// CLIP motion service ID, distinct from the physical device ID.
+    pub motion_id: Option<String>,
+    pub motion_enabled: Option<bool>,
     pub reachable: bool,
     pub diagnostics: Vec<String>,
 }
@@ -112,7 +115,7 @@ pub async fn discover_bridges() -> Result<Vec<String>, String> {
         .map_err(|error| format!("Hue Bridge discovery task failed: {error}"))?
 }
 
-fn light_id_valid(id: &str) -> bool {
+fn resource_id_valid(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(index, byte)| {
             if matches!(index, 8 | 13 | 18 | 23) {
@@ -215,7 +218,7 @@ fn parse_lights(
         let Some(id) = resource.get("id").and_then(Value::as_str) else {
             continue;
         };
-        if !light_id_valid(id) {
+        if !resource_id_valid(id) {
             continue;
         }
         let owner = resource
@@ -325,7 +328,7 @@ fn parse_sensors(
                 .get("owner")
                 .and_then(|owner| owner.get("rid"))
                 .and_then(Value::as_str)
-                .filter(|id| light_id_valid(id))
+                .filter(|id| resource_id_valid(id))
             else {
                 continue;
             };
@@ -342,16 +345,25 @@ fn parse_sensors(
                     temperature_c: None,
                     illuminance_lux: None,
                     motion: None,
+                    motion_id: None,
+                    motion_enabled: None,
                     reachable,
                     diagnostics: Vec::new(),
                 });
             item.reachable &= reachable;
+            if kind == "motion" {
+                item.motion_id = resource.get("id").and_then(Value::as_str)
+                    .filter(|id| resource_id_valid(id)).map(str::to_owned);
+                item.motion_enabled = resource.get("enabled").and_then(Value::as_bool)
+                    .filter(|_| item.reachable);
+            }
             if !item.reachable {
                 // If Zigbee connectivity is down, any previously parsed feature
                 // becomes unavailable, irrespective of resource enumeration order.
                 item.temperature_c = None;
                 item.illuminance_lux = None;
                 item.motion = None;
+                item.motion_enabled = None;
                 continue;
             }
             match kind {
@@ -404,7 +416,7 @@ fn parse_sensors(
                 "motion" => item.motion.is_none(),
                 _ => false,
             };
-            if missing {
+            if missing && !(kind == "motion" && item.motion_enabled == Some(false)) {
                 let (feature, valid, report, legacy) = match kind {
                     "temperature" => ("temperature", "temperature_valid", "/temperature/temperature_report/temperature", "/temperature/temperature"),
                     "light_level" => ("light", "light_level_valid", "/light/light_level_report/light_level", "/light/light_level"),
@@ -621,17 +633,36 @@ pub async fn set_light_power(
     id: String,
     on: bool,
 ) -> Result<(), String> {
+    set_resource(address, key, "light", id, json!({"on": {"on": on}})).await
+}
+
+pub async fn set_motion_enabled(
+    address: String,
+    key: String,
+    id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    set_resource(address, key, "motion", id, json!({"enabled": enabled})).await
+}
+
+async fn set_resource(
+    address: String,
+    key: String,
+    resource: &str,
+    id: String,
+    payload: Value,
+) -> Result<(), String> {
     if key.trim().is_empty() {
         return Err("Pair the Hue Bridge first".into());
     }
-    if !light_id_valid(&id) {
-        return Err("Invalid Hue light identifier".into());
+    if !resource_id_valid(&id) {
+        return Err(format!("Invalid Hue {resource} identifier"));
     }
     let origin = bridge_origin(&address)?;
     let response = client()?
-        .put(format!("{origin}/clip/v2/resource/light/{id}"))
+        .put(format!("{origin}/clip/v2/resource/{resource}/{id}"))
         .header("hue-application-key", key)
-        .json(&json!({"on": {"on": on}}))
+        .json(&payload)
         .send()
         .await
         .map_err(|error| format!("Hue Bridge switch request failed: {error}"))?

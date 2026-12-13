@@ -1083,6 +1083,8 @@ impl AppModel {
                                 .unwrap_or_else(|| "—".to_string());
                             let motion = if !sensor.reachable {
                                 crate::i18n::tr(&self.settings.language, "Unavailable")
+                            } else if sensor.motion_enabled == Some(false) {
+                                crate::i18n::tr(&self.settings.language, "Disabled")
                             } else {
                                 match sensor.motion {
                                     Some(true) => crate::i18n::tr(&self.settings.language, "Motion detected"),
