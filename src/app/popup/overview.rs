@@ -999,7 +999,6 @@ impl AppModel {
                                 ])
                                 .map(keep_value_unit_together).collect::<Vec<_>>()
                         };
-                        super::super::daily_graphs::retain_group_plots(&self.settings.device_groups);
                         let today = chrono::Local::now().date_naive();
                         for group in &self.live.groups {
                             let expanded = self.settings.expanded_groups.contains(&group.name);
