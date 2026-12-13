@@ -25,7 +25,7 @@ fn swatch(color: Color) -> cosmic::Element<'static, Message> {
 }
 
 fn wh_label(wh: f64) -> String {
-    if wh > 0.0 && wh < 0.5 { "<1".into() } else { format!("{wh:.0}") }
+    if wh > 0.0 && wh < 0.5 { "<1 Wh".into() } else { format!("{wh:.0} Wh") }
 }
 
 pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals)
@@ -44,7 +44,7 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
     let spacing = cosmic::theme::spacing();
     let mut calendar = widget::Column::new().width(Length::Fill).spacing(spacing.space_xxs)
         .push(widget::text::body(tr("Solar production · Last 30 days")))
-        .push(widget::text::caption(format!("{} – {} · Wh", crate::i18n::system_date(first), crate::i18n::system_date(today))));
+        .push(widget::text::caption(format!("{} – {}", crate::i18n::system_date(first), crate::i18n::system_date(today))));
 
     let mut weekdays = widget::Row::new().width(Length::Fill).spacing(spacing.space_xxs);
     let monday = first - chrono::Duration::days(leading as i64);
@@ -84,7 +84,7 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
         for (r, g, b) in SOLAR_COLORS {
             legend = legend.push(swatch(Color::from_rgb8(r, g, b)));
         }
-        legend = legend.push(widget::text::caption(format!("{} Wh", wh_label(maximum))));
+        legend = legend.push(widget::text::caption(wh_label(maximum)));
     }
     calendar = calendar.push(legend)
         .push(widget::text::caption(tr("Colors compare available daily totals with the highest recorded production in the last 30 days. — means no data, not zero. * marks today's total so far.")));
