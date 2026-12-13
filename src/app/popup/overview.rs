@@ -995,6 +995,8 @@ impl AppModel {
                                 ])
                                 .map(keep_value_unit_together).collect::<Vec<_>>()
                         };
+                        super::super::daily_graphs::retain_group_plots(&self.settings.device_groups);
+                        let today = chrono::Local::now().date_naive();
                         for group in &self.live.groups {
                             let expanded = self.settings.expanded_groups.contains(&group.name);
                             let name = if group.name.is_empty() {
@@ -1028,6 +1030,13 @@ impl AppModel {
                                     }
                                     rows = rows.push(row);
                                 }
+                                if let Some(history) = cache.groups.read(&group.name) {
+                                    if let Some(previews) = super::super::daily_graphs::group_previews(
+                                        &self.settings.language, &group.name, &history, today,
+                                    ) {
+                                        rows = rows.push(previews);
+                                    }
+                                }
                             }
                         }
                     }
@@ -1053,9 +1062,6 @@ impl AppModel {
                             .contains("daily-energy-history"),
                         has_input_device,
                         grid_import.as_ref(),
-                        &if self.settings.collapsed_menu_sections.contains("daily-energy-history") {
-                            Vec::new()
-                        } else { cache.groups.read("all").unwrap_or_default() },
                     ),
                 ));
             }
