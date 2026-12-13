@@ -1,0 +1,22 @@
+# Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| Applet missing from panel settings | Confirm the desktop entry is in `/usr/share/applications`; reopen COSMIC Settings or relog |
+| Applet disappears after loading | Reinstall **both** the binary and desktop entry; an old `X-CosmicHoverPopup` entry can cause unexpected synthetic hover clicks |
+| FRITZ!Box connection error | Check URL, authorized Smart Home account, certificate hostname and configured CA |
+| Missing wattage or temperature | Check whether the physical device exposes that measurement; missing is not zero |
+| Hue bridge not found | Rescan via mDNS or enter its private IP; press the bridge link button during pairing |
+| Netatmo readings missing | Verify Internet connectivity and OAuth `read_station` scope |
+| Weather unavailable | Check OpenWeatherMap API key and location; core power monitoring remains independent |
+
+Journal diagnostics are disabled by default. For troubleshooting, use the diagnostics report in settings or start the executable with `--debug` (also supported with `--headless`). Stop the existing instance before starting a debug instance. To inspect its journal output:
+
+```bash
+journalctl -b -t cosmic-smartenergy-monitor -p debug -n 120 --no-pager
+pgrep -af 'cosmic-smartenergy-monitor|cosmic-panel'
+```
+
+An outdated local desktop entry can override a newer system installation. Reinstall the current desktop entry together with the binary.
+
+For updates and help, see [release notes](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/blob/main/CHANGELOG.md) and [report an issue](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/issues). Include relevant versions and redacted diagnostics when reporting a problem.
