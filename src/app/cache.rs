@@ -6,7 +6,6 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 pub(super) type DailyEnergy = Vec<(chrono::NaiveDate, Option<f64>, Option<f64>)>;
-pub(super) type GroupDailyEnergy = Vec<(String, DailyEnergy)>;
 pub(super) type DayTotals = BTreeMap<chrono::NaiveDate, f64>;
 pub(super) type EnergyPair = (Option<f64>, Option<f64>);
 
@@ -63,7 +62,7 @@ impl<T: Clone> IntervalCache<T> {
 #[derive(Debug, Clone, Default)]
 pub struct MenuEnergyCache {
     pub(super) daily: IntervalCache<DailyEnergy>,
-    pub(super) groups: IntervalCache<GroupDailyEnergy>,
+    pub(super) groups: IntervalCache<DailyEnergy>,
     pub(super) flows: IntervalCache<(DayTotals, DayTotals)>,
     pub(super) device: IntervalCache<EnergyPair>,
     pub(super) ranges: IntervalCache<(String, String, String, String)>,
