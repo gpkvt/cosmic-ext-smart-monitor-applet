@@ -1010,8 +1010,9 @@ impl AppModel {
                 self.schedule_settings_save();
             }
             Message::ShowDailyGraph(metric) => {
+                let opening = metric.is_some();
                 self.daily_graph = metric;
-                if metric.is_some() {
+                if opening {
                     return Task::batch([
                         cosmic::iced::widget::scrollable::snap_to(
                             cosmic::iced::widget::Id::new("daily-energy-graph-scroll"),
