@@ -128,6 +128,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("For balcony solar: only simultaneous self-consumption reduces estimated grid imports. Surplus is not credited against later consumption.", "for-balcony-solar-only-simultaneous-self-consumption-reduces-estimated-grid-imports-surplus-is-not-credited-against-later-consumption"),
     ("Forecast data by Open-Meteo", "forecast-data-by-open-meteo"),
     ("Weather image", "weather-image"),
+    ("Open image source", "open-image-source"),
+    ("Click to open image source", "click-to-open-image-source"),
     ("Unsplash License", "unsplash-license"),
     ("Illustrative photo, not a live image.", "weather-image-illustrative"),
     ("Photographer not listed.", "weather-image-photographer-unknown"),
