@@ -2,7 +2,7 @@
 use super::{Message, cache::{DailyEnergy, DayTotals}};
 use chrono::{Datelike, NaiveDate};
 use crate::energy_ledger::SOLAR_HEATMAP_DAYS;
-use cosmic::{iced::{Alignment, Color, Length, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
+use cosmic::{iced::{Alignment, Color, Length, Pixels, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
 
 const SOLAR_COLORS: [(u8, u8, u8); 5] = [
     (28, 72, 49), (42, 105, 61), (61, 143, 77), (91, 174, 88), (151, 213, 108),
@@ -30,21 +30,50 @@ struct Heatmap {
     leading: usize,
     weeks: usize,
     colors: [Color; SOLAR_HEATMAP_DAYS as usize],
+    first: NaiveDate,
+    values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize],
+    no_data: String,
     cache: canvas::Cache<cosmic::Renderer>,
 }
 
+impl Heatmap {
+    fn hovered_day(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
+        let point = cursor.position_in(bounds)?;
+        if bounds.width <= 0.0 || bounds.height <= 0.0 { return None; }
+        let column = (point.x / (bounds.width / self.weeks as f32)) as usize;
+        let row = (point.y / (bounds.height / 7.0)) as usize;
+        if column >= self.weeks || row >= 7 { return None; }
+        let offset = (column * 7 + row).checked_sub(self.leading)?;
+        (offset < self.values.len()).then_some(offset)
+    }
+}
+
 impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Heatmap {
-    type State = ();
+    type State = Option<usize>;
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        _event: &canvas::Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        let hovered = self.hovered_day(bounds, cursor);
+        if *state == hovered { return None; }
+        *state = hovered;
+        // Only redraw locally when entering, leaving or changing a day.
+        Some(canvas::Action::request_redraw())
+    }
 
     fn draw(
         &self,
         _state: &Self::State,
         renderer: &cosmic::Renderer,
-        _theme: &cosmic::Theme,
+        theme: &cosmic::Theme,
         bounds: Rectangle,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<cosmic::Renderer>> {
-        vec![self.cache.draw(renderer, bounds.size(), |frame| {
+        let base = self.cache.draw(renderer, bounds.size(), |frame| {
             let cell_width = frame.width() / self.weeks as f32;
             let cell_height = frame.height() / 7.0;
             let size = Size::new((cell_width - 2.0).max(0.0), (cell_height - 2.0).max(0.0));
@@ -54,7 +83,54 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Heatmap {
                 let y = (slot % 7) as f32 * cell_height + 1.0;
                 frame.fill_rectangle(Point::new(x, y), size, color);
             }
-        })]
+        });
+
+        let Some(offset) = self.hovered_day(bounds, cursor) else { return vec![base]; };
+        // Keep hover geometry separate from the cached annual grid. Place
+        // the tooltip beside the hovered tile, within the canvas bounds.
+        let mut hover = canvas::Frame::new(renderer, bounds.size());
+        let cell_width = bounds.width / self.weeks as f32;
+        let cell_height = bounds.height / 7.0;
+        let slot = self.leading + offset;
+        let tile_x = (slot / 7) as f32 * cell_width;
+        let tile_y = (slot % 7) as f32 * cell_height;
+        let width = 156.0_f32.min(bounds.width);
+        let height = 42.0_f32.min(bounds.height);
+        let x = if tile_x + cell_width + 4.0 + width <= bounds.width {
+            tile_x + cell_width + 4.0
+        } else {
+            (tile_x - width - 4.0).max(0.0)
+        };
+        let y = (tile_y + cell_height / 2.0 - height / 2.0).clamp(0.0, bounds.height - height);
+        let background: Color = theme.cosmic().bg_color().into();
+        let foreground: Color = theme.cosmic().on_bg_color().into();
+        let border = Color { a: 0.5, ..foreground };
+        let path = canvas::Path::rounded_rectangle(Point::new(x, y), Size::new(width, height), 4.0.into());
+        hover.fill(&path, Color { a: 1.0, ..background });
+        hover.stroke(&path, canvas::Stroke::default().with_color(border));
+        hover.stroke_rectangle(
+            Point::new(tile_x + 1.0, tile_y + 1.0),
+            Size::new((cell_width - 2.0).max(0.0), (cell_height - 2.0).max(0.0)),
+            canvas::Stroke::default().with_color(foreground),
+        );
+
+        let date = self.first + chrono::Duration::days(offset as i64);
+        let value = match self.values[offset] {
+            Some(wh) if wh > 0.0 && wh < 0.5 => "<1 Wh".to_owned(),
+            Some(wh) => format!("{wh:.0} Wh"),
+            None => self.no_data.clone(),
+        };
+        for (line, content) in [crate::i18n::system_date(date), value].into_iter().enumerate() {
+            hover.fill_text(canvas::Text {
+                content,
+                position: Point::new(x + 8.0, y + 4.0 + line as f32 * 17.0),
+                size: Pixels(13.0),
+                color: foreground,
+                max_width: (width - 16.0).max(1.0),
+                ..Default::default()
+            });
+        }
+        vec![base, hover.into_geometry()]
     }
 }
 
@@ -124,7 +200,8 @@ fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_
 
     let colors = values.map(|wh| wh.map_or(MISSING_COLOR, |wh| solar_color(wh, maximum)));
     let image = widget::Canvas::new(Heatmap {
-        leading, weeks, colors, cache: canvas::Cache::new(),
+        leading, weeks, colors, first, values, no_data: tr("No data").to_owned(),
+        cache: canvas::Cache::new(),
     }).width(Length::Fill).height(84);
     let weekdays = widget::Column::new().width(40).height(84)
         .push(widget::text::caption(crate::i18n::system_weekday(monday)))
