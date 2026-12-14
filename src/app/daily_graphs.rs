@@ -1,5 +1,6 @@
 //! Seven-day charts use the same calendar totals as the energy table.
-use super::{Message, cache::DailyEnergy};
+use super::{Message, cache::{DailyEnergy, DayTotals}};
+use crate::fritz::{FritzSettings, GraphItem};
 use chrono::{Local, NaiveDate};
 use cosmic::{iced::{Alignment, Color, Length, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
 use std::{collections::BTreeMap, hash::{Hash, Hasher}};
@@ -242,60 +243,108 @@ fn graph(metric: DailyMetric, values: Series, language: &str, today: NaiveDate, 
         .into()
 }
 
-pub(super) fn previews(language: &str, history: &DailyEnergy, imports: Option<&BTreeMap<NaiveDate, f64>>, has_solar: bool, today: NaiveDate) -> cosmic::Element<'static, Message> {
-    let metrics: &[DailyMetric] = if has_solar {
-        &[DailyMetric::Solar, DailyMetric::Home, DailyMetric::Grid, DailyMetric::Ratio]
-    } else {
-        &[DailyMetric::Home]
-    };
-    let values = metrics.iter().map(|&metric| (metric, series(metric, history, imports, today))).collect();
-    preview_rows(language, has_solar, today, values, None)
+fn metric_for(item: GraphItem) -> Option<DailyMetric> {
+    Some(match item {
+        GraphItem::Solar => DailyMetric::Solar,
+        GraphItem::Home => DailyMetric::Home,
+        GraphItem::Grid => DailyMetric::Grid,
+        GraphItem::Ratio => DailyMetric::Ratio,
+        GraphItem::GroupUse => DailyMetric::GroupUse,
+        GraphItem::GroupSolar => DailyMetric::GroupSolar,
+        GraphItem::Heatmap => return None,
+    })
 }
 
-pub(super) fn group_previews(language: &str, name: &str, history: &DailyEnergy, today: NaiveDate) -> Option<cosmic::Element<'static, Message>> {
-    let values: Vec<_> = [DailyMetric::GroupUse, DailyMetric::GroupSolar].into_iter()
-        .map(|metric| (metric, series(metric, history, None, today)))
-        .filter(|(_, values)| values.iter().any(Option::is_some))
-        .collect();
-    if values.is_empty() { return None; }
-    Some(preview_rows(language, true, today, values, Some(name)))
+pub(super) fn move_button(language: &str, group: Option<&str>, item: GraphItem, up: bool, enabled: bool)
+    -> cosmic::Element<'static, Message> {
+    let label = crate::i18n::tr(language, if up { "Move up" } else { "Move down" });
+    let mut button = widget::button::icon(widget::icon::from_name(if up { "go-up-symbolic" } else { "go-down-symbolic" }).size(16))
+        .name(label).tooltip(label).width(24).height(24).padding(4);
+    if enabled { button = button.on_press(Message::MoveGraph(group.map(str::to_owned), item, up)); }
+    button.into()
 }
 
-fn preview_rows(language: &str, has_solar: bool, today: NaiveDate, values: Vec<(DailyMetric, Series)>, group: Option<&str>) -> cosmic::Element<'static, Message> {
+pub(super) fn previews(settings: &FritzSettings, history: &DailyEnergy, imports: Option<&DayTotals>,
+    has_solar: bool, today: NaiveDate, older_solar: &DayTotals) -> cosmic::Element<'static, Message> {
+    let items: Vec<_> = settings.graph_order(None).iter().copied()
+        .filter(|item| has_solar || *item == GraphItem::Home).collect();
     let spacing = cosmic::theme::spacing();
-    // Native lazy widgets preserve the chart subtree across unrelated applet
-    // updates. The key includes all data, labels and layout dependencies.
-    widget::container(widget::lazy(
-        (language.to_owned(), has_solar, today, values, group.map(str::to_owned), spacing.space_xs, spacing.space_s),
-        |(language, has_solar, today, values, group, _, _)| {
-            build_previews(language, *has_solar, *today, values, group.as_deref())
-        },
-    )).width(Length::Fill).into()
-}
-
-fn build_previews(language: &str, has_solar: bool, today: NaiveDate, metrics: &[(DailyMetric, Series)], group: Option<&str>) -> cosmic::Element<'static, Message> {
-    let spacing = cosmic::theme::spacing();
+    let language = &settings.language;
     let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
-    for pair in metrics.chunks(2) {
-        let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-        for &(metric, values) in pair {
-            let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
-                .push(legend(metric, language, has_solar))
-                .push(widget::Space::new().width(Length::Fill))
-                .push(widget::text::body(metric.label(values[6])))
-                .push(widget::icon::from_name("view-fullscreen-symbolic").size(16));
-            let card = widget::Column::new().spacing(6).width(Length::Fill)
-                .push(header)
-                .push(graph(metric, values, language, today, false));
-            row = row.push(widget::button::custom(card)
-                .width(Length::Fill)
-                .padding(spacing.space_xs)
-                .class(cosmic::theme::Button::Text)
-                .on_press(Message::ShowDailyGraph(Some(DailyGraph { metric, group: group.map(str::to_owned) }))));
+    let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+    let mut in_row = 0;
+    for (index, item) in items.iter().copied().enumerate() {
+        let position = (index > 0, index + 1 < items.len());
+        if let Some(metric) = metric_for(item) {
+            row = row.push(preview(language, has_solar, today, metric, series(metric, history, imports, today), None, item, position));
+            in_row += 1;
+            if in_row == 2 {
+                cards = cards.push(row);
+                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+                in_row = 0;
+            }
+        } else {
+            if in_row > 0 {
+                cards = cards.push(row.push(widget::Space::new().width(Length::Fill)));
+                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+                in_row = 0;
+            }
+            cards = cards.push(super::solar_heatmap::view(language, today, history, older_solar, position));
         }
+    }
+    if in_row > 0 {
+        if has_solar { row = row.push(widget::Space::new().width(Length::Fill)); }
         cards = cards.push(row);
     }
     widget::container(cards).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into()
+}
+
+pub(super) fn group_previews(settings: &FritzSettings, name: &str, history: &DailyEnergy, today: NaiveDate)
+    -> Option<cosmic::Element<'static, Message>> {
+    let values: Vec<_> = settings.graph_order(Some(name)).iter().copied()
+        .filter_map(|item| {
+            let metric = metric_for(item)?;
+            let values = series(metric, history, None, today);
+            values.iter().any(Option::is_some).then_some((item, metric, values))
+        }).collect();
+    if values.is_empty() { return None; }
+    let spacing = cosmic::theme::spacing();
+    let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+    for (index, &(item, metric, samples)) in values.iter().enumerate() {
+        row = row.push(preview(&settings.language, true, today, metric, samples, Some(name), item,
+            (index > 0, index + 1 < values.len())));
+    }
+    Some(widget::container(row).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into())
+}
+
+fn preview(language: &str, has_solar: bool, today: NaiveDate, metric: DailyMetric, values: Series,
+    group: Option<&str>, item: GraphItem, position: (bool, bool)) -> cosmic::Element<'static, Message> {
+    let spacing = cosmic::theme::spacing();
+    // Cache each graph independently, including its metric and section identity.
+    widget::container(widget::lazy(
+        (language.to_owned(), has_solar, today, metric, values, group.map(str::to_owned), item, position, spacing.space_xs),
+        |(language, has_solar, today, metric, values, group, item, position, _)| -> cosmic::Element<'static, Message> {
+            let spacing = cosmic::theme::spacing();
+            let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
+                .push(legend(*metric, language, *has_solar))
+                .push(widget::Space::new().width(Length::Fill))
+                .push(widget::text::body(metric.label(values[6])))
+                .push(widget::icon::from_name("view-fullscreen-symbolic").size(16));
+            let content = widget::Column::new().spacing(6).width(Length::Fill)
+                .push(header)
+                .push(graph(*metric, *values, language, *today, false));
+            let card = widget::button::custom(content).width(Length::Fill).padding(spacing.space_xs)
+                .class(cosmic::theme::Button::Text)
+                .on_press(Message::ShowDailyGraph(Some(DailyGraph { metric: *metric, group: group.clone() })));
+            let mut row = widget::Row::new().width(Length::Fill).align_y(Alignment::Center).push(card);
+            if position.0 || position.1 {
+                row = row.push(widget::Column::new()
+                    .push(move_button(language, group.as_deref(), *item, true, position.0))
+                    .push(move_button(language, group.as_deref(), *item, false, position.1)));
+            }
+            row.into()
+        },
+    )).width(Length::Fill).into()
 }
 
 pub(super) fn detail(language: &str, selection: &DailyGraph, history: &DailyEnergy, imports: Option<&BTreeMap<NaiveDate, f64>>, has_solar: bool) -> cosmic::Element<'static, Message> {

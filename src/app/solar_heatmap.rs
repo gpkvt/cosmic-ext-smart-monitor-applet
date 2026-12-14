@@ -2,6 +2,7 @@
 use super::{Message, cache::{DailyEnergy, DayTotals}};
 use chrono::{Datelike, NaiveDate};
 use crate::energy_ledger::SOLAR_HEATMAP_DAYS;
+use crate::fritz::GraphItem;
 use cosmic::{iced::{Alignment, Color, Length, Pixels, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
 
 const SOLAR_COLORS: [(u8, u8, u8); 5] = [
@@ -134,7 +135,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Heatmap {
     }
 }
 
-pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals)
+pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals, position: (bool, bool))
     -> cosmic::Element<'static, Message> {
     let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
     // Hash the actual measurements, preserving the difference between
@@ -156,19 +157,23 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
     }
     let spacing = cosmic::theme::spacing();
     widget::container(widget::lazy(
-        (language.to_owned(), today, values, spacing.space_xxs, spacing.space_xs, spacing.space_s),
-        |(language, today, values, _, _, _)| build_calendar(language, *today, values.map(|value| value.map(f64::from_bits))),
+        (language.to_owned(), today, values, position, spacing.space_xxs, spacing.space_xs, spacing.space_s),
+        |(language, today, values, position, _, _, _)| build_calendar(language, *today, values.map(|value| value.map(f64::from_bits)), *position),
     )).width(Length::Fill).into()
 }
 
-fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize])
+fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize], position: (bool, bool))
     -> cosmic::Element<'static, Message> {
     let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
     let maximum = values.iter().flatten().copied().fold(0.0, f64::max);
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
+    let heading = widget::Row::new().width(Length::Fill).align_y(Alignment::Center)
+        .push(widget::text::body(tr("Solar production · Last 365 days")).width(Length::Fill))
+        .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, true, position.0))
+        .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, false, position.1));
     let mut calendar = widget::Column::new().width(Length::Fill).spacing(spacing.space_xxs)
-        .push(widget::text::body(tr("Solar production · Last 365 days")))
+        .push(heading)
         .push(widget::text::caption(format!("{} – {}", crate::i18n::system_date(first), crate::i18n::system_date(today))));
 
     let leading = first.weekday().num_days_from_monday() as usize;
@@ -229,5 +234,5 @@ fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_
     }
     calendar = calendar.push(legend)
         .push(widget::text::caption(tr("Each tile represents one day, with weeks running left to right and weekdays from Monday to Sunday. Colors compare production with the highest recorded daily total in the last 365 days. Today is included.")));
-    widget::container(calendar).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into()
+    widget::container(calendar).width(Length::Fill).into()
 }

@@ -1035,7 +1035,7 @@ impl AppModel {
                                 }
                                 if let Some(history) = cache.groups.read(&group.name) {
                                     if let Some(previews) = super::super::daily_graphs::group_previews(
-                                        &self.settings.language, &group.name, &history, today,
+                                        &self.settings, &group.name, &history, today,
                                     ) {
                                         rows = rows.push(previews);
                                     }
@@ -1059,7 +1059,7 @@ impl AppModel {
                 menu_cards.push((
                     "5-history".to_string(),
                     daily_energy_history_section(
-                        &self.settings.language,
+                        &self.settings,
                         daily(),
                         self.settings.collapsed_menu_sections
                             .contains("daily-energy-history"),

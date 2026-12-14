@@ -882,6 +882,9 @@ impl AppModel {
                         for group in self.settings.device_group_assignments.values_mut() {
                             if *group == old { *group = new.clone(); }
                         }
+                        if let Some(order) = self.settings.group_graph_orders.remove(&old) {
+                            self.settings.group_graph_orders.insert(new.clone(), order);
+                        }
                         if self.settings.expanded_groups.remove(&old) { self.settings.expanded_groups.insert(new); }
                         self.schedule_settings_save();
                     }
@@ -891,6 +894,7 @@ impl AppModel {
                 self.settings.device_groups.retain(|group| group != &name);
                 self.settings.device_group_assignments.retain(|_, group| group != &name);
                 self.settings.expanded_groups.remove(&name);
+                self.settings.group_graph_orders.remove(&name);
                 self.group_rename_drafts.remove(&name);
                 self.schedule_settings_save();
             }
@@ -1008,6 +1012,11 @@ impl AppModel {
                     crate::fritz::canonical_device_key(&ain),
                 );
                 self.schedule_settings_save();
+            }
+            Message::MoveGraph(group, item, up) => {
+                if self.settings.move_graph_item(group.as_deref(), item, up) {
+                    self.schedule_settings_save();
+                }
             }
             Message::ShowDailyGraph(metric) => {
                 let opening = metric.is_some();

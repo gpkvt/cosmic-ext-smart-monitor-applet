@@ -178,13 +178,14 @@ pub(super) fn format_daily_energy_percentage(input_wh: Option<f64>, output_wh: O
 }
 
 pub(super) fn daily_energy_history_section(
-    language: &str,
+    settings: &FritzSettings,
     history: DailyEnergy,
     collapsed: bool,
     has_input_device: bool,
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
     older_solar: &BTreeMap<chrono::NaiveDate, f64>,
 ) -> cosmic::Element<'static, Message> {
+    let language = &settings.language;
     let today = chrono::Local::now().date_naive();
     let totals = |date| history.iter().find(|(day, _, _)| *day == date)
         .map(|(_, input, output)| (*input, *output)).unwrap_or_default();
@@ -285,11 +286,7 @@ pub(super) fn daily_energy_history_section(
             rows = rows.push(row);
         }
         section = section.push(rows)
-            .push(super::daily_graphs::previews(language, &history, grid_import, has_input_device, today));
-        if has_input_device {
-            section = section.push(widget::divider::horizontal::default())
-                .push(super::solar_heatmap::view(language, today, &history, older_solar));
-        }
+            .push(super::daily_graphs::previews(settings, &history, grid_import, has_input_device, today, older_solar));
     }
     section.into()
 }

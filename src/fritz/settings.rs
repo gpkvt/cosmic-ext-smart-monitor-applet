@@ -3,6 +3,33 @@ use super::{FritzDevice, canonical_device_key, normalize_ain_for_selection};
 use crate::device::DeviceId;
 use std::{collections::{HashMap, HashSet}, env, fs, io::Write};
 
+/// Stable persisted identifiers for the charts within a popup section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GraphItem {
+    Solar,
+    Home,
+    Grid,
+    Ratio,
+    Heatmap,
+    GroupUse,
+    GroupSolar,
+}
+
+impl GraphItem {
+    const DAILY: [Self; 5] = [Self::Solar, Self::Home, Self::Grid, Self::Ratio, Self::Heatmap];
+    const GROUP: [Self; 2] = [Self::GroupUse, Self::GroupSolar];
+
+    fn normalize_order(mut saved: Vec<Self>, defaults: &[Self]) -> Vec<Self> {
+        let mut order = Vec::with_capacity(defaults.len());
+        saved.retain(|item| defaults.contains(item));
+        for item in saved.into_iter().chain(defaults.iter().copied()) {
+            if !order.contains(&item) { order.push(item); }
+        }
+        order
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TemperatureAlertThresholds {
     pub high_c: i16,
@@ -83,6 +110,8 @@ pub struct FritzSettings {
     pub panel_order: Vec<String>,
     pub device_order: Vec<String>,
     pub device_groups: Vec<String>,
+    pub daily_graph_order: Vec<GraphItem>,
+    pub group_graph_orders: std::collections::BTreeMap<String, Vec<GraphItem>>,
     pub expanded_groups: std::collections::BTreeSet<String>,
     pub device_group_assignments: std::collections::BTreeMap<String, String>,
     /// Child meter identity → parent meter identity.
@@ -162,6 +191,8 @@ impl Default for FritzSettings {
             panel_order: default_panel_order(),
             device_order: Vec::new(),
             device_groups: Vec::new(),
+            daily_graph_order: GraphItem::DAILY.to_vec(),
+            group_graph_orders: Default::default(),
             expanded_groups: Default::default(),
             device_group_assignments: Default::default(),
             device_parents: Default::default(),
@@ -452,6 +483,25 @@ fn parse_device_parents(value: &str) -> std::collections::BTreeMap<String, Strin
 }
 
 impl FritzSettings {
+    pub(crate) fn graph_order(&self, group: Option<&str>) -> &[GraphItem] {
+        match group {
+            Some(name) => self.group_graph_orders.get(name).map(Vec::as_slice).unwrap_or(&GraphItem::GROUP),
+            None => &self.daily_graph_order,
+        }
+    }
+
+    pub(crate) fn move_graph_item(&mut self, group: Option<&str>, item: GraphItem, up: bool) -> bool {
+        let order = match group {
+            Some(name) => self.group_graph_orders.entry(name.to_owned()).or_insert_with(|| GraphItem::GROUP.to_vec()),
+            None => &mut self.daily_graph_order,
+        };
+        let Some(index) = order.iter().position(|saved| *saved == item) else { return false; };
+        let target = if up { index.checked_sub(1) } else { (index + 1 < order.len()).then_some(index + 1) };
+        let Some(target) = target else { return false; };
+        order.swap(index, target);
+        true
+    }
+
     pub(crate) fn can_assign_parent(&self, child: &str, parent: &str) -> bool {
         can_link(&self.device_parents, child, parent)
             && self.input_ains.contains(&DeviceId::parse(child)) == self.input_ains.contains(&DeviceId::parse(parent))
@@ -624,6 +674,11 @@ impl FritzSettings {
             panel_order: parse_panel_order(&get("PANEL_ORDER").replace("indoor-humidity", "humidity").replace("outdoor-humidity", "humidity")),
             device_order: parse_device_order(&get("DEVICE_ORDER")),
             device_groups: serde_json::from_str(&get("DEVICE_GROUPS")).unwrap_or_default(),
+            daily_graph_order: GraphItem::normalize_order(
+                serde_json::from_str(&get("DAILY_GRAPH_ORDER")).unwrap_or_default(), &GraphItem::DAILY),
+            group_graph_orders: serde_json::from_str::<std::collections::BTreeMap<String, Vec<GraphItem>>>(&get("GROUP_GRAPH_ORDERS"))
+                .unwrap_or_default().into_iter()
+                .map(|(name, order)| (name, GraphItem::normalize_order(order, &GraphItem::GROUP))).collect(),
             expanded_groups: serde_json::from_str(&get("EXPANDED_GROUPS")).unwrap_or_default(),
             device_group_assignments: serde_json::from_str(&get("DEVICE_GROUP_ASSIGNMENTS")).unwrap_or_default(),
             device_parents: parse_device_parents(&get("DEVICE_PARENTS")),
@@ -852,6 +907,9 @@ impl FritzSettings {
         contents.push_str(&format!("DEVICE_GROUPS={}\nDEVICE_GROUP_ASSIGNMENTS={}\n",
             serde_json::to_string(&self.device_groups).map_err(|error| error.to_string())?,
             serde_json::to_string(&self.device_group_assignments).map_err(|error| error.to_string())?));
+        contents.push_str(&format!("DAILY_GRAPH_ORDER={}\nGROUP_GRAPH_ORDERS={}\n",
+            serde_json::to_string(&self.daily_graph_order).map_err(|error| error.to_string())?,
+            serde_json::to_string(&self.group_graph_orders).map_err(|error| error.to_string())?));
         contents.push_str(&format!("DEVICE_PARENTS={}\n", serde_json::to_string(&self.device_parents).map_err(|error| error.to_string())?));
         contents.push_str(&format!("NOTIFICATIONS_MUTED={}\n", self.notifications_muted));
         contents.push_str(&format!(
