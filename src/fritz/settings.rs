@@ -3,10 +3,11 @@ use super::{FritzDevice, canonical_device_key, normalize_ain_for_selection};
 use crate::device::DeviceId;
 use std::{collections::{HashMap, HashSet}, env, fs, io::Write};
 
-/// Stable persisted identifiers for the charts within a popup section.
+/// Stable persisted identifiers for the energy displays within a popup section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum GraphItem {
+    Table,
     Solar,
     Home,
     Grid,
@@ -17,12 +18,21 @@ pub enum GraphItem {
 }
 
 impl GraphItem {
-    const DAILY: [Self; 5] = [Self::Solar, Self::Home, Self::Grid, Self::Ratio, Self::Heatmap];
+    const DAILY: [Self; 6] = [Self::Table, Self::Solar, Self::Home, Self::Grid, Self::Ratio, Self::Heatmap];
     const GROUP: [Self; 2] = [Self::GroupUse, Self::GroupSolar];
+
+    pub(crate) fn visible_in_daily(self, has_solar: bool) -> bool {
+        has_solar || matches!(self, Self::Table | Self::Home)
+    }
 
     fn normalize_order(mut saved: Vec<Self>, defaults: &[Self]) -> Vec<Self> {
         let mut order = Vec::with_capacity(defaults.len());
         saved.retain(|item| defaults.contains(item));
+        // A newly orderable table starts in its original position, without
+        // disturbing any previously saved chart order.
+        if defaults.contains(&Self::Table) && !saved.contains(&Self::Table) {
+            saved.insert(0, Self::Table);
+        }
         for item in saved.into_iter().chain(defaults.iter().copied()) {
             if !order.contains(&item) { order.push(item); }
         }
@@ -491,12 +501,18 @@ impl FritzSettings {
     }
 
     pub(crate) fn move_graph_item(&mut self, group: Option<&str>, item: GraphItem, up: bool) -> bool {
+        let has_solar = crate::energy::has_input_device(self);
+        let visible = |item: GraphItem| group.is_some() || item.visible_in_daily(has_solar);
         let order = match group {
             Some(name) => self.group_graph_orders.entry(name.to_owned()).or_insert_with(|| GraphItem::GROUP.to_vec()),
             None => &mut self.daily_graph_order,
         };
-        let Some(index) = order.iter().position(|saved| *saved == item) else { return false; };
-        let target = if up { index.checked_sub(1) } else { (index + 1 < order.len()).then_some(index + 1) };
+        let Some(index) = order.iter().position(|saved| *saved == item && visible(*saved)) else { return false; };
+        let target = if up {
+            (0..index).rev().find(|&i| visible(order[i]))
+        } else {
+            (index + 1..order.len()).find(|&i| visible(order[i]))
+        };
         let Some(target) = target else { return false; };
         order.swap(index, target);
         true
