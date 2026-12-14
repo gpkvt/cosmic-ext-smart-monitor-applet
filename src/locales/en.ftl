@@ -493,5 +493,8 @@ graph-explanation-group-solar = Each bar shows the daily solar energy generated 
 solar-production-last-365-days = Solar production · Last 365 days
 
 solar-low-production = Low production
+solar-high-production = High production
+solar-zero-production = Zero production
+solar-no-data = No data
 
-solar-heatmap-explanation = Colors compare available daily totals with the highest recorded production in the last 365 days. — means no data, not zero. * marks today's total so far.
+solar-heatmap-explanation = Each tile represents one day, with weeks running left to right and weekdays from Monday to Sunday. Colors compare production with the highest recorded daily total in the last 365 days. Today is included.

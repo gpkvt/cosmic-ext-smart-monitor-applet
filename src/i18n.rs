@@ -15,7 +15,7 @@ pub(crate) fn system_weekday(date: chrono::NaiveDate) -> String {
 }
 
 pub(crate) fn system_month(date: chrono::NaiveDate) -> String {
-    system_calendar_label(date, c"%B %Y", "%B %Y")
+    system_calendar_label(date, c"%b", "%b")
 }
 
 fn system_calendar_label(date: chrono::NaiveDate, format: &std::ffi::CStr, fallback: &str) -> String {
