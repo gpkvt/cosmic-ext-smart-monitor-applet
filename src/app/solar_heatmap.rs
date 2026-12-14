@@ -34,13 +34,20 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
     // Hash the actual measurements, preserving the difference between
     // missing and zero. Date formatting and widget construction run only
     // when the measurements, day, language or spacing change.
-    let values: [Option<u64>; SOLAR_HEATMAP_DAYS as usize] = std::array::from_fn(|offset| {
-        let date = first + chrono::Duration::days(offset as i64);
-        history.iter().find(|(day, _, _)| *day == date)
-            .map_or_else(|| older.get(&date).copied(), |(_, solar, _)| *solar)
-            .filter(|wh| wh.is_finite() && *wh >= 0.0)
-            .map(f64::to_bits)
-    });
+    let mut values = [None; SOLAR_HEATMAP_DAYS as usize];
+    let mut insert = |date: NaiveDate, wh: Option<f64>| {
+        let offset = date.signed_duration_since(first).num_days();
+        if (0..SOLAR_HEATMAP_DAYS).contains(&offset) {
+            values[offset as usize] = wh.filter(|wh| wh.is_finite() && *wh >= 0.0)
+                .map(f64::to_bits);
+        }
+    };
+    for (&date, &wh) in older {
+        insert(date, Some(wh));
+    }
+    for &(date, solar, _) in history {
+        insert(date, solar);
+    }
     let spacing = cosmic::theme::spacing();
     widget::container(widget::lazy(
         (language.to_owned(), today, values, spacing.space_xxs, spacing.space_xs, spacing.space_s),
@@ -51,42 +58,57 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
 fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize])
     -> cosmic::Element<'static, Message> {
     let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
-    let count = values.len();
-    let leading = first.weekday().num_days_from_monday() as usize;
     let maximum = values.iter().flatten().copied().fold(0.0, f64::max);
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
     let mut calendar = widget::Column::new().width(Length::Fill).spacing(spacing.space_xxs)
-        .push(widget::text::body(tr("Solar production · Last 30 days")))
+        .push(widget::text::body(tr("Solar production · Last 365 days")))
         .push(widget::text::caption(format!("{} – {}", crate::i18n::system_date(first), crate::i18n::system_date(today))));
 
-    let mut weekdays = widget::Row::new().width(Length::Fill).spacing(spacing.space_xxs);
-    let monday = first - chrono::Duration::days(leading as i64);
-    for column in 0..7 {
-        weekdays = weekdays.push(widget::text::caption(crate::i18n::system_weekday(monday + chrono::Duration::days(column)))
-            .width(Length::Fill).align_x(Alignment::Center));
-    }
-    calendar = calendar.push(weekdays);
+    // Show complete month boundaries, newest month first, without changing
+    // the shared annual color scale or the seven-column calendar layout.
+    let mut month_end = values.len();
+    while month_end > 0 {
+        let last = first + chrono::Duration::days((month_end - 1) as i64);
+        let month_start = month_end.saturating_sub(last.day() as usize);
+        let start = first + chrono::Duration::days(month_start as i64);
+        let count = month_end - month_start;
+        let leading = start.weekday().num_days_from_monday() as usize;
+        let monday = start - chrono::Duration::days(leading as i64);
 
-    for week in 0..(leading + count).div_ceil(7) {
-        let mut row = widget::Row::new().width(Length::Fill).spacing(spacing.space_xxs);
+        calendar = calendar.push(widget::text::body(crate::i18n::system_month(start)));
+        let mut weekdays = widget::Row::new().width(Length::Fill).spacing(spacing.space_xxs);
         for column in 0..7 {
-            let slot = week * 7 + column;
-            if slot < leading || slot >= leading + count {
-                row = row.push(widget::Space::new().width(Length::Fill));
-                continue;
-            }
-            let date = first + chrono::Duration::days((slot - leading) as i64);
-            let wh = values[slot - leading];
-            let day = if date == today { format!("{}*", date.day()) } else { date.day().to_string() };
-            let label = wh.map(wh_label).unwrap_or_else(|| "—".into());
-            let color = wh.map_or(Color::TRANSPARENT, |wh| solar_color(wh, maximum));
-            row = row.push(widget::Column::new().width(Length::Fill).spacing(2)
-                .push(widget::text::caption(day).width(Length::Fill).align_x(Alignment::Center))
-                .push(swatch(color))
-                .push(widget::text::caption(label).width(Length::Fill).align_x(Alignment::Center)));
+            weekdays = weekdays.push(widget::text::caption(crate::i18n::system_weekday(monday + chrono::Duration::days(column)))
+                .width(Length::Fill).align_x(Alignment::Center));
         }
-        calendar = calendar.push(row);
+        calendar = calendar.push(weekdays);
+
+        for week in 0..(leading + count).div_ceil(7) {
+            let mut row = widget::Row::new().width(Length::Fill).spacing(spacing.space_xxs);
+            for column in 0..7 {
+                let slot = week * 7 + column;
+                if slot < leading || slot >= leading + count {
+                    row = row.push(widget::Space::new().width(Length::Fill));
+                    continue;
+                }
+                let index = month_start + slot - leading;
+                let date = first + chrono::Duration::days(index as i64);
+                let wh = values[index];
+                let day = if date == today { format!("{}*", date.day()) } else { date.day().to_string() };
+                let label = wh.map(wh_label).unwrap_or_else(|| "—".into());
+                let color = wh.map_or(Color::TRANSPARENT, |wh| solar_color(wh, maximum));
+                row = row.push(widget::Column::new().width(Length::Fill).spacing(2)
+                    .push(widget::text::caption(day).width(Length::Fill).align_x(Alignment::Center))
+                    .push(swatch(color))
+                    .push(widget::text::caption(label).width(Length::Fill).align_x(Alignment::Center)));
+            }
+            calendar = calendar.push(row);
+        }
+        month_end = month_start;
+        if month_end > 0 {
+            calendar = calendar.push(widget::divider::horizontal::default());
+        }
     }
 
     let mut legend = widget::Row::new().width(Length::Fill).spacing(spacing.space_xxs).align_y(Alignment::Center)
@@ -101,6 +123,6 @@ fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_
         legend = legend.push(widget::text::caption(wh_label(maximum)));
     }
     calendar = calendar.push(legend)
-        .push(widget::text::caption(tr("Colors compare available daily totals with the highest recorded production in the last 30 days. — means no data, not zero. * marks today's total so far.")));
+        .push(widget::text::caption(tr("Colors compare available daily totals with the highest recorded production in the last 365 days. — means no data, not zero. * marks today's total so far.")));
     widget::container(calendar).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into()
 }

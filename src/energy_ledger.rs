@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub const MIN_RETENTION_MINUTES: u32 = 7 * 1440;
 pub const MAX_RETENTION_MINUTES: u32 = 31 * 1440;
-pub(crate) const SOLAR_HEATMAP_DAYS: i64 = 30;
+pub(crate) const SOLAR_HEATMAP_DAYS: i64 = 365;
 
 pub fn clamp_retention_minutes(minutes: u32) -> u32 {
     minutes.clamp(MIN_RETENTION_MINUTES, MAX_RETENTION_MINUTES)

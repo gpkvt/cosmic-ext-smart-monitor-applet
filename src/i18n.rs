@@ -14,6 +14,10 @@ pub(crate) fn system_weekday(date: chrono::NaiveDate) -> String {
     system_calendar_label(date, c"%a", "%a")
 }
 
+pub(crate) fn system_month(date: chrono::NaiveDate) -> String {
+    system_calendar_label(date, c"%B %Y", "%B %Y")
+}
+
 fn system_calendar_label(date: chrono::NaiveDate, format: &std::ffi::CStr, fallback: &str) -> String {
     format_date_in_locale(date, c"", format)
         .or_else(|| format_date_in_locale(date, c"C", format))
