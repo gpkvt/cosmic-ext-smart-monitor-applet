@@ -499,3 +499,8 @@ solar-zero-production = Kein Ertrag
 solar-no-data = Keine Daten
 
 solar-heatmap-explanation = Jedes Feld steht für einen Tag. Die Wochen verlaufen von links nach rechts, die Wochentage von Montag bis Sonntag. Die Farben vergleichen den Ertrag mit dem höchsten erfassten Tagesertrag der letzten 365 Tage. Der heutige Tag ist enthalten.
+
+weather-image = Wetterbild
+unsplash-license = Unsplash-Lizenz
+weather-image-illustrative = Beispielfoto, kein Livebild.
+weather-image-photographer-unknown = Fotograf nicht angegeben.

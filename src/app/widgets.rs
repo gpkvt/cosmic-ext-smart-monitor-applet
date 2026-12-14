@@ -76,6 +76,44 @@ pub(super) fn popup_section_heading<'a>(
     .into()
 }
 
+// The index selects the bundled handle; the second value is the upstream JPEG number.
+fn weather_photo(icon_code: &str) -> Option<(usize, u8)> {
+    Some(match icon_code {
+        "01d" => (0, 18),
+        "01n" => (1, 1),
+        "02d" => (2, 16),
+        "02n" | "03n" => (3, 8),
+        "03d" => (4, 17),
+        "04d" | "04n" => (5, 5),
+        "09d" | "09n" | "10d" | "10n" => (6, 4),
+        "11d" | "11n" => (7, 3),
+        "13d" | "13n" => (8, 7),
+        "50d" | "50n" => (9, 2),
+        _ => return None,
+    })
+}
+
+pub(super) fn weather_image_info(
+    icon_code: &str,
+    language: &str,
+) -> Option<cosmic::Element<'static, Message>> {
+    let (_, original) = weather_photo(icon_code)?;
+    let tr = |key| crate::i18n::tr(language, key);
+    let spacing = cosmic::theme::spacing();
+    Some(widget::tooltip(
+        widget::container(widget::icon::from_name("dialog-information-symbolic").size(16))
+            .padding(spacing.space_xxxs),
+        widget::Column::new()
+            .spacing(spacing.space_xxxs)
+            .push(widget::text::body(tr("Weather image")))
+            .push(widget::text::caption(format!("Unsplash / FluentWeather · {original}.jpg")))
+            .push(widget::text::caption(tr("Unsplash License")))
+            .push(widget::text::caption(tr("Illustrative photo, not a live image.")))
+            .push(widget::text::caption(tr("Photographer not listed."))),
+        widget::tooltip::Position::Bottom,
+    ).into())
+}
+
 /// Display a locally bundled, translucent weather photograph behind the controls.
 /// Reuse image handles across views and select from the last weather snapshot.
 pub(super) fn weather_background<'a>(
@@ -98,19 +136,7 @@ pub(super) fn weather_background<'a>(
             &include_bytes!("../../assets/weather/fog.jpg")[..],
         ].map(widget::image::Handle::from_bytes)
     });
-    let index = match icon_code {
-        "01d" => 0,
-        "01n" => 1,
-        "02d" => 2,
-        "02n" | "03n" => 3,
-        "03d" => 4,
-        "04d" | "04n" => 5,
-        "09d" | "09n" | "10d" | "10n" => 6,
-        "11d" | "11n" => 7,
-        "13d" | "13n" => 8,
-        "50d" | "50n" => 9,
-        _ => return content,
-    };
+    let Some((index, _)) = weather_photo(icon_code) else { return content; };
     let background = widget::image(PHOTOS[index].clone())
         .width(Length::Fill)
         .height(Length::Fill)
