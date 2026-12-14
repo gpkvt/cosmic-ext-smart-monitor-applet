@@ -264,6 +264,7 @@ pub enum Message {
     ToggleDeviceDetails(String),
     ToggleMenuSection(String),
     ShowDailyGraph(Option<daily_graphs::DailyGraph>),
+    MoveGraph(Option<String>, crate::fritz::GraphItem, bool),
     MoveMenuElement(&'static str, bool),
     ToggleMenuElementVisibility(&'static str, bool),
     TogglePanelItemVisibility(&'static str, bool),

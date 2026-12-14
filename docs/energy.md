@@ -6,7 +6,7 @@ Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate prod
 
 ## Daily energy graphs
 
-The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the generation-to-consumption ratio. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The ratio is not the fraction of consumption supplied by solar.
+The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the generation-to-consumption ratio. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Use the up/down arrows to change the order of the graphs and solar heatmap within this section. The heatmap stays full-width and the order is saved. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The ratio is not the fraction of consumption supplied by solar.
 
 ## Solar heatmap · Last 365 days
 
@@ -18,7 +18,7 @@ The heatmap uses retained daily energy records, including native counters where 
 
 Create named groups in Settings → Groups / Rooms and assign devices. The popup shows summed available power and average environmental measurements. Expand a group to view its members. A `~` marks a potentially incomplete power total. Groups do not change the global energy calculations.
 
-Expand a room to see its available seven-day consumption and solar generation graphs below its members. Click a preview for a detailed view. Historical energy uses current group assignments and meter relationships; unavailable metrics are omitted. Environmental readings are live values, not historical graphs.
+Expand a room to see its available seven-day consumption and solar generation graphs below its members. Click a preview for a detailed view. Where both graphs are available, use the arrows to reorder them independently for each room or group. Historical energy uses current group assignments and meter relationships; unavailable metrics are omitted. Environmental readings are live values, not historical graphs.
 
 ## Device relationships
 
