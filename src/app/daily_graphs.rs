@@ -2,7 +2,7 @@
 use super::{Message, cache::{DailyEnergy, DayTotals}};
 use crate::fritz::{FritzSettings, GraphItem};
 use chrono::{Local, NaiveDate};
-use cosmic::{iced::{Alignment, Color, Length, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
+use cosmic::{iced::{Alignment, Color, Length, Pixels, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
 use std::{collections::BTreeMap, hash::{Hash, Hasher}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -146,27 +146,61 @@ fn ceiling(values: &Series) -> f64 {
     (max / magnitude).ceil() * magnitude
 }
 
+fn bar_height(value: f64, limit: f64, height: f32) -> f32 {
+    (value / limit * f64::from(height - 2.0))
+        .clamp(1.0, f64::from((height - 2.0).max(1.0))) as f32
+}
+
+struct HoverLabels {
+    title: &'static str,
+    days: [(String, String); 7],
+}
+
 // Draw directly through Iced geometry rather than rasterizing translucent
 // SVGs. This keeps the original bar styling on both rendering backends.
 // The lazy graph subtree owns the cache, so scrolling only reuses geometry.
 struct Plot {
     metric: DailyMetric,
     values: Series,
+    hover: Option<HoverLabels>,
     cache: canvas::Cache<cosmic::Renderer>,
 }
 
+impl Plot {
+    fn hovered_day(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
+        self.hover.as_ref()?;
+        if bounds.width <= 0.0 || bounds.height <= 0.0 { return None; }
+        let point = cursor.position_in(bounds)?;
+        Some(((point.x / bounds.width * self.values.len() as f32) as usize).min(self.values.len() - 1))
+    }
+}
+
 impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
-    type State = ();
+    type State = Option<usize>;
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        _event: &canvas::Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        let hovered = self.hovered_day(bounds, cursor);
+        if *state == hovered { return None; }
+        *state = hovered;
+        // Hover never publishes an app message or invalidates the bar cache.
+        Some(canvas::Action::request_redraw())
+    }
 
     fn draw(
         &self,
         _state: &Self::State,
         renderer: &cosmic::Renderer,
-        _theme: &cosmic::Theme,
+        theme: &cosmic::Theme,
         bounds: Rectangle,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<cosmic::Renderer>> {
-        vec![self.cache.draw(renderer, bounds.size(), |frame| {
+        let base = self.cache.draw(renderer, bounds.size(), |frame| {
             let width = frame.width();
             let height = frame.height();
             let color = self.metric.color();
@@ -181,8 +215,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
             let bar_width = cell * 0.64;
             for (i, sample) in self.values.iter().enumerate() {
                 let Some(sample) = sample else { continue; };
-                let bar_height = (sample.value / limit * f64::from(height - 2.0))
-                    .clamp(1.0, f64::from((height - 2.0).max(1.0))) as f32;
+                let bar_height = bar_height(sample.value, limit, height);
                 let x = cell * (i as f32 + 0.5) - bar_width / 2.0;
                 let y = height - 1.0 - bar_height;
                 let radius = 1.0_f32.min(bar_width / 2.0).min(bar_height / 2.0);
@@ -198,7 +231,71 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
                 }
                 frame.stroke(&path, stroke);
             }
-        })]
+        });
+
+        let (Some(labels), Some(index)) = (&self.hover, self.hovered_day(bounds, cursor)) else {
+            return vec![base];
+        };
+        let mut overlay = canvas::Frame::new(renderer, bounds.size());
+        let width = bounds.width;
+        let height = bounds.height;
+        let cell = width / self.values.len() as f32;
+        let center = cell * (index as f32 + 0.5);
+        let foreground: Color = theme.cosmic().on_bg_color().into();
+        let background: Color = theme.cosmic().bg_color().into();
+        let color = self.metric.color();
+        let guide = || {
+            let mut stroke = canvas::Stroke::default().with_color(Color { a: 0.65, ..foreground });
+            stroke.line_dash = canvas::LineDash { segments: &[4.0, 3.0], offset: 0 };
+            stroke
+        };
+
+        // Snap to the entire day's column, even when the value is zero or missing.
+        overlay.fill_rectangle(
+            Point::new(center - cell / 2.0, 0.0), Size::new(cell, height),
+            Color { a: 0.06, ..foreground },
+        );
+        overlay.stroke(&canvas::Path::line(Point::new(center, 0.0), Point::new(center, height)), guide());
+        if let Some(sample) = self.values[index] {
+            let y = height - 1.0 - bar_height(sample.value, ceiling(&self.values), height);
+            overlay.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)), guide());
+            let marker = canvas::Path::circle(Point::new(center, y.clamp(0.0, height)), 3.0);
+            overlay.fill(&marker, color);
+            overlay.stroke(&marker, canvas::Stroke::default().with_color(foreground));
+        }
+
+        // Keep the tooltip inside the graph and away from the selected column
+        // whenever there is room. Its position changes only with the day.
+        let tooltip_width = 210.0_f32.min(width);
+        let tooltip_height = 66.0_f32.min(height);
+        let x = if center + cell / 2.0 + 8.0 + tooltip_width <= width {
+            center + cell / 2.0 + 8.0
+        } else {
+            (center - cell / 2.0 - 8.0 - tooltip_width).max(0.0)
+        };
+        let y = 8.0_f32.min(height - tooltip_height);
+        let panel = canvas::Path::rounded_rectangle(
+            Point::new(x, y), Size::new(tooltip_width, tooltip_height), 4.0.into(),
+        );
+        overlay.fill(&panel, Color { a: 1.0, ..background });
+        overlay.stroke(&panel, canvas::Stroke::default().with_color(Color { a: 0.4, ..foreground }));
+        let (date, value) = &labels.days[index];
+        overlay.fill_rectangle(Point::new(x + 8.0, y + 29.0), Size::new(9.0, 9.0), color);
+        for (text, offset_x, offset_y, size) in [
+            (date.as_str(), 8.0, 5.0, 13.0),
+            (labels.title, 23.0, 25.0, 12.0),
+            (value.as_str(), 23.0, 43.0, 15.0),
+        ] {
+            overlay.fill_text(canvas::Text {
+                content: text.to_owned(),
+                position: Point::new(x + offset_x, y + offset_y),
+                size: Pixels(size),
+                color: foreground,
+                max_width: (tooltip_width - offset_x - 8.0).max(1.0),
+                ..Default::default()
+            });
+        }
+        vec![base, overlay.into_geometry()]
     }
 }
 
@@ -214,7 +311,8 @@ fn legend(metric: DailyMetric, language: &str, has_solar: bool) -> cosmic::Eleme
         .into()
 }
 
-fn graph(metric: DailyMetric, values: Series, language: &str, today: NaiveDate, large: bool) -> cosmic::Element<'static, Message> {
+fn graph(metric: DailyMetric, values: Series, language: &str, today: NaiveDate, hover_title: Option<&'static str>) -> cosmic::Element<'static, Message> {
+    let large = hover_title.is_some();
     let height = if large { 280 } else { 92 };
     let limit = ceiling(&values);
     let mut ticks = widget::Column::new().width(Length::Fixed(if large { 62.0 } else { 40.0 })).height(height);
@@ -223,7 +321,15 @@ fn graph(metric: DailyMetric, values: Series, language: &str, today: NaiveDate, 
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         ticks = ticks.push(widget::text::caption(if limit < 10.0 { format!("{value:.1}") } else { format!("{value:.0}") }));
     }
-    let image = widget::Canvas::new(Plot { metric, values, cache: canvas::Cache::new() })
+    let hover = hover_title.map(|title| HoverLabels {
+        title,
+        days: std::array::from_fn(|i| (
+            crate::i18n::system_date(dates(today)[i]),
+            values[i].map(|v| v.label(metric == DailyMetric::Ratio))
+                .unwrap_or_else(|| crate::i18n::tr(language, "No data").to_owned()),
+        )),
+    });
+    let image = widget::Canvas::new(Plot { metric, values, hover, cache: canvas::Cache::new() })
         .width(Length::Fill)
         .height(height);
     let mut labels = widget::Row::new().width(Length::Fill);
@@ -349,7 +455,7 @@ fn preview(language: &str, has_solar: bool, today: NaiveDate, metric: DailyMetri
                 .push(widget::icon::from_name("view-fullscreen-symbolic").size(16));
             let content = widget::Column::new().spacing(6).width(Length::Fill)
                 .push(header)
-                .push(graph(*metric, *values, language, *today, false));
+                .push(graph(*metric, *values, language, *today, None));
             let card = widget::button::custom(content).width(Length::Fill).padding(spacing.space_xs)
                 .class(cosmic::theme::Button::Text)
                 .on_press(Message::ShowDailyGraph(Some(DailyGraph { metric: *metric, group: group.clone() })));
@@ -402,7 +508,7 @@ fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_so
     }
     let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
         .push(widget::text::caption(format!("{} · {}", tr("DAILY ENERGY · LAST 7 DAYS"), metric.unit())))
-        .push(graph(metric, values, language, today, true))
+        .push(graph(metric, values, language, today, Some(metric.title(language, has_solar))))
         .push(legend(metric, language, has_solar))
         .push(stats);
     if values.iter().flatten().any(|v| v.estimated || v.minimum) {
