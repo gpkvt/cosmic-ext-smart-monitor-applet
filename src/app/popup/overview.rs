@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, weather_background, weather_detail_metric_label, weather_detail_metric, device_sort_header, device_toggle_column_width, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_sort_header, device_toggle_column_width, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -151,10 +151,18 @@ impl AppModel {
             );
             weather_section = weather_section.push(weather_heading);
             if !weather_collapsed {
+                let mut location_row = widget::Row::new()
+                    .spacing(spacing.space_xs)
+                    .align_y(cosmic::iced::Alignment::Center)
+                    .push(widget::text::caption(weather.location_name.clone()))
+                    .push(widget::Space::new().width(cosmic::iced::Length::Fill));
+                if let Some(info) = weather_image_info(&weather.icon_code, &self.settings.language) {
+                    location_row = location_row.push(info);
+                }
                 let weather_content = widget::Column::new()
                     .spacing(spacing.space_s)
                     .width(cosmic::iced::Length::Fill)
-                    .push(widget::text::caption(weather.location_name.clone()))
+                    .push(location_row)
                     .push(date_row)
                     .push(weather_summary)
                     .push(weather_metric_grid);
