@@ -226,12 +226,11 @@ pub(super) fn daily_energy_history_section(
             Message::ToggleMenuSection("daily-energy-history".into()),
         ));
     if !collapsed {
-        let spacing = cosmic::theme::spacing();
         let value_width = cosmic::iced::Length::FillPortion(2);
         let mut header = widget::Row::new()
             .spacing(8)
             .align_y(cosmic::iced::Alignment::Center)
-            .padding([spacing.space_xxs, spacing.space_s])
+            .padding([2, 0])
             .push(widget::text::caption(crate::i18n::tr(language, "DAY")).width(cosmic::iced::Length::FillPortion(3)));
         if has_input_device {
             header = header.push(widget::text::caption(crate::i18n::tr(language, "SOLAR INPUT")).width(value_width).align_x(cosmic::iced::Alignment::End));
@@ -267,7 +266,7 @@ pub(super) fn daily_energy_history_section(
             let mut row = widget::Row::new()
                 .spacing(8)
                 .align_y(cosmic::iced::Alignment::Center)
-                .padding([3, spacing.space_s])
+                .padding([3, 0])
                 .push(widget::text::body(date_label).width(cosmic::iced::Length::FillPortion(3)));
             if has_input_device {
                 row = row.push(widget::text::body(keep_value_unit_together(format_wh(solar_wh))).width(value_width).align_x(cosmic::iced::Alignment::End));
@@ -285,8 +284,9 @@ pub(super) fn daily_energy_history_section(
             }
             rows = rows.push(row);
         }
-        section = section.push(rows)
-            .push(super::daily_graphs::previews(settings, &history, grid_import, has_input_device, today, older_solar));
+        section = section.push(super::daily_graphs::daily_items(
+            settings, &history, grid_import, has_input_device, today, older_solar, rows.into(),
+        ));
     }
     section.into()
 }

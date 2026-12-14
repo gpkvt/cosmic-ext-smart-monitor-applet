@@ -6,7 +6,7 @@ Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate prod
 
 ## Daily energy graphs
 
-The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the generation-to-consumption ratio. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Use the up/down arrows to change the order of the graphs and solar heatmap within this section. The heatmap stays full-width and the order is saved. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The ratio is not the fraction of consumption supplied by solar.
+The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the generation-to-consumption ratio. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Use the up/down arrows to change the order of the value table, individual graphs and solar heatmap within this section. The table and heatmap occupy their own rows; graphs can also be placed above the table. The order is saved. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The ratio is not the fraction of consumption supplied by solar.
 
 ## Solar heatmap · Last 365 days
 

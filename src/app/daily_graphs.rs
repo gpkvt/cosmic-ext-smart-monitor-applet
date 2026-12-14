@@ -251,7 +251,7 @@ fn metric_for(item: GraphItem) -> Option<DailyMetric> {
         GraphItem::Ratio => DailyMetric::Ratio,
         GraphItem::GroupUse => DailyMetric::GroupUse,
         GraphItem::GroupSolar => DailyMetric::GroupSolar,
-        GraphItem::Heatmap => return None,
+        GraphItem::Table | GraphItem::Heatmap => return None,
     })
 }
 
@@ -264,10 +264,12 @@ pub(super) fn move_button(language: &str, group: Option<&str>, item: GraphItem, 
     button.into()
 }
 
-pub(super) fn previews(settings: &FritzSettings, history: &DailyEnergy, imports: Option<&DayTotals>,
-    has_solar: bool, today: NaiveDate, older_solar: &DayTotals) -> cosmic::Element<'static, Message> {
+pub(super) fn daily_items(settings: &FritzSettings, history: &DailyEnergy, imports: Option<&DayTotals>,
+    has_solar: bool, today: NaiveDate, older_solar: &DayTotals,
+    table: cosmic::Element<'static, Message>) -> cosmic::Element<'static, Message> {
     let items: Vec<_> = settings.graph_order(None).iter().copied()
-        .filter(|item| has_solar || *item == GraphItem::Home).collect();
+        .filter(|item| item.visible_in_daily(has_solar)).collect();
+    let mut table = Some(table);
     let spacing = cosmic::theme::spacing();
     let language = &settings.language;
     let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
@@ -285,11 +287,26 @@ pub(super) fn previews(settings: &FritzSettings, history: &DailyEnergy, imports:
             }
         } else {
             if in_row > 0 {
-                cards = cards.push(row.push(widget::Space::new().width(Length::Fill)));
+                if has_solar { row = row.push(widget::Space::new().width(Length::Fill)); }
+                cards = cards.push(row);
                 row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
                 in_row = 0;
             }
-            cards = cards.push(super::solar_heatmap::view(language, today, history, older_solar, position));
+            match item {
+                GraphItem::Table => {
+                    if let Some(table) = table.take() {
+                        cards = cards.push(widget::Row::new().width(Length::Fill).align_y(Alignment::Center)
+                            .push(widget::container(table).width(Length::Fill))
+                            .push(widget::Column::new()
+                                .push(move_button(language, None, item, true, position.0))
+                                .push(move_button(language, None, item, false, position.1))));
+                    }
+                }
+                GraphItem::Heatmap => {
+                    cards = cards.push(super::solar_heatmap::view(language, today, history, older_solar, position));
+                }
+                _ => {}
+            }
         }
     }
     if in_row > 0 {
