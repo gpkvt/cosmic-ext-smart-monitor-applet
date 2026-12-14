@@ -101,7 +101,9 @@ pub(super) fn weather_image_info(
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
     Some(widget::tooltip(
-        widget::container(widget::icon::from_name("dialog-information-symbolic").size(16))
+        widget::button::icon(widget::icon::from_name("dialog-information-symbolic").size(16))
+            .name(tr("Open image source"))
+            .on_press(Message::OpenWeatherImageSource(original))
             .padding(spacing.space_xxxs),
         widget::Column::new()
             .spacing(spacing.space_xxxs)
@@ -109,7 +111,8 @@ pub(super) fn weather_image_info(
             .push(widget::text::caption(format!("Unsplash / FluentWeather · {original}.jpg")))
             .push(widget::text::caption(tr("Unsplash License")))
             .push(widget::text::caption(tr("Illustrative photo, not a live image.")))
-            .push(widget::text::caption(tr("Photographer not listed."))),
+            .push(widget::text::caption(tr("Photographer not listed.")))
+            .push(widget::text::body(tr("Click to open image source"))),
         widget::tooltip::Position::Bottom,
     ).into())
 }

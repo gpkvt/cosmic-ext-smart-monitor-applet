@@ -500,6 +500,8 @@ solar-no-data = No data
 solar-heatmap-explanation = Each tile represents one day, with weeks running left to right and weekdays from Monday to Sunday. Colors compare production with the highest recorded daily total in the last 365 days. Today is included.
 
 weather-image = Weather image
+open-image-source = Open image source
+click-to-open-image-source = Click to open image source
 unsplash-license = Unsplash License
 weather-image-illustrative = Illustrative photo, not a live image.
 weather-image-photographer-unknown = Photographer not listed.

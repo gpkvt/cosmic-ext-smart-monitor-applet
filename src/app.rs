@@ -144,6 +144,8 @@ pub enum SliderTarget {
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
+    OpenWeatherImageSource(u8),
+    WeatherImageSourceOpened(Result<(), String>),
     SliderHovered(SliderTarget),
     SliderExited(SliderTarget),
     SliderArrow(Id, bool),

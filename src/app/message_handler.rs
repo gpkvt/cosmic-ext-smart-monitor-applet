@@ -92,6 +92,26 @@ impl AppModel {
             APPLET_UPDATE_COUNT.fetch_add(1, Ordering::Relaxed);
         }
         match message {
+            Message::OpenWeatherImageSource(original) => {
+                return Task::perform(async move {
+                    let url = format!("https://github.com/Gabboxl/FluentWeather/blob/4e5f4dcf9a1ec7b8d0ab9df64ef42eea4e63559a/FluentWeather/Assets/livetilesbgs/{original}.jpg");
+                    let status = tokio::process::Command::new("xdg-open")
+                        .arg(url)
+                        .status()
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    if status.success() {
+                        Ok(())
+                    } else {
+                        Err(format!("xdg-open exited with {status}"))
+                    }
+                }, |result| cosmic::Action::App(Message::WeatherImageSourceOpened(result)));
+            }
+            Message::WeatherImageSourceOpened(result) => {
+                if let Err(error) = result {
+                    crate::diagnostics::warn(format!("Could not open weather image source: {error}"));
+                }
+            }
             Message::SliderHovered(target) => {
                 self.hovered_slider = Some(target);
             }
