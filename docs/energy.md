@@ -8,11 +8,11 @@ Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate prod
 
 The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the generation-to-consumption ratio. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The ratio is not the fraction of consumption supplied by solar.
 
-## Solar heatmap · Last 30 days
+## Solar heatmap · Last 365 days
 
-When a solar input device is configured, Daily Energy also displays a rolling calendar for the last 30 days, including today. Each day's tile is colored according to its recorded solar energy in Wh, relative to the highest available daily total in that period. Gray with 0 means recorded zero production; a dash means unavailable data. Today's value is the accumulated total so far, not a forecast.
+When a solar input device is configured, Daily Energy also displays a rolling calendar for the last 365 days, including today, grouped by calendar month with the most recent month first. Each day's tile is colored according to its recorded solar energy in Wh, relative to the highest available daily total in that period. Gray with 0 means recorded zero production; a dash means unavailable data. Today's value is the accumulated total so far, not a forecast.
 
-The heatmap uses retained daily energy records, including native counters where available, and respects current input device roles and parent/child relationships. Daily totals for configured solar input meters are always retained for at least 30 days, regardless of the Daily Energy Retention setting. Other meters and grid-flow records follow the configured retention period. Older deleted measurements cannot be recovered unless the integration provides them.
+The heatmap uses retained daily energy records, including native counters where available, and respects current input device roles and parent/child relationships. Daily totals for configured solar input meters are always retained for at least 365 days, regardless of the Daily Energy Retention setting. Other meters and grid-flow records follow the configured retention period. Older deleted measurements cannot be recovered unless the integration provides them.
 
 ## Groups / Rooms
 

@@ -246,7 +246,7 @@ read-only-netatmo-cloud-api-create-an-application-and-generate-a-refresh-token-w
 read-only-cloud-sensor = Cloud-Sensor (nur Lesen)
 recent-fritz-box-requests = Letzte FRITZ!Box-Anfragen
 recent-http-responses-events-and-export-tools = Letzte HTTP-Antworten, Ereignisse und Exportwerkzeuge
-daily-energy-retention-warning = Ein kürzerer Zeitraum löscht ältere Tagesenergiewerte dauerhaft. Solarerträge werden mindestens 30 Tage aufbewahrt.
+daily-energy-retention-warning = Ein kürzerer Zeitraum löscht ältere Tagesenergiewerte dauerhaft. Solarerträge werden mindestens 365 Tage aufbewahrt.
 refresh = Aktualisieren
 refresh-hue-lights = Hue-Leuchten aktualisieren
 refresh-now = Jetzt aktualisieren
@@ -491,8 +491,8 @@ group-energy-use = ENERGIEVERBRAUCH
 graph-explanation-group-use = Jeder Balken zeigt den täglichen Energieverbrauch der messenden Geräte in diesem Raum oder dieser Gruppe in Wattstunden (Wh). Über- und untergeordnete Geräte werden nur einmal gezählt. Historische Summen verwenden die aktuellen Gruppenzuordnungen und enthalten nur verfügbare Messwerte; fehlende Geräte können die Summen unvollständig machen.
 graph-explanation-group-solar = Jeder Balken zeigt den täglichen Solarertrag der messenden Eingangsgeräte in diesem Raum oder dieser Gruppe in Wattstunden (Wh). Historische Summen verwenden die aktuellen Gruppenzuordnungen und enthalten nur verfügbare Messwerte; fehlende Geräte können die Summen unvollständig machen.
 
-solar-production-last-30-days = Solarertrag · Letzte 30 Tage
+solar-production-last-365-days = Solarertrag · Letzte 365 Tage
 
 solar-low-production = Geringer Ertrag
 
-solar-heatmap-explanation = Die Farben vergleichen verfügbare Tageswerte mit dem höchsten erfassten Ertrag der letzten 30 Tage. — bedeutet keine Daten, nicht null. * kennzeichnet den heutigen Ertrag bis jetzt.
+solar-heatmap-explanation = Die Farben vergleichen verfügbare Tageswerte mit dem höchsten erfassten Ertrag der letzten 365 Tage. — bedeutet keine Daten, nicht null. * kennzeichnet den heutigen Ertrag bis jetzt.
