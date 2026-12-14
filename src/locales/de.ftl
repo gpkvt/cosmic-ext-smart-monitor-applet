@@ -494,5 +494,8 @@ graph-explanation-group-solar = Jeder Balken zeigt den täglichen Solarertrag de
 solar-production-last-365-days = Solarertrag · Letzte 365 Tage
 
 solar-low-production = Geringer Ertrag
+solar-high-production = Hoher Ertrag
+solar-zero-production = Kein Ertrag
+solar-no-data = Keine Daten
 
-solar-heatmap-explanation = Die Farben vergleichen verfügbare Tageswerte mit dem höchsten erfassten Ertrag der letzten 365 Tage. — bedeutet keine Daten, nicht null. * kennzeichnet den heutigen Ertrag bis jetzt.
+solar-heatmap-explanation = Jedes Feld steht für einen Tag. Die Wochen verlaufen von links nach rechts, die Wochentage von Montag bis Sonntag. Die Farben vergleichen den Ertrag mit dem höchsten erfassten Tagesertrag der letzten 365 Tage. Der heutige Tag ist enthalten.

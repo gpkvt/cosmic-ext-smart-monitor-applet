@@ -10,7 +10,7 @@ The Daily Energy section displays the last seven calendar days, including today'
 
 ## Solar heatmap · Last 365 days
 
-When a solar input device is configured, Daily Energy also displays a rolling calendar for the last 365 days, including today, grouped by calendar month with the most recent month first. Each day's tile is colored according to its recorded solar energy in Wh, relative to the highest available daily total in that period. Gray with 0 means recorded zero production; a dash means unavailable data. Today's value is the accumulated total so far, not a forecast.
+When a solar input device is configured, Daily Energy displays one compact heatmap for the last 365 days, including today. Weeks run from left to right, with Monday to Sunday from top to bottom. Each day's color indicates its recorded solar energy relative to the highest available daily total in that period. Solid gray indicates recorded zero production; faint gray indicates unavailable data. The heatmap does not display individual numeric values. Today's color reflects the accumulated total so far, not a forecast.
 
 The heatmap uses retained daily energy records, including native counters where available, and respects current input device roles and parent/child relationships. Daily totals for configured solar input meters are always retained for at least 365 days, regardless of the Daily Energy Retention setting. Other meters and grid-flow records follow the configured retention period. Older deleted measurements cannot be recovered unless the integration provides them.
 
