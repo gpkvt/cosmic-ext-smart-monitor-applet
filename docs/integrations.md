@@ -27,3 +27,18 @@ python3 -m venv ~/.local/share/cosmic-smartenergy-monitor/blink-login
 Enter your Blink email, password and verification code in the terminal. The helper does not save the password or verification code. It saves only the renewable session in the owner-only file `~/.config/cosmic_smartenergy_monitor.blink.json`. Python and BlinkPy are not used by the running applet. Keep the session file private.
 
 Then enable **Settings → Connection → Blink → Enable Blink** (or enable Blink in the headless setup wizard). The default refresh is 15 minutes; the minimum automatic interval is five minutes. The applet only requests the inventory when needed by its visible UI, temperature alerts or exporter and does not request images or wake cameras explicitly. If a cloud or authentication error persists, rerun the helper, then choose **Connect / Refresh Blink**. Blink may reject third-party authentication; there is no supported workaround in the applet. Disabling Blink stops polling without deleting the session. To remove the locally stored credentials, disable Blink, stop any headless monitor and delete the session file; revoke the session in your Blink account if appropriate.
+
+## TP-Link Kasa (optional)
+
+Kasa plugs, switches, bulbs and individual power-strip outlets are discovered and controlled over the local network using the optional [python-kasa](https://python-kasa.readthedocs.io/) backend. Compatible Tapo devices may also be discovered. Capabilities depend on hardware and firmware; non-metering devices never contribute zero-watt placeholder readings to energy totals.
+
+Install the backend for the same user running the applet or headless service (Python 3.11 or newer):
+
+```sh
+python3 -m venv ~/.local/share/cosmic-smartenergy-monitor/kasa-venv
+~/.local/share/cosmic-smartenergy-monitor/kasa-venv/bin/pip install 'python-kasa==0.13.0'
+```
+
+In **Settings → Connection**, enable Kasa and enter your TP-Link account email and password if required. Older devices can work without credentials. Select **Settings → Devices → Discover** and choose the devices to monitor. For headless operation, run the usual headless configuration command. Credentials are stored in the existing owner-only settings file, passed to the backend over stdin, and used for local authentication. The separate discovery cache contains connection metadata, not credentials. Run discovery again if device IP addresses change.
+
+Kasa uses the existing device refresh interval and energy ledger; native daily energy is recorded when the device supplies it and its clock is available. Manual refresh attempts to backfill up to seven days on supported meters. The Prometheus source label is `kasa`. Individual outlets are used instead of the power strip's aggregate to avoid double counting. No additional Rust dependencies or cloud polling are required.

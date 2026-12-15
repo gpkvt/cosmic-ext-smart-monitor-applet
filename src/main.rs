@@ -8,6 +8,7 @@ mod fritz;
 mod headless;
 mod headless_setup;
 mod hue;
+mod kasa;
 mod i18n;
 mod netatmo;
 mod monitoring;

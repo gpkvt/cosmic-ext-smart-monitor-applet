@@ -466,4 +466,13 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Grid import is energy drawn from the electricity grid to supply monitored consumption. Solar energy reduces imports only when used at the same time as it is generated; exported surplus cannot offset later consumption. Estimates are marked ≈ and shown with lighter bars. If only daily generation and consumption are known, consumption minus generation (at least zero) is a lower bound marked ≥ and shown with a dashed outline. Actual imports may be higher.", "graph-explanation-grid-import"),
     ("The ratio compares daily solar generation with monitored consumption: generation divided by consumption, multiplied by 100. For example, 600 Wh generated and 1,200 Wh consumed gives 50%. At 100% both totals are equal; above 100% generation exceeds consumption. This is not the actual share of consumption covered by solar, since generation and consumption may occur at different times. The ratio is unavailable if consumption is zero or either total is missing.", "graph-explanation-ratio"),
     ("The graph covers seven calendar days including today. Today's value is the total or ratio so far, not a forecast. A dash means missing data, not zero. Min and Max are the smallest and largest available daily values, Average is their arithmetic mean, and Last is today's value. Missing values and lower bounds are excluded from Min, Average and Max. If estimates are included, these statistics are marked ≈.", "graph-explanation-common"),
+    ("Kasa devices", "kasa-devices"),
+    ("Kasa device", "kasa-device"),
+    ("Enable Kasa", "enable-kasa"),
+    ("Requires the optional python-kasa backend. Discover devices in Settings → Devices.", "kasa-backend-info"),
+    ("TP-Link account email", "tplink-account-email"),
+    ("TP-Link account password", "tplink-account-password"),
+    ("Credentials are used locally; leave empty for older devices.", "kasa-local-credentials"),
+    ("FRITZ! / Tasmota / Kasa", "fritz-tasmota-kasa-refresh"),
+    ("Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…", "searching-fritz-tasmota-kasa-hue"),
 ];

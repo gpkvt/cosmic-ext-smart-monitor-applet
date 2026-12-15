@@ -3,6 +3,7 @@
 pub(crate) enum Provider {
     Fritz,
     Tasmota,
+    Kasa,
     HueLight,
     HueSensor,
     Netatmo,
@@ -20,6 +21,8 @@ impl DeviceId {
         let key = selection_key(value).to_ascii_uppercase();
         let provider = if key.starts_with("TASMOTA") {
             Provider::Tasmota
+        } else if key.starts_with("KASA") {
+            Provider::Kasa
         } else if key.starts_with("HUELIGHT") {
             Provider::HueLight
         } else if key.starts_with("HUESENSOR") {
@@ -54,4 +57,17 @@ pub(crate) fn selection_key(value: &str) -> String {
 
 pub(crate) fn is_tasmota(value: &str) -> bool {
     DeviceId::parse(value).provider == Provider::Tasmota
+}
+
+pub(crate) fn is_fritz(value: &str) -> bool { DeviceId::parse(value).provider == Provider::Fritz }
+pub(crate) fn is_kasa(value: &str) -> bool { DeviceId::parse(value).provider == Provider::Kasa }
+pub(crate) fn power_provider_name(value: &str) -> &'static str {
+    match DeviceId::parse(value).provider {
+        Provider::Tasmota => "Tasmota", Provider::Kasa => "Kasa", _ => "FRITZ!Box",
+    }
+}
+pub(crate) fn power_provider_label(value: &str) -> &'static str {
+    match DeviceId::parse(value).provider {
+        Provider::Tasmota => "Tasmota device", Provider::Kasa => "Kasa device", _ => "FRITZ!Box device",
+    }
 }

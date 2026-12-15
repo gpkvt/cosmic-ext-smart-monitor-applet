@@ -31,7 +31,7 @@ Usage:
   cosmic-smartenergy-monitor --help                Show this help
   cosmic-smartenergy-monitor --version             Show version
 
-Headless mode uses the saved FRITZ!Box, Tasmota, Hue, Blink, Netatmo and weather
+Headless mode uses the saved FRITZ!Box, Tasmota, Kasa, Hue, Blink, Netatmo and weather
 configuration. --headless alone requires the Prometheus exporter to be enabled
 in Settings. --listen overrides the saved endpoint and enables it for this run.
 The endpoint has no authentication or TLS: use loopback or a trusted LAN only.

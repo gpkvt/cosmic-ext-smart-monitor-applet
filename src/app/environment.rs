@@ -133,7 +133,7 @@ pub(super) fn outdoor_air_pollution_metrics(pollution: &AirPollutionData) -> Vec
 
 pub(super) fn panel_sensor_is_selected(settings: &crate::fritz::FritzSettings, entry: &TemperatureEntry) -> bool {
     match DeviceId::parse(&entry.id).provider {
-        Provider::Fritz | Provider::Tasmota => settings.ains.iter().any(|id| {
+        Provider::Fritz | Provider::Tasmota | Provider::Kasa => settings.ains.iter().any(|id| {
             crate::fritz::canonical_device_key(id) == entry.id
         }),
         Provider::HueLight | Provider::HueSensor => hue_device_is_visible(&settings.hidden_hue_devices, &entry.id),

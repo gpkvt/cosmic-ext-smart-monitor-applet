@@ -169,7 +169,7 @@ fn prompt_cloud_refresh(provider: &str, current: u16) -> Result<u16, String> {
 fn prompt_refresh(current: u32) -> Result<u32, String> {
     loop {
         let value = read_answer(&format!(
-            "FRITZ!/Tasmota refresh interval, seconds [10–1800; {current}]: "
+            "FRITZ!/Tasmota/Kasa refresh interval, seconds [10–1800; {current}]: "
         ))?;
         if value.is_empty() {
             return Ok(current);
@@ -221,10 +221,10 @@ fn parse_selection(selection: &str, devices: &[FritzDevice]) -> Result<Vec<Strin
 }
 
 fn discover_and_select(settings: &mut FritzSettings) -> Result<(), String> {
-    if settings.url.is_empty() && settings.tasmota_username.is_empty() {
+    if settings.url.is_empty() && settings.tasmota_username.is_empty() && !settings.kasa_enabled {
         return Ok(());
     }
-    if !confirm("Discover FRITZ!/Tasmota devices now?", true)? {
+    if !confirm("Discover FRITZ!/Tasmota/Kasa devices now?", true)? {
         return Ok(());
     }
     println!("Checking devices on the configured network...");
@@ -303,6 +303,7 @@ pub fn run() -> Result<(), String> {
 
     let first_setup = settings.url.is_empty()
         && settings.tasmota_username.is_empty()
+        && !settings.kasa_enabled
         && settings.hue_bridge_ip.is_empty()
         && settings.netatmo_client_id.is_empty()
         && !settings.blink_enabled;
@@ -334,6 +335,11 @@ pub fn run() -> Result<(), String> {
             prompt_required("Tasmota shared username", &settings.tasmota_username)?;
         settings.tasmota_password =
             prompt_required_secret("Tasmota shared password", &settings.tasmota_password)?;
+    }
+    settings.kasa_enabled = confirm("Configure Kasa devices?", settings.kasa_enabled)?;
+    if settings.kasa_enabled {
+        settings.kasa_username = prompt_value("TP-Link account email (optional for older devices)", &settings.kasa_username)?;
+        settings.kasa_password = prompt_secret("TP-Link account password (optional for older devices)", &settings.kasa_password)?;
     }
     discover_and_select(&mut settings)?;
 
@@ -436,7 +442,7 @@ pub fn run() -> Result<(), String> {
     }
     println!("\nReview:");
     println!(
-        "  Saved FRITZ!/Tasmota device selection: {}",
+        "  Saved FRITZ!/Tasmota/Kasa device selection: {}",
         settings.ains.len()
     );
     println!(

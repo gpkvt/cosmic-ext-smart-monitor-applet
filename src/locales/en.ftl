@@ -522,3 +522,21 @@ blink-battery-voltage = Battery voltage
 blink-battery-low = Low
 blink-battery-ok = OK
 blink-motion-detection = Motion detection
+
+kasa-devices = Kasa devices
+
+kasa-device = Kasa device
+
+enable-kasa = Enable Kasa
+
+kasa-backend-info = Requires the optional python-kasa backend. Discover devices in Settings → Devices.
+
+tplink-account-email = TP-Link account email
+
+tplink-account-password = TP-Link account password
+
+kasa-local-credentials = Credentials are used locally; leave empty for older devices.
+
+fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
+
+searching-fritz-tasmota-kasa-hue = Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…

@@ -351,7 +351,7 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                 .push(widget::text::body(format!(
                     "{} · {}",
-                    crate::i18n::tr(&self.settings.language, "FRITZ! / Tasmota"),
+                    crate::i18n::tr(&self.settings.language, "FRITZ! / Tasmota / Kasa"),
                     format_countdown(u64::from(self.settings.refresh_interval_seconds))
                 )))
                 .push(anchored_settings_slider(self.settings.refresh_interval_seconds as f32, LOCAL_REFRESH_ANCHORS, SliderTarget::DeviceRefresh,
@@ -448,6 +448,17 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Tasmota password")))
                     .push(widget::secure_input(tr("Tasmota password"), &self.settings.tasmota_password, None, true).on_input(Message::TasmotaPasswordChanged))));
+            content = content.push(widget::settings::section().title(tr("Kasa devices"))
+                .add(widget::settings::item::builder(tr("Enable Kasa"))
+                    .description(tr("Requires the optional python-kasa backend. Discover devices in Settings → Devices."))
+                    .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("TP-Link account email")))
+                    .push(widget::text_input(tr("TP-Link account email"), &self.settings.kasa_username).on_input(Message::KasaUsernameChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("TP-Link account password")))
+                    .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
+                .add(widget::text::caption(tr("Credentials are used locally; leave empty for older devices."))));
             content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Pair by pressing its physical link button, then choose Pair. Hue lights provide on/off state, not measured W or temperature."),
@@ -809,7 +820,7 @@ impl AppModel {
             }
             if self.devices_loading {
                 content = content.push(widget::text::caption(
-                    crate::i18n::tr(&self.settings.language, "Searching FRITZ!Box, Tasmota and configured Hue Bridge…"),
+                    crate::i18n::tr(&self.settings.language, "Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…"),
                 ));
             }
             if let Some(status) = &self.settings_status {
@@ -902,8 +913,8 @@ impl AppModel {
                             }
                             let normalized_ain =
                                 crate::fritz::normalize_ain_for_selection(&ain);
-                            let is_tasmota = crate::device::is_tasmota(&ain);
-                            let alert_thresholds = (!is_tasmota)
+                            let is_fritz = crate::device::is_fritz(&ain);
+                            let alert_thresholds = (is_fritz)
                                 .then(|| {
                                     self.settings
                                         .temperature_alerts
@@ -912,7 +923,7 @@ impl AppModel {
                                 })
                                 .flatten();
                             let is_input = self.settings.input_ains.contains(&DeviceId::parse(&normalized_ain));
-                            let is_external_temperature = !is_tasmota
+                            let is_external_temperature = is_fritz
                                 && !self.settings.weather_temperature_ain.is_empty()
                                 && crate::fritz::normalize_ain_for_selection(
                                     &self.settings.weather_temperature_ain,
@@ -920,11 +931,7 @@ impl AppModel {
                             let mut device_row = widget::Column::new()
                                 .spacing(spacing.space_xs)
                                 .push(row)
-                                .push(widget::text::caption(if is_tasmota {
-                                    crate::i18n::tr(&self.settings.language, "Tasmota device")
-                                } else {
-                                    crate::i18n::tr(&self.settings.language, "FRITZ!Box device")
-                                }))
+                                .push(widget::text::caption(crate::i18n::tr(&self.settings.language, crate::device::power_provider_label(&ain))))
                                 .push(widget::settings::item(
                                     crate::i18n::tr(&self.settings.language, "Input device (separate total)"),
                                     widget::toggler(is_input).on_toggle({
@@ -933,7 +940,7 @@ impl AppModel {
                                     }).width(cosmic::iced::Length::Shrink),
                                 ));
                             device_row = device_row.push(self.temperature_location_button(&ain));
-                            if !is_tasmota {
+                            if is_fritz {
                                 device_row = device_row.push(widget::settings::item(
                                     crate::i18n::tr(&self.settings.language, "Weather temperature source"),
                                     widget::toggler(is_external_temperature).on_toggle({
@@ -942,7 +949,7 @@ impl AppModel {
                                     }).width(cosmic::iced::Length::Shrink),
                                 ));
                             }
-                            if !is_tasmota {
+                            if is_fritz {
                                 device_row = device_row.push(temperature_alert_controls(
                                     ain.clone(),
                                     alert_thresholds,
@@ -1222,24 +1229,25 @@ impl AppModel {
                 tr("Live device data"), Message::ToggleDiagnosticReadings(provider));
             content = content
                 .push(action_button("view-refresh-symbolic", tr("Reload now"), Message::Refresh));
-            for (provider, tasmota) in [("FRITZ!Box", false), ("Tasmota", true)] {
+            for provider in ["FRITZ!Box", "Tasmota", "Kasa"] {
+                if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
                 content = content.push(widget::text::title3(provider));
-                let selected = self.settings.ains.iter().filter(|id| crate::device::is_tasmota(id) == tasmota).count();
-                let readings = self.readings.iter().filter(|r| crate::device::is_tasmota(&r.ain) == tasmota).count();
-                let missing = self.missing_device_ains.iter().filter(|id| crate::device::is_tasmota(id) == tasmota).count();
+                let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
+                let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
+                let missing = self.missing_device_ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 content = content.push(widget::text::caption(format!("{}: {selected} · {}: {readings} · {}: {missing}", tr("Configured devices"), tr("Available readings"), tr("Missing devices"))));
-                if !tasmota {
+                if provider == "FRITZ!Box" {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.fritz_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0 || self.fritzbox_system_info.is_some());
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
-                if tasmota && selected > 0 {
+                if provider == "Tasmota" && selected > 0 {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.tasmota_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0);
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
                 if selected > 0 {
                     content = content.push(readings_button(provider));
                 }
-                for device in self.settings.known_devices.iter().filter(|d| crate::device::is_tasmota(&d.ain) == tasmota && self.settings.ains.contains(&d.ain)) {
+                for device in self.settings.known_devices.iter().filter(|d| crate::device::power_provider_name(&d.ain) == provider && self.settings.ains.contains(&d.ain)) {
                     let reading = self.readings.iter().find(|r| r.ain == device.ain);
                     if let Some(reason) = self.device_diagnostics.get(&crate::fritz::normalize_ain_for_selection(&device.ain)) {
                         content = content.push(widget::text::caption(format!("{}: {reason}", device.name)));
