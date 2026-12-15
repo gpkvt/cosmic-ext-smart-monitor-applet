@@ -1,6 +1,6 @@
 # Headless mode (no COSMIC desktop required)
 
-Run the installed binary without a panel, Wayland session or graphical display. Headless mode polls the saved FRITZ!Box/Tasmota devices, connected Hue Bridge, Netatmo stations and optional OpenWeatherMap data independently, and serves their latest available measurements through the same Prometheus exporter. It does not launch COSMIC.
+Run the installed binary without a panel, Wayland session or graphical display. Headless mode polls the saved FRITZ!Box/Tasmota devices, connected Hue Bridge, Blink cameras, Netatmo stations and optional OpenWeatherMap data independently, and serves their latest available measurements through the same Prometheus exporter. It does not launch COSMIC.
 
 Run the **interactive terminal setup wizard** first (no desktop required):
 
@@ -8,7 +8,7 @@ Run the **interactive terminal setup wizard** first (no desktop required):
 cosmic-smartenergy-monitor --headless --setup
 ```
 
-The wizard guides you through optional FRITZ!Box and Tasmota connections (including device discovery and selection), Hue Bridge pairing (press its physical link button), Netatmo, weather, refresh interval, and the Prometheus listening address. Sensitive credentials are entered without terminal echo, blank answers retain saved values, and **nothing is written until you confirm Save**. It refuses non-interactive input to avoid accidental configuration changes. The alternative command `cosmic-smartenergy-monitor --setup-headless` starts the same wizard.
+The wizard guides you through optional FRITZ!Box and Tasmota connections (including device discovery and selection), Hue Bridge pairing (press its physical link button), Blink (after the [one-time login helper](integrations.md#blink-cameras-and-doorbells-experimental)), Netatmo, weather, refresh interval, and the Prometheus listening address. Sensitive credentials are entered without terminal echo, blank answers retain saved values, and **nothing is written until you confirm Save**. It refuses non-interactive input to avoid accidental configuration changes. The alternative command `cosmic-smartenergy-monitor --setup-headless` starts the same wizard.
 
 The wizard stores the configuration alongside regular applet preferences at `~/.config/cosmic_smartenergy_monitor.cfg`, so you may also configure devices using the COSMIC applet if you prefer. After setup, start the headless exporter:
 

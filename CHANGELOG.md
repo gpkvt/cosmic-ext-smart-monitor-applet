@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added experimental read-only Blink camera and doorbell monitoring, with optional OAuth/2FA setup, configurable refresh intervals, device temperatures, battery and motion-detection configuration, and headless Prometheus metrics.
+
 ## v0.10.2
 
 - Added brief visual feedback when copying the daily summary.

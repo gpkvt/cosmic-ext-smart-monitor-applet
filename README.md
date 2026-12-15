@@ -2,7 +2,7 @@
 
 An independent, native [COSMIC](https://system76.com/cosmic) panel applet for monitoring energy and environmental readings, controlling supported smart home devices and viewing daily energy graphs.
 
-Supports FRITZ!Box Smart Home, Tasmota, Philips Hue, Netatmo and OpenWeatherMap, with optional headless monitoring and Prometheus export.
+Supports FRITZ!Box Smart Home, Tasmota, Philips Hue, Blink, Netatmo and OpenWeatherMap, with optional headless monitoring and Prometheus export.
 
 ## Install
 
