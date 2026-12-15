@@ -1250,6 +1250,7 @@ impl AppModel {
                 self.blink_loading = false;
                 self.blink_cameras.clear();
                 self.blink_error = None;
+                self.blink_up = false;
                 self.blink_next_refresh_at = None;
                 self.schedule_settings_save();
                 if enabled { return self.blink_refresh_task(true); }
@@ -1272,11 +1273,13 @@ impl AppModel {
                             self.observe_temperature(&camera.id, &camera.name, camera.temperature_c);
                         }
                         self.blink_cameras = cameras;
+                        self.blink_up = true;
                         self.blink_error = None;
                     }
                     Err(error) => {
                         for camera in &mut self.blink_cameras { camera.clear_readings(); }
                         crate::diagnostics::warn(format!("Blink refresh failed: {error}"));
+                        self.blink_up = false;
                         self.blink_error = Some(error);
                     }
                 }

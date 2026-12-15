@@ -378,6 +378,11 @@ impl AppModel {
                     |value| Message::NetatmoRefreshIntervalChanged((value / 5.0).round() as u16 * 5), None))
                 .push(quick_slider_anchor_labels(["5m", "10m", "30m", "1h", "2h", "6h", "12h", "24h"])))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
+                .push(widget::text::body(format!("{}: {}", crate::i18n::tr(&self.settings.language, "Blink refresh"), format_duration_minutes(u32::from(self.settings.blink_refresh_interval_minutes)))))
+                .push(anchored_settings_slider(f32::from(self.settings.blink_refresh_interval_minutes), CLOUD_REFRESH_ANCHORS, SliderTarget::BlinkRefresh,
+                    |value| Message::BlinkRefreshIntervalChanged((value / 5.0).round() as u16 * 5), None))
+                .push(quick_slider_anchor_labels(["5m", "10m", "30m", "1h", "2h", "6h", "12h", "24h"])))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
                 .push(widget::text::body(format!("{}: {}", crate::i18n::tr(&self.settings.language, "Weather refresh"), format_duration_minutes(u32::from(self.settings.weather_refresh_interval_minutes)))))
                 .push(anchored_settings_slider(f32::from(self.settings.weather_refresh_interval_minutes), CLOUD_REFRESH_ANCHORS, SliderTarget::WeatherRefresh,
                     |value| Message::WeatherRefreshIntervalChanged((value / 5.0).round() as u16 * 5), None))
@@ -559,6 +564,23 @@ impl AppModel {
                     crate::i18n::tr(&self.settings.language, "Netatmo requires internet access. This applet supports read-only Weather Station modules, not Netatmo thermostats or cameras.")
                 ))
                 ));
+            let mut blink = widget::settings::section().title("Blink")
+                .add(widget::settings::item::builder(tr("Enable Blink"))
+                    .description(tr("Run the Blink login helper once before enabling this cloud integration. See the integrations handbook."))
+                    .toggler(self.settings.blink_enabled, Message::BlinkEnabledChanged));
+            if self.settings.blink_enabled {
+                let status = if self.blink_loading {
+                    tr("Loading Blink devices…").to_owned()
+                } else if let Some(error) = &self.blink_error {
+                    format!("{} · {error}", tr("Blink connection failed"))
+                } else if self.blink_up {
+                    format!("{}: {}", tr("Devices"), self.blink_cameras.len())
+                } else { tr("Not configured").to_owned() };
+                blink = blink.add(widget::Column::new().spacing(spacing.space_xs)
+                    .push(widget::button::text(tr("Connect / Refresh Blink")).on_press(Message::RefreshBlink))
+                    .push(widget::text::caption(status)));
+            }
+            content = content.push(blink);
             content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
@@ -801,6 +823,7 @@ impl AppModel {
                 || !self.hue_lights.is_empty()
                 || !self.hue_sensors.is_empty()
                 || !self.netatmo_sensors.is_empty()
+                || !self.blink_cameras.is_empty()
             {
                 content = content.push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Select visible devices and use the arrow buttons to arrange their saved order. Power-meter input and temperature alerts are only available where supported."),
@@ -816,6 +839,7 @@ impl AppModel {
                             .iter()
                             .map(SettingsDeviceEntry::Netatmo),
                     )
+                    .chain(self.blink_cameras.iter().map(SettingsDeviceEntry::Blink))
                     .collect();
                 ordered_devices.sort_by_key(|entry| {
                     device_order_position(&self.settings.device_order, &entry.device_id())
@@ -964,6 +988,34 @@ impl AppModel {
                                 Some(light_control),
                                 Some(location),
                             ));
+                        }
+                        SettingsDeviceEntry::Blink(camera) => {
+                            let id = camera.id.clone();
+                            let check_id = id.clone();
+                            let visible = !self.settings.hidden_blink_devices.contains(&id);
+                            let row = widget::Row::new()
+                                .width(cosmic::iced::Length::Fill)
+                                .spacing(spacing.space_xs)
+                                .align_y(cosmic::iced::Alignment::Center)
+                                .push(device_settings_expand_button(&id, expanded, &self.settings.language))
+                                .push(widget::checkbox(visible).label(camera.name.clone())
+                                    .on_toggle(move |value| Message::ToggleBlinkVisible(check_id.clone(), value)))
+                                .push(widget::Space::new().width(cosmic::iced::Length::Fill))
+                                .push(icon_action_button("go-up-symbolic", tr("Move device up"), Message::MoveDevice(id.clone(), true)))
+                                .push(icon_action_button("go-down-symbolic", tr("Move device down"), Message::MoveDevice(id.clone(), false)))
+                                .push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
+                            if !expanded {
+                                content = content.push(surface_card(row.into(), 8));
+                                continue;
+                            }
+                            let mut details = widget::Column::new().spacing(spacing.space_xs).push(row)
+                                .push(widget::text::caption(format!("Blink · {} · {}", tr(if camera.doorbell { "Doorbell" } else { "Camera" }), tr("Last reported cloud readings"))));
+                            details = details.push(self.temperature_location_button(&id));
+                            let alert = self.settings.temperature_alerts.get(&DeviceId::parse(&id)).copied();
+                            if camera.temperature_c.is_some() || alert.is_some() {
+                                details = details.push(temperature_alert_controls(id, alert, &self.settings.language, &self.settings.temperature_unit));
+                            }
+                            content = content.push(surface_card(details.into(), 8));
                         }
                         SettingsDeviceEntry::Netatmo(sensor) => {
                             let id = format!("NETATMO:{}", sensor.id);
@@ -1273,6 +1325,14 @@ impl AppModel {
                 let reason = self.netatmo_error.as_ref().or(sensor.diagnostic.as_ref());
                 content = content.push(widget::text::body(sensor.name.clone()))
                     .push(widget::text::caption(if let Some(reason) = reason { reason.clone() } else if values.is_empty() { tr("No device readings available").to_owned() } else { values.join(" · ") }));
+            }
+            content = content.push(widget::divider::horizontal::default()).push(widget::text::title3("Blink"));
+            if self.settings.blink_enabled {
+                let (detail, ok) = status(self.blink_loading, self.blink_error.as_deref(), self.blink_up);
+                content = content.push(diagnostic_status_row(tr("Connection"), detail, ok))
+                    .push(widget::text::caption(format!("{}: {}", tr("Devices"), self.blink_cameras.len())));
+            } else {
+                content = content.push(widget::text::caption(tr("Not configured")));
             }
             content = content.push(widget::divider::horizontal::default()).push(widget::text::title3(tr("Weather")));
             if self.settings.weather_enabled {
