@@ -31,7 +31,7 @@ Usage:
   cosmic-smartenergy-monitor --help                Show this help
   cosmic-smartenergy-monitor --version             Show version
 
-Headless mode uses the saved FRITZ!Box, Tasmota, Hue, Netatmo and weather
+Headless mode uses the saved FRITZ!Box, Tasmota, Hue, Blink, Netatmo and weather
 configuration. --headless alone requires the Prometheus exporter to be enabled
 in Settings. --listen overrides the saved endpoint and enables it for this run.
 The endpoint has no authentication or TLS: use loopback or a trusted LAN only.
@@ -104,6 +104,8 @@ struct Measurements {
     router: Option<FritzBoxSystemInfo>,
     hue_lights: Vec<HueLight>,
     hue_sensors: Vec<HueSensor>,
+    blink_cameras: Vec<crate::blink::BlinkCamera>,
+    blink_up: bool,
     netatmo_sensors: Vec<NetatmoSensor>,
     weather: Option<WeatherData>,
     fritz_error: bool,
@@ -131,6 +133,8 @@ fn publish(state: &Shared, settings: &FritzSettings, address: &str) {
             power: state.power,
             hue_lights: &state.hue_lights,
             hue_sensors: &state.hue_sensors,
+            blink_cameras: &state.blink_cameras,
+            blink_up: state.blink_up,
             netatmo_sensors: &state.netatmo_sensors,
             weather: state.weather.as_ref(),
             bandwidth: state.bandwidth.as_ref(),
@@ -243,6 +247,25 @@ fn persist_rotated_netatmo_token(previous: &str, rotated: &str) {
         Err(error) => crate::diagnostics::warn(format!(
             "Could not reload settings to persist the new Netatmo token: {error}"
         )),
+    }
+}
+
+async fn poll_blink(state: Shared, settings: FritzSettings, address: String) {
+    loop {
+        match crate::blink::fetch_cameras(settings.blink_refresh_interval_minutes, false).await {
+            Ok(cameras) => apply(&state, &settings, &address, move |state| {
+                state.blink_cameras = cameras;
+                state.blink_up = true;
+            }),
+            Err(error) => {
+                crate::diagnostics::warn(format!("Headless Blink refresh failed: {error}"));
+                apply(&state, &settings, &address, |state| {
+                    for camera in &mut state.blink_cameras { camera.clear_readings(); }
+                    state.blink_up = false;
+                });
+            }
+        }
+        tokio::time::sleep(crate::monitoring::internet_refresh_delay(settings.blink_refresh_interval_minutes)).await;
     }
 }
 
@@ -368,6 +391,9 @@ pub fn run(listen_override: Option<&str>) -> Result<(), String> {
         if crate::monitoring::hue_configured(&settings)
         {
             tokio::spawn(poll_hue(state.clone(), settings.clone(), address.clone()));
+        }
+        if settings.blink_enabled {
+            tokio::spawn(poll_blink(state.clone(), settings.clone(), address.clone()));
         }
         if crate::monitoring::netatmo_configured(&settings)
         {

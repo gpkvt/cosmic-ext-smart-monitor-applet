@@ -304,7 +304,8 @@ pub fn run() -> Result<(), String> {
     let first_setup = settings.url.is_empty()
         && settings.tasmota_username.is_empty()
         && settings.hue_bridge_ip.is_empty()
-        && settings.netatmo_client_id.is_empty();
+        && settings.netatmo_client_id.is_empty()
+        && !settings.blink_enabled;
     if confirm(
         "Configure FRITZ!Box?",
         first_setup || !settings.url.is_empty(),
@@ -385,6 +386,11 @@ pub fn run() -> Result<(), String> {
         settings.netatmo_refresh_interval_minutes = prompt_cloud_refresh("Netatmo", settings.netatmo_refresh_interval_minutes)?;
     }
 
+    settings.blink_enabled = confirm("Enable Blink (after running packaging/blink-login.py)?", settings.blink_enabled)?;
+    if settings.blink_enabled {
+        settings.blink_refresh_interval_minutes = prompt_cloud_refresh("Blink", settings.blink_refresh_interval_minutes)?;
+    }
+
     settings.weather_enabled = confirm(
         "Enable OpenWeatherMap weather readings?",
         settings.weather_enabled,
@@ -421,6 +427,7 @@ pub fn run() -> Result<(), String> {
     if settings.ains.is_empty()
         && settings.hue_bridge_ip.is_empty()
         && settings.netatmo_client_id.is_empty()
+        && !settings.blink_enabled
         && !settings.weather_enabled
     {
         println!(
@@ -456,6 +463,7 @@ pub fn run() -> Result<(), String> {
             "disabled"
         }
     );
+    println!("  Blink: {}", if settings.blink_enabled { "enabled" } else { "disabled" });
     println!("  Refresh: {} seconds", settings.refresh_interval_seconds);
     println!("  Prometheus: {}", settings.prometheus_bind_address);
     if !confirm("Save this configuration?", false)? {

@@ -70,6 +70,11 @@ pub struct AppModel {
     hue_pending: HashSet<String>,
     hue_next_refresh_at: Option<Instant>,
     forecast_next_refresh_at: Option<Instant>,
+    blink_cameras: Vec<crate::blink::BlinkCamera>,
+    blink_error: Option<String>,
+    blink_loading: bool,
+    blink_next_refresh_at: Option<Instant>,
+    blink_generation: u64,
     netatmo_sensors: Vec<NetatmoSensor>,
     netatmo_error: Option<String>,
     netatmo_loading: bool,
@@ -134,6 +139,7 @@ pub enum SliderTarget {
     RouterInfoRefresh,
     ForecastRefresh,
     NetatmoRefresh,
+    BlinkRefresh,
     WeatherRefresh,
     DailyEnergyRetention,
     Co2(String),
@@ -186,6 +192,11 @@ pub enum Message {
     SetHueLightPower(String, bool),
     SetHueMotionEnabled(String, bool),
     HueSwitchFinished(String, Result<(), String>),
+    BlinkEnabledChanged(bool),
+    BlinkRefreshIntervalChanged(u16),
+    RefreshBlink,
+    BlinkLoaded(u64, Result<Vec<crate::blink::BlinkCamera>, String>),
+    ToggleBlinkVisible(String, bool),
     NetatmoClientIdChanged(String),
     NetatmoRefreshIntervalChanged(u16),
     NetatmoClientSecretChanged(String),
@@ -572,6 +583,8 @@ impl AppModel {
                     power: self.live.power,
                     hue_lights: &self.hue_lights,
                     hue_sensors: &self.hue_sensors,
+                    blink_cameras: &self.blink_cameras,
+                    blink_up: self.settings.blink_enabled && self.blink_next_refresh_at.is_some() && self.blink_error.is_none(),
                     netatmo_sensors: &self.netatmo_sensors,
                     weather: self.weather.as_ref(),
                     bandwidth: self.internet_bandwidth.as_ref(),
@@ -920,6 +933,14 @@ impl cosmic::Application for AppModel {
                 cosmic::Action::App(Message::HueBridgesDiscovered(result))
             }));
         }
+        let blink_needed = settings.blink_enabled && (settings.prometheus_enabled
+            || panel_layout::panel_item_is_enabled(&settings, "temperature")
+                && (settings.panel_average_temperature || settings.panel_temperature_device.is_empty() || settings.panel_temperature_device.starts_with("BLINK"))
+            || !settings.notifications_muted && settings.temperature_alerts.keys().any(|id| id.provider == crate::device::Provider::Blink));
+        if blink_needed {
+            tasks.push(Task::perform(crate::blink::fetch_cameras(settings.blink_refresh_interval_minutes, false),
+                |result| cosmic::Action::App(Message::BlinkLoaded(0, result))));
+        }
         let netatmo_configured = crate::monitoring::netatmo_configured(&settings);
         if netatmo_configured {
             tasks.push(Task::perform(
@@ -952,6 +973,8 @@ impl cosmic::Application for AppModel {
             Self {
                 core,
                 hue_loading: hue_configured,
+                blink_loading: blink_needed,
+                blink_next_refresh_at: (settings.blink_enabled && !blink_needed).then(Instant::now),
                 netatmo_loading: netatmo_configured,
                 hue_discovering: hue_auto_discover,
                 devices_loaded: saved_devices_loaded,
@@ -1056,6 +1079,7 @@ impl cosmic::Application for AppModel {
         let refresh_live = matches!(&message,
             Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
             | Message::HueSnapshotLoaded(_) | Message::NetatmoLoaded(..)
+            | Message::BlinkLoaded(..) | Message::BlinkEnabledChanged(_) | Message::ToggleBlinkVisible(..)
             | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_)
             | Message::WeatherLocationChanged(_) | Message::NetatmoClientIdChanged(_)
             | Message::NetatmoClientSecretChanged(_) | Message::NetatmoRefreshTokenChanged(_)
