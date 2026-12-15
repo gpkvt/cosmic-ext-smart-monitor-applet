@@ -246,16 +246,6 @@ fn parse_devices_xml(xml: &str) -> Result<Vec<FritzDevice>, String> {
             power_meter_capability: Some(has_power_meter),
         });
     }
-    let mut kasa_error = None;
-    if settings.kasa_enabled {
-        match crate::kasa::discover(&settings).await {
-            Ok(found) => devices.extend(found),
-            Err(error) => {
-                crate::diagnostics::warn(format!("Kasa discovery: {error}"));
-                kasa_error = Some(error);
-            }
-        }
-    }
     devices.sort_by_key(|device| device.name.to_lowercase());
     if devices.is_empty() {
         return Err("No supported FRITZ!Box Smart Home devices were found".into());
