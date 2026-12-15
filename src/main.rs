@@ -1,4 +1,5 @@
 mod app;
+mod blink;
 mod diagnostics;
 mod device;
 mod energy;
