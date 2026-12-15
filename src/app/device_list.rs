@@ -64,6 +64,7 @@ pub(super) enum SettingsDeviceEntry<'a> {
     HueLight(&'a HueLight),
     HueSensor(&'a HueSensor),
     Netatmo(&'a NetatmoSensor),
+    Blink(&'a crate::blink::BlinkCamera),
 }
 
 impl SettingsDeviceEntry<'_> {
@@ -73,6 +74,7 @@ impl SettingsDeviceEntry<'_> {
             Self::HueLight(light) => hue_device_id("light", &light.id),
             Self::HueSensor(sensor) => hue_device_id("sensor", &sensor.id),
             Self::Netatmo(sensor) => format!("NETATMO:{}", sensor.id),
+            Self::Blink(camera) => camera.id.clone(),
         }
     }
 
@@ -92,6 +94,10 @@ impl SettingsDeviceEntry<'_> {
                 sensor.name.to_lowercase().contains(query.as_str())
                     || sensor.id.to_lowercase().contains(query.as_str())
                     || "hue sensor motion temperature lux".contains(query.as_str())
+            }
+            Self::Blink(camera) => {
+                camera.name.to_lowercase().contains(query.as_str()) || camera.id.to_lowercase().contains(query.as_str())
+                    || "blink camera doorbell temperature battery".contains(query.as_str())
             }
             Self::Netatmo(sensor) => {
                 sensor.name.to_lowercase().contains(query.as_str())
@@ -164,6 +170,7 @@ impl super::AppModel {
         for sensor in &self.hue_sensors { insert(&hue_device_id("sensor", &sensor.id), &sensor.name); }
         for light in &self.hue_lights { insert(&hue_device_id("light", &light.id), &light.name); }
         for sensor in &self.netatmo_sensors { insert(&format!("NETATMO:{}", sensor.id), &sensor.name); }
+        for camera in &self.blink_cameras { insert(&camera.id, &camera.name); }
         for entry in &self.live.entries { insert(&entry.id, &entry.name); }
         let mut devices: Vec<_> = devices.into_iter().collect();
         devices.sort_by(|(left_id, left_name), (right_id, right_name)| {

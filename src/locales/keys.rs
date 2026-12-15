@@ -1,6 +1,22 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Blink refresh", "blink-refresh"),
+    ("Enable Blink", "enable-blink"),
+    ("Run the Blink login helper once before enabling this cloud integration. See the integrations handbook.", "blink-login-instructions"),
+    ("Loading Blink devices…", "blink-loading"),
+    ("Blink connection failed", "blink-connection-failed"),
+    ("Connect / Refresh Blink", "blink-connect-refresh"),
+    ("Camera", "blink-camera"),
+    ("Doorbell", "blink-doorbell"),
+    ("Last reported cloud readings", "blink-last-reported"),
+    ("Online", "blink-online"),
+    ("Offline", "blink-offline"),
+    ("Battery", "blink-battery"),
+    ("Battery voltage", "blink-battery-voltage"),
+    ("Low", "blink-battery-low"),
+    ("OK", "blink-battery-ok"),
+    ("Motion detection", "blink-motion-detection"),
     ("Good morning!", "daily-summary-morning"),
     ("Good afternoon!", "daily-summary-afternoon"),
     ("Good evening!", "daily-summary-evening"),

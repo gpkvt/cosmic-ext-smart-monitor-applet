@@ -87,6 +87,23 @@ impl AppModel {
         )
     }
 
+    fn blink_needed(&self) -> bool {
+        self.settings.blink_enabled && (self.popup.is_some() || self.settings.prometheus_enabled
+            || super::panel_layout::panel_item_is_enabled(&self.settings, "temperature")
+                && (self.settings.panel_average_temperature || self.settings.panel_temperature_device.is_empty()
+                    || self.settings.panel_temperature_device.starts_with("BLINK"))
+            || !self.settings.notifications_muted && self.settings.temperature_alerts.keys().any(|id| id.provider == crate::device::Provider::Blink))
+    }
+
+    fn blink_refresh_task(&mut self, manual: bool) -> Task<cosmic::Action<Message>> {
+        if self.blink_loading || !self.settings.blink_enabled { return Task::none(); }
+        self.blink_loading = true;
+        self.blink_next_refresh_at = None;
+        let generation = self.blink_generation;
+        Task::perform(crate::blink::fetch_cameras(self.settings.blink_refresh_interval_minutes, manual),
+            move |result| cosmic::Action::App(Message::BlinkLoaded(generation, result)))
+    }
+
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         if crate::diagnostics::enabled() {
             APPLET_UPDATE_COUNT.fetch_add(1, Ordering::Relaxed);
@@ -140,6 +157,7 @@ impl AppModel {
                     SliderTarget::HueRefresh => nudge(self.settings.hue_refresh_interval_seconds as i32, 10, 10, 1800).map(|v| Message::HueRefreshIntervalChanged(v as u32)),
                     SliderTarget::RouterInfoRefresh => nudge(i32::from(self.settings.router_info_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::RouterInfoRefreshIntervalChanged(v as u16)),
                     SliderTarget::ForecastRefresh => nudge(i32::from(self.settings.forecast_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::ForecastRefreshIntervalChanged(v as u16)),
+                    SliderTarget::BlinkRefresh => nudge(i32::from(self.settings.blink_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::BlinkRefreshIntervalChanged(v as u16)),
                     SliderTarget::NetatmoRefresh => nudge(i32::from(self.settings.netatmo_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::NetatmoRefreshIntervalChanged(v as u16)),
                     SliderTarget::WeatherRefresh => nudge(i32::from(self.settings.weather_refresh_interval_minutes), 5, 5, 1440).map(|v| Message::WeatherRefreshIntervalChanged(v as u16)),
                     SliderTarget::DailyEnergyRetention => {
@@ -166,6 +184,7 @@ impl AppModel {
             Message::Refresh => {
                 // Explicit reload bypasses deadlines, but never duplicates in-flight requests.
                 let mut tasks = Vec::new();
+                if self.settings.blink_enabled && !self.blink_loading { tasks.push(self.blink_refresh_task(true)); }
                 if self.refresh_started_at.is_none() && !self.settings.ains.is_empty()
                 {
                     self.refresh_started_at = Some(Instant::now());
@@ -300,6 +319,9 @@ impl AppModel {
                     return Task::perform(fetch_weather_forecast(location, days), move |result| {
                         cosmic::Action::App(Message::WeatherForecastUpdated(days, result))
                     });
+                }
+                if !self.blink_loading && self.blink_needed() && self.blink_next_refresh_at.is_some_and(|at| now >= at) {
+                    return self.blink_refresh_task(false);
                 }
                 if !self.netatmo_loading
                     && self.netatmo_next_refresh_at.is_some_and(|at| now >= at)
@@ -549,7 +571,7 @@ impl AppModel {
                                 && !self.settings.hue_bridge_ip.is_empty())
                                 || (!self.settings.netatmo_client_id.is_empty()
                                     && !self.settings.netatmo_client_secret.is_empty()
-                                    && !self.settings.netatmo_refresh_token.is_empty()))
+                                    && !self.settings.netatmo_refresh_token.is_empty()) || self.settings.blink_enabled)
                         {
                             None
                         } else {
@@ -1001,6 +1023,7 @@ impl AppModel {
                             .iter()
                             .map(|sensor| format!("NETATMO:{}", sensor.id)),
                     )
+                    .chain(self.blink_cameras.iter().map(|camera| camera.id.clone()))
                     .collect();
                 order.sort_by_key(|device_ain| {
                     device_order_position(&self.settings.device_order, device_ain)
@@ -1220,6 +1243,51 @@ impl AppModel {
             Message::PasswordChanged(value) => {
                 self.settings.password = value;
                 self.persist_settings();
+            }
+            Message::BlinkEnabledChanged(enabled) => {
+                self.settings.blink_enabled = enabled;
+                self.blink_generation = self.blink_generation.wrapping_add(1);
+                self.blink_loading = false;
+                self.blink_cameras.clear();
+                self.blink_error = None;
+                self.blink_up = false;
+                self.blink_next_refresh_at = None;
+                self.schedule_settings_save();
+                if enabled { return self.blink_refresh_task(true); }
+            }
+            Message::BlinkRefreshIntervalChanged(value) => {
+                self.settings.blink_refresh_interval_minutes = value.clamp(5, 1440);
+                if self.settings.blink_enabled {
+                    self.blink_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes));
+                }
+                self.schedule_settings_save();
+            }
+            Message::RefreshBlink => { return self.blink_refresh_task(true); }
+            Message::BlinkLoaded(generation, result) => {
+                if generation != self.blink_generation { return Task::none(); }
+                self.blink_loading = false;
+                self.blink_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes));
+                match result {
+                    Ok(cameras) => {
+                        for camera in &cameras {
+                            self.observe_temperature(&camera.id, &camera.name, camera.temperature_c);
+                        }
+                        self.blink_cameras = cameras;
+                        self.blink_up = true;
+                        self.blink_error = None;
+                    }
+                    Err(error) => {
+                        for camera in &mut self.blink_cameras { camera.clear_readings(); }
+                        crate::diagnostics::warn(format!("Blink refresh failed: {error}"));
+                        self.blink_up = false;
+                        self.blink_error = Some(error);
+                    }
+                }
+            }
+            Message::ToggleBlinkVisible(id, visible) => {
+                self.settings.hidden_blink_devices.retain(|saved| saved != &id);
+                if !visible { self.settings.hidden_blink_devices.push(id); }
+                self.schedule_settings_save();
             }
             Message::NetatmoRefreshIntervalChanged(value) => {
                 self.settings.netatmo_refresh_interval_minutes = value.clamp(5, 1440);
@@ -1845,6 +1913,7 @@ impl AppModel {
                 let mut tasks = vec![Task::perform(discover_devices(settings), |result| {
                     cosmic::Action::App(Message::DevicesLoaded(result))
                 })];
+                if self.settings.blink_enabled && !self.blink_loading { tasks.push(self.blink_refresh_task(true)); }
                 if !self.netatmo_loading
                     && crate::monitoring::netatmo_configured(&self.settings)
                 {

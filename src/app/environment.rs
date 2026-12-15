@@ -137,6 +137,7 @@ pub(super) fn panel_sensor_is_selected(settings: &crate::fritz::FritzSettings, e
             crate::fritz::canonical_device_key(id) == entry.id
         }),
         Provider::HueLight | Provider::HueSensor => hue_device_is_visible(&settings.hidden_hue_devices, &entry.id),
+        Provider::Blink => !settings.hidden_blink_devices.contains(&entry.id),
         Provider::Netatmo => !settings.hidden_netatmo_devices.iter().any(|id| {
             crate::fritz::canonical_device_key(&format!("NETATMO:{id}")) == entry.id
         }),
@@ -237,6 +238,9 @@ impl super::AppModel {
         }
         for sensor in self.hue_sensors.iter().filter(|sensor| sensor.reachable) {
             add(&hue_device_id("sensor", &sensor.id), &sensor.name, sensor.temperature_c, None, None, sensor.illuminance_lux, None, None, None, None, sensor.motion);
+        }
+        for camera in &self.blink_cameras {
+            add(&camera.id, &camera.name, camera.temperature_c, None, None, None, None, None, None, None, None);
         }
         for sensor in self.netatmo_sensors.iter().filter(|sensor| sensor.reachable) {
             add(&format!("NETATMO:{}", sensor.id), &sensor.name, sensor.temperature_c, sensor.noise_db, sensor.co2_ppm, None, sensor.humidity_percent, sensor.pressure_hpa, None, None, None);

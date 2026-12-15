@@ -327,7 +327,8 @@ impl AppModel {
         let show_device_list = (self.error.is_none()
             && (!self.readings.is_empty() || !self.missing_device_ains.is_empty()))
             || !self.settings.hue_bridge_ip.trim().is_empty()
-            || !self.netatmo_sensors.is_empty();
+            || !self.netatmo_sensors.is_empty()
+            || self.settings.blink_enabled;
         if show_device_list {
             let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
             let cache = &self.menu_energy_cache;
@@ -870,6 +871,58 @@ impl AppModel {
                     ));
                 }
 
+                for camera in &self.blink_cameras {
+                    if self.settings.hidden_blink_devices.contains(&camera.id) { continue; }
+                    let tr = |key| crate::i18n::tr(&self.settings.language, key);
+                    let id = camera.id.clone();
+                    let row_key = format!("2-{id}");
+                    let expanded = is_device_expanded(&self.settings.expanded_devices, &id);
+                    let temperature = camera.temperature_c.map(|v| format_temperature(v, &self.settings.temperature_unit))
+                        .unwrap_or_else(|| "—".into());
+                    let mut subtitle = format!("Blink · {}", tr(if camera.doorbell { "Doorbell" } else { "Camera" }));
+                    if self.blink_error.is_some() || camera.online == Some(false) {
+                        subtitle.push_str(" · ");
+                        subtitle.push_str(tr("Offline or stale data"));
+                    }
+                    let heading = widget::Row::new()
+                        .spacing(spacing.space_xs)
+                        .width(cosmic::iced::Length::Fill)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(widget::button::custom(widget::Row::new()
+                            .spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
+                            .push(widget::Column::new().spacing(spacing.space_xxxs).width(cosmic::iced::Length::Fill)
+                                .push(widget::text::body(camera.name.clone()))
+                                .push(widget::text::caption(subtitle)))
+                            .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16)))
+                            .on_press(Message::ToggleDeviceDetails(id))
+                            .padding([spacing.space_xs, spacing.space_s])
+                            .width(cosmic::iced::Length::Fill).class(cosmic::theme::Button::Text))
+                        .push(widget::text::body("—").width(cosmic::iced::Length::Fixed(76.0)).align_x(cosmic::iced::Alignment::End))
+                        .push(widget::text::body(keep_value_unit_together(temperature)).width(cosmic::iced::Length::Fixed(90.0)).align_x(cosmic::iced::Alignment::End))
+                        .push(widget::Space::new().width(device_toggle_column_width()));
+                    let mut card = widget::list::list_column().style(cosmic::theme::Container::Transparent)
+                        .list_item_padding([0, 0]).add(heading);
+                    if expanded {
+                        let mut details = widget::Column::new().spacing(spacing.space_xs)
+                            .width(cosmic::iced::Length::Fill)
+                            .push(widget::text::caption(tr("Last reported cloud readings")));
+                        if let Some(online) = camera.online {
+                            details = details.push(widget::text::caption(format!("{}: {}", tr("Connection"), tr(if online { "Online" } else { "Offline" }))));
+                        }
+                        if let Some(low) = camera.battery_low {
+                            details = details.push(widget::text::caption(format!("{}: {}", tr("Battery"), tr(if low { "Low" } else { "OK" }))));
+                        }
+                        if let Some(voltage) = camera.battery_voltage {
+                            details = details.push(widget::text::caption(format!("{}: {voltage:.2} V", tr("Battery voltage"))));
+                        }
+                        if let Some(enabled) = camera.motion_enabled {
+                            details = details.push(widget::text::caption(format!("{}: {}", tr("Motion detection"), tr(if enabled { "Enabled" } else { "Disabled" }))));
+                        }
+                        card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
+                    }
+                    device_sort_metadata.insert(row_key.clone(), (camera.name.to_lowercase(), None, camera.temperature_c));
+                    menu_cards.push((row_key, widget::container(card).width(cosmic::iced::Length::Fill).into()));
+                }
                 // Netatmo is a read-only cloud Weather Station source,
                 // not a power meter. Keep missing/stale values unavailable.
                 for sensor in &self.netatmo_sensors {

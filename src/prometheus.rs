@@ -44,6 +44,8 @@ pub struct LiveData<'a> {
     pub(crate) attributed_power: &'a std::collections::HashMap<crate::device::DeviceId, crate::fritz::Watts>,
     pub hue_lights: &'a [HueLight],
     pub hue_sensors: &'a [HueSensor],
+    pub blink_cameras: &'a [crate::blink::BlinkCamera],
+    pub blink_up: bool,
     pub netatmo_sensors: &'a [NetatmoSensor],
     pub weather: Option<&'a WeatherData>,
     pub bandwidth: Option<&'a FritzInternetBandwidth>,
@@ -144,6 +146,7 @@ pub fn render(data: LiveData<'_>) -> String {
             && (data.hue_lights.iter().any(|item| item.reachable)
                 || data.hue_sensors.iter().any(|item| item.reachable)),
     );
+    e.flag("fritz_monitor_blink_up", &[], data.blink_up);
     e.flag(
         "fritz_monitor_netatmo_up",
         &[],
@@ -306,6 +309,15 @@ pub fn render(data: LiveData<'_>) -> String {
                 sensor.motion.map(|motion| if motion { 1.0 } else { 0.0 }),
             );
         }
+    }
+    for camera in data.blink_cameras {
+        let labels = [("id", camera.id.as_str()), ("name", camera.name.as_str())];
+        let flag = |value: Option<bool>| value.map(|v| if v { 1.0 } else { 0.0 });
+        e.optional("fritz_monitor_blink_online", &labels, flag(camera.online));
+        e.optional("fritz_monitor_blink_temperature_celsius", &labels, camera.temperature_c);
+        e.optional("fritz_monitor_blink_battery_low", &labels, flag(camera.battery_low));
+        e.optional("fritz_monitor_blink_battery_voltage", &labels, camera.battery_voltage);
+        e.optional("fritz_monitor_blink_motion_enabled", &labels, flag(camera.motion_enabled));
     }
     for sensor in data.netatmo_sensors {
         let labels = [("id", sensor.id.as_str()), ("name", sensor.name.as_str())];

@@ -105,6 +105,8 @@ pub(super) fn build_debug_report(app: &AppModel, fritzbox_dump: &str) -> String 
             let _ = writeln!(providers, "  Problem: {reason}");
         }
     }
+    let _ = writeln!(providers, "\n[Blink]\nEnabled: {}\nLoading: {}\nLast error: {}\nCameras: {}",
+        settings.blink_enabled, app.blink_loading, app.blink_error.as_deref().unwrap_or("None"), app.blink_cameras.len());
     let requests = crate::fritz::http_request_diagnostics();
     let request_log = if requests.is_empty() {
         "None".to_string()

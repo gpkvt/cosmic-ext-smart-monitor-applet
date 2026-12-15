@@ -63,6 +63,7 @@ impl RefreshGate {
 
 pub static FRITZ: RefreshGate = RefreshGate::new();
 pub static HUE: RefreshGate = RefreshGate::new();
+pub static BLINK: RefreshGate = RefreshGate::new();
 pub static NETATMO: RefreshGate = RefreshGate::new();
 pub static WEATHER: RefreshGate = RefreshGate::new();
 pub static FORECAST: RefreshGate = RefreshGate::new();

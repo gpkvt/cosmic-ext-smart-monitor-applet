@@ -6,6 +6,7 @@ pub(crate) enum Provider {
     HueLight,
     HueSensor,
     Netatmo,
+    Blink,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -23,6 +24,8 @@ impl DeviceId {
             Provider::HueLight
         } else if key.starts_with("HUESENSOR") {
             Provider::HueSensor
+        } else if key.starts_with("BLINK") {
+            Provider::Blink
         } else if key.starts_with("NETATMO") {
             Provider::Netatmo
         } else {

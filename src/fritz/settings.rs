@@ -65,6 +65,9 @@ pub struct FritzSettings {
     pub tasmota_password: String,
     pub hue_bridge_ip: String,
     pub hue_application_key: String,
+    pub blink_enabled: bool,
+    pub blink_refresh_interval_minutes: u16,
+    pub hidden_blink_devices: Vec<String>,
     pub netatmo_client_id: String,
     pub netatmo_client_secret: String,
     pub netatmo_refresh_token: String,
@@ -151,6 +154,9 @@ impl Default for FritzSettings {
             tasmota_password: String::new(),
             hue_bridge_ip: String::new(),
             hue_application_key: String::new(),
+            blink_enabled: false,
+            blink_refresh_interval_minutes: 15,
+            hidden_blink_devices: Vec::new(),
             netatmo_client_id: String::new(),
             netatmo_client_secret: String::new(),
             netatmo_refresh_token: String::new(),
@@ -589,6 +595,9 @@ impl FritzSettings {
             tasmota_password: get("TASMOTA_PASSWORD"),
             hue_bridge_ip: get("HUE_BRIDGE_IP"),
             hue_application_key: get("HUE_APPLICATION_KEY"),
+            blink_enabled: get("BLINK_ENABLED").eq_ignore_ascii_case("true"),
+            blink_refresh_interval_minutes: parse_u16_setting(&get("BLINK_REFRESH_INTERVAL_MINUTES"), 15, 5, 1440),
+            hidden_blink_devices: get("BLINK_HIDDEN_DEVICES").split(',').map(canonical_device_key).filter(|id| id.starts_with("BLINK")).collect(),
             netatmo_client_id: get("NETATMO_CLIENT_ID"),
             netatmo_client_secret: get("NETATMO_CLIENT_SECRET"),
             netatmo_refresh_token: get("NETATMO_REFRESH_TOKEN"),
@@ -945,6 +954,7 @@ impl FritzSettings {
             .map(|address| address.to_string())
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into());
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
+        contents.push_str(&format!("BLINK_ENABLED={}\nBLINK_REFRESH_INTERVAL_MINUTES={}\nBLINK_HIDDEN_DEVICES={}\n", self.blink_enabled, self.blink_refresh_interval_minutes.clamp(5, 1440), self.hidden_blink_devices.join(",")));
         // Keep rotating Netatmo OAuth refresh tokens in the same owner-only
         // atomic settings file as the existing Hue and router credentials.
         contents.push_str(&format!(
