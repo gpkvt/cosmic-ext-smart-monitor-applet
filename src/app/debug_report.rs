@@ -67,10 +67,10 @@ pub(super) fn build_debug_report(app: &AppModel, fritzbox_dump: &str) -> String 
     };
     let mut providers = String::new();
     use std::fmt::Write as _;
-    let _ = writeln!(providers, "[FRITZ!Box / Tasmota devices]");
+    let _ = writeln!(providers, "[FRITZ!Box / Tasmota / Kasa devices]");
     let _ = writeln!(providers, "FRITZ!Box error: {:?}\nTasmota error: {:?}", app.fritz_diagnostic_error, app.tasmota_diagnostic_error);
     for device in &settings.known_devices {
-        let provider = if crate::device::is_tasmota(&device.ain) { "Tasmota" } else { "FRITZ!Box" };
+        let provider = crate::device::power_provider_name(&device.ain);
         let reading = app.readings.iter().find(|reading| reading.ain == device.ain);
         let _ = writeln!(providers, "- {provider}: {}: selected={}, missing={}, reading={}, power meter={}",
             device.name, settings.ains.contains(&device.ain), app.missing_device_ains.contains(&device.ain),

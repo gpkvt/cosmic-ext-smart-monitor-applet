@@ -441,11 +441,7 @@ impl AppModel {
                 HashMap::new();
             if visible("devices") {
                 let device_type = |ain: &str| {
-                    crate::i18n::tr(&self.settings.language, if crate::device::is_tasmota(ain) {
-                        "Tasmota device"
-                    } else {
-                        "FRITZ!Box device"
-                    })
+                    crate::i18n::tr(&self.settings.language, crate::device::power_provider_label(ain))
                 };
                 // Custom order remains the default; column sort overrides it only in this list.
                 let ordered_readings = sorted_device_readings(

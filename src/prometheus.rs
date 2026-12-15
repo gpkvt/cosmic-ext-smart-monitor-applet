@@ -137,7 +137,7 @@ pub fn render(data: LiveData<'_>) -> String {
                 || data
                     .devices
                     .iter()
-                    .any(|device| !crate::device::is_tasmota(&device.ain))),
+                    .any(|device| crate::device::is_fritz(&device.ain))),
     );
     e.flag(
         "fritz_monitor_hue_up",
@@ -159,10 +159,10 @@ pub fn render(data: LiveData<'_>) -> String {
     );
 
     for device in data.devices {
-        let source = if crate::device::is_tasmota(&device.ain) {
-            "tasmota"
-        } else {
-            "fritzbox"
+        let source = match crate::device::DeviceId::parse(&device.ain).provider {
+            crate::device::Provider::Kasa => "kasa",
+            crate::device::Provider::Tasmota => "tasmota",
+            _ => "fritzbox",
         };
         let id = device.ain.as_str();
         let labels = [
@@ -231,10 +231,10 @@ pub fn render(data: LiveData<'_>) -> String {
         }) {
             continue;
         }
-        let source = if crate::device::is_tasmota(&id) {
-            "tasmota"
-        } else {
-            "fritzbox"
+        let source = match crate::device::DeviceId::parse(&id).provider {
+            crate::device::Provider::Kasa => "kasa",
+            crate::device::Provider::Tasmota => "tasmota",
+            _ => "fritzbox",
         };
         let name = data
             .settings

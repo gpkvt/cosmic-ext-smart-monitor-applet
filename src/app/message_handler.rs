@@ -1792,6 +1792,18 @@ impl AppModel {
                 self.settings.tasmota_password = value;
                 self.persist_settings();
             }
+            Message::KasaEnabledChanged(value) => {
+                self.settings.kasa_enabled = value;
+                self.persist_settings();
+            }
+            Message::KasaUsernameChanged(value) => {
+                self.settings.kasa_username = value;
+                self.persist_settings();
+            }
+            Message::KasaPasswordChanged(value) => {
+                self.settings.kasa_password = value;
+                self.persist_settings();
+            }
             Message::TasmotaSubnetScanChanged(value) => {
                 self.settings.tasmota_subnet_scan = value;
                 self.persist_settings();
@@ -1979,11 +1991,12 @@ impl AppModel {
                                 crate::device::is_tasmota(&device.ain)
                             })
                             .count();
-                        let fritz_count = devices.len().saturating_sub(tasmota_count);
+                        let kasa_count = devices.iter().filter(|device| crate::device::is_kasa(&device.ain)).count();
+                        let fritz_count = devices.len().saturating_sub(tasmota_count + kasa_count);
                         record_diagnostic_event(
                             &mut self.diagnostic_events,
                             format!(
-                                "Combined inventory: {fritz_count} FRITZ!Box device(s), {tasmota_count} Tasmota device(s), {} total.",
+                                "Combined inventory: {fritz_count} FRITZ!Box device(s), {tasmota_count} Tasmota device(s), {kasa_count} Kasa device(s), {} total.",
                                 devices.len()
                             ),
                         );
@@ -2007,11 +2020,7 @@ impl AppModel {
                                     inventory_changed = true;
                                 }
                             } else {
-                                let device_type = if crate::device::is_tasmota(&key) {
-                                    "Tasmota"
-                                } else {
-                                    "FRITZ!Box"
-                                };
+                                let device_type = crate::device::power_provider_name(&key);
                                 newly_discovered
                                     .push(format!("{device_type}: {}", discovered.name));
                                 self.settings.known_devices.push(discovered);

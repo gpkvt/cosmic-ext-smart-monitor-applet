@@ -523,3 +523,21 @@ blink-battery-voltage = Batteriespannung
 blink-battery-low = Niedrig
 blink-battery-ok = OK
 blink-motion-detection = Bewegungserkennung
+
+kasa-devices = Kasa-Geräte
+
+kasa-device = Kasa-Gerät
+
+enable-kasa = Kasa aktivieren
+
+kasa-backend-info = Benötigt das optionale python-kasa-Backend. Geräte unter Einstellungen → Geräte suchen.
+
+tplink-account-email = TP-Link-Konto-E-Mail
+
+tplink-account-password = TP-Link-Kontopasswort
+
+kasa-local-credentials = Zugangsdaten werden lokal verwendet; bei älteren Geräten leer lassen.
+
+fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
+
+searching-fritz-tasmota-kasa-hue = FRITZ!Box, Tasmota, Kasa und konfigurierte Hue Bridge werden gesucht…

@@ -93,7 +93,7 @@ pub fn default_external_temperature_ain(devices: &[FritzDevice]) -> Option<Strin
     devices
         .iter()
         .find(|device| {
-            !crate::device::is_tasmota(&device.ain)
+            crate::device::is_fritz(&device.ain)
                 && device.name.to_lowercase().contains("solar")
         })
         .map(|device| device.ain.clone())
@@ -184,12 +184,22 @@ pub async fn discover_devices(settings: FritzSettings) -> Result<Vec<FritzDevice
             power_meter_capability: Some(true),
         }));
     }
+    let mut kasa_error = None;
+    if settings.kasa_enabled {
+        match crate::kasa::discover(&settings).await {
+            Ok(found) => devices.extend(found),
+            Err(error) => {
+                crate::diagnostics::warn(format!("Kasa discovery: {error}"));
+                kasa_error = Some(error);
+            }
+        }
+    }
     devices.sort_by_key(|device| device.name.to_lowercase());
     devices.dedup_by(|left, right| {
         normalize_ain_for_selection(&left.ain) == normalize_ain_for_selection(&right.ain)
     });
     if devices.is_empty() {
-        return Err("No compatible FRITZ!Box Smart Home or Tasmota devices were discovered".into());
+        return Err(kasa_error.unwrap_or_else(|| "No compatible FRITZ!Box Smart Home, Tasmota or Kasa devices were discovered".into()));
     }
     Ok(devices)
 }
@@ -235,6 +245,16 @@ fn parse_devices_xml(xml: &str) -> Result<Vec<FritzDevice>, String> {
             ain: ain.to_string(),
             power_meter_capability: Some(has_power_meter),
         });
+    }
+    let mut kasa_error = None;
+    if settings.kasa_enabled {
+        match crate::kasa::discover(&settings).await {
+            Ok(found) => devices.extend(found),
+            Err(error) => {
+                crate::diagnostics::warn(format!("Kasa discovery: {error}"));
+                kasa_error = Some(error);
+            }
+        }
     }
     devices.sort_by_key(|device| device.name.to_lowercase());
     if devices.is_empty() {
@@ -518,10 +538,9 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
     let _refresh_guard = crate::refresh_gate::FRITZ.enter_device(Duration::from_secs(10), manual).await;
     let settings = FritzSettings::load()?;
     let selected_ains = settings.ains.clone();
-    let (selected_tasmota, selected_fritz): (Vec<String>, Vec<String>) = selected_ains
-        .iter()
-        .cloned()
-        .partition(|id| crate::device::is_tasmota(id));
+    let selected_kasa: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_kasa(id)).cloned().collect();
+    let selected_tasmota: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_tasmota(id)).cloned().collect();
+    let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_fritz(id)).cloned().collect();
     // Preserve the first configured position and existing case-sensitive
     // selection keys while avoiding repeated normalization during polling.
     let mut selected_positions = std::collections::HashMap::new();
@@ -536,7 +555,7 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
     ));
     if !selected_fritz.is_empty() {
         validate_settings(&settings, true)?;
-    } else if selected_tasmota.is_empty() {
+    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() {
         return Err("Select at least one device to monitor".into());
     }
     if !selected_tasmota.is_empty()
@@ -816,6 +835,27 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
         }
     }
 
+    if !selected_kasa.is_empty() {
+        let kasa_result = if settings.kasa_enabled {
+            crate::kasa::fetch(&settings, &selected_kasa, manual).await
+        } else { Err("Kasa is disabled".into()) };
+        let errors = match kasa_result {
+            Ok((readings, history, errors)) => {
+                result.readings.extend(readings);
+                result.native_history.extend(history);
+                errors
+            }
+            Err(error) => selected_kasa.iter().map(|id| (id.clone(), error.clone())).collect(),
+        };
+        for id in &selected_kasa {
+            if result.readings.iter().any(|reading| reading.ain == *id) { continue; }
+            let name = settings.known_devices.iter().find(|device| device.ain == *id)
+                .map(|device| device.name.clone()).unwrap_or_else(|| id.clone());
+            let error = errors.get(id).cloned().unwrap_or_else(|| "Kasa device unavailable".into());
+            result.device_diagnostics.insert(normalize_ain_for_selection(id), error);
+            result.missing_devices.push((id.clone(), name));
+        }
+    }
     result.fritz_error = fritz_error.clone();
     if let Some(error) = fritz_error.as_ref()
         && !result.readings.is_empty()
@@ -850,6 +890,10 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
 }
 
 pub async fn set_device_power(ain: String, on: bool) -> Result<(), String> {
+    if crate::device::is_kasa(&ain) {
+        let settings = FritzSettings::load()?;
+        return crate::kasa::set_power(&settings, ain, on).await;
+    }
     if crate::device::is_tasmota(&ain) {
         let settings = FritzSettings::load()?;
         let devices = crate::tasmota::known_devices(
