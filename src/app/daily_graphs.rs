@@ -255,10 +255,43 @@ fn stacked_area(frame: &mut canvas::Frame<cosmic::Renderer>, values: &Series) {
     }
 }
 
-struct HoverLabels {
+struct HoverRow {
+    color: Color,
     title: &'static str,
-    flow_titles: [&'static str; 3],
-    days: [(String, String); 7],
+    short_title: &'static str,
+    value: String,
+}
+
+struct HoverDay {
+    date: String,
+    rows: Vec<HoverRow>,
+}
+
+fn hover_days(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate, has_solar: bool) -> [HoverDay; 7] {
+    let tr = |key| crate::i18n::tr(language, key);
+    let dates = dates(today);
+    std::array::from_fn(|i| {
+        let row = |color, title, short_title, sample: Option<DayValue>, ratio| HoverRow {
+            color, title, short_title,
+            value: sample.map(|v| v.label(ratio)).unwrap_or_else(|| tr("No data").to_owned()),
+        };
+        let rows = match data {
+            ChartData::Flow(flows) => flows.iter().enumerate().map(|(index, series)| {
+                let title = tr(FLOW_LABELS[index]);
+                row(flow_color(index), title, title, series[i], false)
+            }).collect(),
+            ChartData::Single(values) if metric == DailyMetric::Ratio => vec![
+                row(DailyMetric::Solar.color(), DailyMetric::Solar.title(language, true), tr("Solar"), values[i], true),
+                row(DailyMetric::Home.color(), DailyMetric::Home.title(language, true), tr("Home"),
+                    values[i].map(|v| DayValue::known(100.0 - v.value)), true),
+            ],
+            ChartData::Single(values) => {
+                let title = metric.title(language, has_solar);
+                vec![row(metric.color(), title, title, values[i], false)]
+            }
+        };
+        HoverDay { date: crate::i18n::system_date(dates[i]), rows }
+    })
 }
 
 // Draw directly through Iced geometry rather than rasterizing translucent
@@ -269,13 +302,12 @@ struct Plot {
     values: Series,
     flows: Option<FlowSeries>,
     limit: f64,
-    hover: Option<HoverLabels>,
+    hover: [HoverDay; 7],
     cache: canvas::Cache<cosmic::Renderer>,
 }
 
 impl Plot {
     fn hovered_day(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
-        self.hover.as_ref()?;
         if bounds.width <= 0.0 || bounds.height <= 0.0 { return None; }
         let point = cursor.position_in(bounds)?;
         Some(((point.x / bounds.width * self.values.len() as f32) as usize).min(self.values.len() - 1))
@@ -295,7 +327,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let hovered = self.hovered_day(bounds, cursor);
         if *state == hovered { return None; }
         *state = hovered;
-        // Hover never publishes an app message or invalidates the bar cache.
+        // Hover never publishes an app message, captures a click or invalidates the plot cache.
         Some(canvas::Action::request_redraw())
     }
 
@@ -363,9 +395,8 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
             }
         });
 
-        let (Some(labels), Some(index)) = (&self.hover, self.hovered_day(bounds, cursor)) else {
-            return vec![base];
-        };
+        let Some(index) = self.hovered_day(bounds, cursor) else { return vec![base]; };
+        let day = &self.hover[index];
         let mut overlay = canvas::Frame::new(renderer, bounds.size());
         let width = bounds.width;
         let height = bounds.height;
@@ -373,7 +404,6 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let center = cell * (index as f32 + 0.5);
         let foreground: Color = theme.cosmic().on_bg_color().into();
         let background: Color = theme.cosmic().bg_color().into();
-        let color = self.metric.color();
         let guide = || {
             let mut stroke = canvas::Stroke::default().with_color(Color { a: 0.65, ..foreground });
             stroke.line_dash = canvas::LineDash { segments: &[4.0, 3.0], offset: 0 };
@@ -386,74 +416,86 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
             Color { a: 0.06, ..foreground },
         );
         overlay.stroke(&canvas::Path::line(Point::new(center, 0.0), Point::new(center, height)), guide());
-        if let Some(sample) = self.values[index].filter(|_| self.flows.is_none()) {
+        let mut marker = |y: f32, color| {
+            let path = canvas::Path::circle(Point::new(center, y.clamp(1.0, (height - 1.0).max(1.0))), 3.0);
+            overlay.fill(&path, color);
+            overlay.stroke(&path, canvas::Stroke::default().with_color(foreground));
+        };
+        if let Some(flows) = &self.flows {
+            if self.values[index].is_some() {
+                let mut cumulative = 0.0;
+                for (series_index, series) in flows.iter().enumerate() {
+                    if let Some(sample) = series[index] {
+                        cumulative += sample.value;
+                        if sample.value > 0.0 {
+                            marker(height - 1.0 - (cumulative / self.limit * f64::from(height - 2.0)) as f32,
+                                flow_color(series_index));
+                        }
+                    }
+                }
+            }
+        } else if let Some(sample) = self.values[index] {
             let y = if self.metric == DailyMetric::Ratio {
                 plot_y(sample.value, height)
+            } else if sample.value == 0.0 {
+                height - 1.0
             } else {
                 height - 1.0 - bar_height(sample.value, self.limit, height)
             };
+            marker(y, self.metric.color());
             overlay.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)), guide());
-            let marker = canvas::Path::circle(Point::new(center, y.clamp(0.0, height)), 3.0);
-            overlay.fill(&marker, color);
-            overlay.stroke(&marker, canvas::Stroke::default().with_color(foreground));
         }
 
-        // Keep the tooltip inside the graph and away from the selected column
-        // whenever there is room. Its position changes only with the day.
-        let tooltip_width = (if self.flows.is_some() { 250.0_f32 } else { 210.0_f32 }).min(width);
-        let tooltip_height = (if self.flows.is_some() { 94.0_f32 } else { 66.0_f32 }).min(height);
+        // Fit the same tooltip into compact cards and expanded graphs. Keep
+        // it opposite the selected day where possible, without leaving the canvas.
+        let tooltip_width = 256.0_f32.min(width);
+        let compact = tooltip_width < 200.0 || height < 110.0;
+        let font = if compact { 11.0 } else { 13.0 };
+        let line_height = if compact { 17.0 } else { 22.0 };
+        let header_height = if compact { 22.0 } else { 28.0 };
+        let tooltip_height = (header_height + day.rows.len() as f32 * line_height + 6.0).min(height);
         let x = if center + cell / 2.0 + 8.0 + tooltip_width <= width {
             center + cell / 2.0 + 8.0
         } else {
             (center - cell / 2.0 - 8.0 - tooltip_width).max(0.0)
         };
-        let y = 8.0_f32.min(height - tooltip_height);
+        let y = 6.0_f32.min(height - tooltip_height);
         let panel = canvas::Path::rounded_rectangle(
             Point::new(x, y), Size::new(tooltip_width, tooltip_height), 4.0.into(),
         );
         overlay.fill(&panel, Color { a: 1.0, ..background });
         overlay.stroke(&panel, canvas::Stroke::default().with_color(Color { a: 0.4, ..foreground }));
-        let (date, value) = &labels.days[index];
-        if let Some(flows) = &self.flows {
+        let mut text = |content: String, offset_x: f32, offset_y: f32, size: f32, max_width: f32| {
             overlay.fill_text(canvas::Text {
-                content: date.clone(),
-                position: Point::new(x + 8.0, y + 5.0),
-                size: Pixels(13.0), color: foreground,
-                max_width: (tooltip_width - 16.0).max(1.0),
+                content, position: Point::new(x + offset_x, y + offset_y),
+                size: Pixels(size), color: foreground, max_width: max_width.max(1.0),
                 ..Default::default()
             });
-            for (i, series) in flows.iter().enumerate() {
-                let offset = 26.0 + 20.0 * i as f32;
-                let label = series[index].map(|sample| sample.label(false)).unwrap_or_else(|| "—".into());
-                overlay.fill_rectangle(Point::new(x + 8.0, y + offset + 3.0), Size::new(9.0, 9.0), flow_color(i));
-                overlay.fill_text(canvas::Text {
-                    content: format!("{}: {}", labels.flow_titles[i], label),
-                    position: Point::new(x + 23.0, y + offset),
-                    size: Pixels(13.0), color: foreground,
-                    max_width: (tooltip_width - 31.0).max(1.0),
-                    ..Default::default()
-                });
-            }
-            return vec![base, overlay.into_geometry()];
-        }
-        overlay.fill_rectangle(Point::new(x + 8.0, y + 29.0), Size::new(9.0, 9.0), color);
-        let title_offset = if self.metric == DailyMetric::Ratio {
-            overlay.fill_rectangle(Point::new(x + 20.0, y + 29.0), Size::new(9.0, 9.0), DailyMetric::Home.color());
-            35.0
+        };
+        text(day.date.clone(), 8.0, 4.0, font, tooltip_width - 16.0);
+        // Keep values in a stable column. On especially narrow previews the
+        // color keys and the visible chart heading identify the series.
+        let show_titles = if day.rows.len() == 1 { tooltip_width >= 200.0 } else { tooltip_width >= 160.0 };
+        let value_x = if show_titles {
+            (tooltip_width - if compact { 66.0 } else { 90.0 }).max(25.0)
         } else { 23.0 };
-        for (text, offset_x, offset_y, size) in [
-            (date.as_str(), 8.0, 5.0, 13.0),
-            (labels.title, title_offset, 25.0, 12.0),
-            (value.as_str(), 23.0, 43.0, 15.0),
-        ] {
-            overlay.fill_text(canvas::Text {
-                content: text.to_owned(),
-                position: Point::new(x + offset_x, y + offset_y),
-                size: Pixels(size),
-                color: foreground,
-                max_width: (tooltip_width - offset_x - 8.0).max(1.0),
-                ..Default::default()
-            });
+        for (i, row) in day.rows.iter().enumerate() {
+            let offset = header_height + i as f32 * line_height;
+            if show_titles {
+                let title = if compact { row.short_title } else { row.title };
+                text(title.to_owned(), 23.0, offset, font, value_x - 27.0);
+            }
+            text(row.value.clone(), value_x, offset, font, tooltip_width - value_x - 5.0);
+        }
+        let divider_y = y + header_height - 3.0;
+        overlay.stroke(&canvas::Path::line(Point::new(x + 6.0, divider_y),
+            Point::new(x + tooltip_width - 6.0, divider_y)),
+            canvas::Stroke::default().with_color(Color { a: 0.22, ..foreground }));
+        for (i, row) in day.rows.iter().enumerate() {
+            overlay.fill_rectangle(
+                Point::new(x + 8.0, y + header_height + i as f32 * line_height + 3.0),
+                Size::new(9.0, 9.0), row.color,
+            );
         }
         vec![base, overlay.into_geometry()]
     }
@@ -488,8 +530,7 @@ fn flow_legends(language: &str) -> cosmic::Element<'static, Message> {
     row.into()
 }
 
-fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate, hover_title: Option<&'static str>) -> cosmic::Element<'static, Message> {
-    let large = hover_title.is_some();
+fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate, has_solar: bool, large: bool) -> cosmic::Element<'static, Message> {
     let height = if large { 280 } else { 92 };
     let values = data.totals();
     let limit = ceiling(metric, &values);
@@ -500,19 +541,7 @@ fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate,
         ticks = ticks.push(widget::text::caption(if metric == DailyMetric::Ratio { format!("{value:.0}%") }
             else if limit < 10.0 { format!("{value:.1}") } else { format!("{value:.0}") }));
     }
-    let hover = hover_title.map(|title| HoverLabels {
-        title,
-        flow_titles: FLOW_LABELS.map(|key| crate::i18n::tr(language, key)),
-        days: std::array::from_fn(|i| (
-            crate::i18n::system_date(dates(today)[i]),
-            if metric == DailyMetric::Ratio && values[i].is_some() {
-                ratio_label(values[i])
-            } else {
-                values[i].map(|v| v.label(false))
-                    .unwrap_or_else(|| crate::i18n::tr(language, "No data").to_owned())
-            },
-        )),
-    });
+    let hover = hover_days(metric, data, language, today, has_solar);
     let flows = match data { ChartData::Flow(flows) => Some(flows), ChartData::Single(_) => None };
     let image = widget::Canvas::new(Plot { metric, values, flows, limit, hover, cache: canvas::Cache::new() })
         .width(Length::Fill)
@@ -647,7 +676,7 @@ fn preview(language: &str, has_solar: bool, today: NaiveDate, metric: DailyMetri
             }
             let mut content = widget::Column::new().spacing(6).width(Length::Fill)
                 .push(header.push(widget::icon::from_name("view-fullscreen-symbolic").size(16)))
-                .push(graph(*metric, *data, language, *today, None));
+                .push(graph(*metric, *data, language, *today, *has_solar, false));
             if *metric == DailyMetric::Flow {
                 content = content.push(flow_legends(language));
             }
@@ -715,7 +744,7 @@ fn build_flow_detail(language: &str, today: NaiveDate, flows: FlowSeries) -> cos
     let spacing = cosmic::theme::spacing();
     let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
         .push(widget::text::caption(format!("{} · Wh", tr("DAILY ENERGY · LAST 7 DAYS"))))
-        .push(graph(DailyMetric::Flow, ChartData::Flow(flows), language, today, Some(tr("ENERGY FLOW"))))
+        .push(graph(DailyMetric::Flow, ChartData::Flow(flows), language, today, true, true))
         .push(flow_legends(language));
     for (i, values) in flows.iter().copied().enumerate() {
         content = content.push(flow_legend(language, i))
@@ -747,7 +776,7 @@ fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_so
     let stats = statistics(language, metric, values);
     let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
         .push(widget::text::caption(format!("{} · {}", tr("DAILY ENERGY · LAST 7 DAYS"), metric.unit())))
-        .push(graph(metric, ChartData::Single(values), language, today, Some(metric.title(language, has_solar))))
+        .push(graph(metric, ChartData::Single(values), language, today, has_solar, true))
         .push(if metric == DailyMetric::Ratio {
             widget::Row::new().spacing(spacing.space_s)
                 .push(legend(DailyMetric::Solar, language, has_solar))
