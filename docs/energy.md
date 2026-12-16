@@ -10,6 +10,8 @@ The Daily Energy section displays the last seven calendar days, including today'
 
 The Energy Flow graph shows daily self-consumed solar energy, grid import and export as stacked bars in Wh. It uses the same reconciled flow estimates as the daily summary and leaves days with unknown splits blank. Hover over a day for all three values; open the graph for per-flow statistics and daily values. The graph is sortable and appears when solar input is configured.
 
+Two compact percentage graphs complement Energy Flow: Self-Consumption is the share of solar generation used at home, and Energy Independence is the share of monitored household consumption supplied by solar. Both use reconciled flow estimates rather than the generation-to-consumption ratio. A zero denominator or unknown flow split leaves a gap. Both have a fixed 0–100% axis, hover values, detailed statistics and saved ordering.
+
 ## Solar heatmap · Last 365 days
 
 When a solar input device is configured, Daily Energy displays one compact heatmap for the last 365 days, including today. Weeks run from left to right, with Monday to Sunday from top to bottom. Each day's color indicates its recorded solar energy relative to the highest available daily total in that period. Solid gray indicates recorded zero production; faint gray indicates unavailable data. Hover over any day's tile to see the date and recorded energy in Wh, or a no-data indication. Numeric values are otherwise hidden. Today's color reflects the accumulated total so far, not a forecast.

@@ -542,3 +542,8 @@ fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
 searching-fritz-tasmota-kasa-hue = Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…
 
 graph-explanation-flow = Each stacked bar shows the daily energy paths in Wh: solar used at home, energy imported from the grid, and surplus fed into the grid. The first two segments together represent monitored household use; self-consumed solar plus export represents solar generation. Flow estimates are reconciled with daily meter totals and marked ≈. Days without a usable flow split remain blank. This is not a direct utility-meter measurement.
+
+graph-self-consumption = SELF-CONSUMPTION
+graph-independence = ENERGY INDEPENDENCE
+graph-explanation-self-consumption = Solar self-consumption is the percentage of generated solar energy used at home instead of exported. A value of 100% means all generated energy was used at home. Values use reconciled daily flow estimates and are marked ≈ when estimated. Days with no generation or an unknown energy split are unavailable.
+graph-explanation-independence = Energy independence is the percentage of monitored household consumption supplied by solar energy used at the same time. A value of 100% means all monitored consumption was covered by solar. Values use reconciled daily flow estimates and are marked ≈ when estimated. Days with no consumption or an unknown energy split are unavailable.
