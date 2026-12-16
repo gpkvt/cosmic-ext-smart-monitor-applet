@@ -268,7 +268,7 @@ impl AppModel {
                 }
             }
             Message::FlowAnimationTick => {
-                self.flow_animation_frame = (self.flow_animation_frame + 1) % 4;
+                self.flow_animation_frame = (self.flow_animation_frame + 1) % super::energy_view::FLOW_ANIMATION_FRAMES;
                 return Task::none();
             }
             Message::ClockTick => {

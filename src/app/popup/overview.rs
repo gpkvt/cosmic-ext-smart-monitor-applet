@@ -356,7 +356,6 @@ impl AppModel {
                     self.live.flow,
                     self.flow_animation_frame,
                     &self.settings.language,
-                    self.settings.solar_uncompensated_export,
                 );
                 let days = daily();
                 let today = chrono::Local::now().date_naive();

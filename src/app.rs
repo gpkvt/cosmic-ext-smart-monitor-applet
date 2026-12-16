@@ -789,7 +789,7 @@ fn flow_animation_ticks() -> impl futures::Stream<Item = Message> {
     cosmic::iced::stream::channel(
         1,
         |mut output: futures::channel::mpsc::Sender<Message>| async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(750));
+            let mut interval = tokio::time::interval(Duration::from_millis(250));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             interval.tick().await;
             loop {
@@ -1041,7 +1041,7 @@ impl cosmic::Application for AppModel {
             && !self.settings.collapsed_menu_sections.contains("summary")
             && !self.settings.hidden_menu_elements.iter().any(|item| item == "summary")
             && self.live.flow.is_some_and(|flow| flow.solar_to_home_w > 0 || flow.grid_import_w > 0
-                || (flow.grid_export_w > 0 && !self.settings.solar_uncompensated_export));
+                || flow.grid_export_w > 0);
         let mut subscriptions = vec![clock];
         if animate_flow {
             subscriptions.push(Subscription::run(flow_animation_ticks));
