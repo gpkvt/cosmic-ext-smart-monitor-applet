@@ -401,7 +401,7 @@ pub(super) fn daily_items(settings: &FritzSettings, history: &DailyEnergy, impor
             match item {
                 GraphItem::Table => {
                     if let Some(table) = table.take() {
-                        cards = cards.push(widget::Row::new().width(Length::Fill).align_y(Alignment::Center)
+                        cards = cards.push(widget::Row::new().spacing(spacing.space_s).width(Length::Fill).align_y(Alignment::Center)
                             .push(widget::container(table).width(Length::Fill))
                             .push(widget::Column::new()
                                 .push(move_button(language, None, item, true, position.0))
