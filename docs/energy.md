@@ -1,6 +1,6 @@
 # Energy and groups
 
-Mouse-wheel scrolling in the popup eases between positions and gently snaps to section headings in the overview. Repeated scrolling moves past a snapped heading; touchpad scrolling and scrollbar dragging retain native behavior.
+Popup scrolling eases between positions and gently snaps to section headings in the overview. Discrete wheel input stops at crossed or nearby headings; continuous pixel input (including touchpad gestures) snaps only after the gesture settles near a heading. Continued scrolling moves past snap points. Scrollbar dragging retains native behavior.
 
 ## Measurements
 
