@@ -1,5 +1,7 @@
 # Energy and groups
 
+Mouse-wheel scrolling in the popup eases between positions and gently snaps to section headings in the overview. Repeated scrolling moves past a snapped heading; touchpad scrolling and scrollbar dragging retain native behavior.
+
 ## Measurements
 
 Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate production meters as input devices in Settings → Devices. Consumption and solar generation remain separate. Only supported FRITZ!Box and Tasmota meters supply electricity measurements. Hue and Netatmo readings do not contribute to energy totals.
