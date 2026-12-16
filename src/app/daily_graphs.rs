@@ -480,7 +480,13 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let font = if compact { 11.0 } else { 13.0 };
         let line_height = if compact { 17.0 } else { 22.0 };
         let header_height = if compact { 22.0 } else { 28.0 };
-        let tooltip_height = (header_height + day.rows.len() as f32 * line_height + 6.0).min(height);
+        // A single series can use the full tooltip width for its title,
+        // with the reading on a separate line. Long translated names must
+        // not wrap into the value column or extend below the background.
+        let single_series = day.rows.len() == 1;
+        let show_titles = if single_series { tooltip_width >= 180.0 } else { tooltip_width >= 160.0 };
+        let title_height = if single_series && show_titles { line_height } else { 0.0 };
+        let tooltip_height = (header_height + title_height + day.rows.len() as f32 * line_height + 6.0).min(height);
         let x = if center + cell / 2.0 + 8.0 + tooltip_width <= width {
             center + cell / 2.0 + 8.0
         } else {
@@ -502,15 +508,18 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         text(day.date.clone(), 8.0, 4.0, font, tooltip_width - 16.0);
         // Keep values in a stable column. On especially narrow previews the
         // color keys and the visible chart heading identify the series.
-        let show_titles = if day.rows.len() == 1 { tooltip_width >= 180.0 } else { tooltip_width >= 160.0 };
-        let value_x = if show_titles {
+        let value_x = if show_titles && !single_series {
             (tooltip_width - if compact { 66.0 } else { 90.0 }).max(25.0)
         } else { 23.0 };
         for (i, row) in day.rows.iter().enumerate() {
-            let offset = header_height + i as f32 * line_height;
+            let offset = header_height + title_height + i as f32 * line_height;
             if show_titles {
                 let title = if compact { row.short_title } else { row.title };
-                text(title.to_owned(), 23.0, offset, font, value_x - 27.0);
+                if single_series {
+                    text(title.to_owned(), 8.0, header_height, font, tooltip_width - 16.0);
+                } else {
+                    text(title.to_owned(), 23.0, offset, font, value_x - 27.0);
+                }
             }
             text(row.value.clone(), value_x, offset, font, tooltip_width - value_x - 5.0);
         }
@@ -520,7 +529,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
             canvas::Stroke::default().with_color(Color { a: 0.22, ..foreground }));
         for (i, row) in day.rows.iter().enumerate() {
             overlay.fill_rectangle(
-                Point::new(x + 8.0, y + header_height + i as f32 * line_height + 3.0),
+                Point::new(x + 8.0, y + header_height + title_height + i as f32 * line_height + 3.0),
                 Size::new(9.0, 9.0), row.color,
             );
         }
