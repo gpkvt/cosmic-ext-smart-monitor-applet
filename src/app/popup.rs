@@ -1,5 +1,6 @@
 mod settings;
 mod overview;
+mod scroll;
 
 use super::{AppModel, Message, refresh_spinner_frame, settings_section_title};
 use super::widgets::{countdown_action_button, icon_action_button};
@@ -245,14 +246,14 @@ impl AppModel {
         // Only the main-menu title bar stays outside the scrollable area.
         // This keeps the applet name and toolbar actions visible while the device
         // cards scroll independently beneath it.
-        let scrollable_content = widget::scrollable(content)
+        let scrollable_content = scroll::faster_wheel(widget::scrollable(content)
             .id(cosmic::iced::widget::Id::new(if self.daily_graph.is_some() {
                 "daily-energy-graph-scroll"
             } else {
                 "popup-overview-scroll"
             }))
             .width(cosmic::iced::Length::Fill)
-            .height(cosmic::iced::Length::Fill);
+            .height(cosmic::iced::Length::Fill));
 
         let popup_content = if self.settings_open {
             let (title, back) = if self.settings.setup_completed && !self.settings.settings_section.is_empty() {
