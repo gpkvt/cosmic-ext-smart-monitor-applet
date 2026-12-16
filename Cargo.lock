@@ -1039,6 +1039,7 @@ dependencies = [
  "fluent",
  "futures",
  "hex",
+ "iced_accessibility",
  "libc",
  "libcosmic",
  "md-5",
