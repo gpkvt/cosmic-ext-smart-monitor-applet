@@ -14,17 +14,19 @@ const WHEEL_DISTANCE: f32 = 120.0;
 const SNAP_DISTANCE: f32 = 36.0;
 const EASE_SECONDS: f32 = 0.055;
 
-pub(super) fn smooth_wheel<'a>(content: impl Into<Element<'a, Message>>, section_indices: Vec<usize>) -> Element<'a, Message> {
-    Element::new(SmoothWheel { content: content.into(), section_indices })
+pub(super) fn smooth_wheel<'a>(content: impl Into<Element<'a, Message>>, section_indices: Vec<usize>, page: &'static str) -> Element<'a, Message> {
+    Element::new(SmoothWheel { content: content.into(), section_indices, page })
 }
 
 struct SmoothWheel<'a> {
     content: Element<'a, Message>,
     section_indices: Vec<usize>,
+    page: &'static str,
 }
 
 #[derive(Default)]
 struct Motion {
+    page: &'static str,
     target: Option<f32>,
     last_frame: Option<Instant>,
 }
@@ -85,11 +87,15 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
     fn size(&self) -> Size<Length> { self.content.as_widget().size() }
     fn size_hint(&self) -> Size<Length> { self.content.as_widget().size_hint() }
     fn tag(&self) -> widget::tree::Tag { widget::tree::Tag::of::<Motion>() }
-    fn state(&self) -> widget::tree::State { widget::tree::State::new(Motion::default()) }
+    fn state(&self) -> widget::tree::State { widget::tree::State::new(Motion { page: self.page, ..Default::default() }) }
     fn children(&self) -> Vec<Tree> { vec![Tree::new(self.content.as_widget())] }
     fn diff(&mut self, tree: &mut Tree) {
-        if tree.children[0].id != self.content.as_widget().id() {
-            *tree.state.downcast_mut::<Motion>() = Motion::default();
+        // Iced's scrollable ID includes a freshly generated scrollbar ID.
+        // Compare the logical popup page instead to preserve in-flight motion
+        // across normal data and animation updates.
+        let motion = tree.state.downcast_mut::<Motion>();
+        if motion.page != self.page {
+            *motion = Motion { page: self.page, ..Default::default() };
         }
         tree.children[0].diff(self.content.as_widget_mut());
     }
@@ -116,7 +122,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_)
             | mouse::Event::WheelScrolled { delta: mouse::ScrollDelta::Pixels { .. } })
             | Event::Touch(_) | Event::Keyboard(_)) {
-            *motion = Motion::default();
+            *motion = Motion { page: self.page, ..Default::default() };
         }
 
         if let Event::Window(window::Event::RedrawRequested(_)) = event {
@@ -139,16 +145,16 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         if let Event::Mouse(mouse::Event::WheelScrolled { delta: mouse::ScrollDelta::Lines { x, y } }) = event
             && *x == 0.0 && *y != 0.0 && cursor.is_over(layout.bounds()) {
             let before = self.position(native, layout, renderer, None);
-            // Let Iced route a small initial movement to its native child
-            // widgets first. If a nested scrollable consumes it, don't
-            // schedule an animation for the outer viewport.
-            let initial = Event::Mouse(mouse::Event::WheelScrolled {
-                delta: mouse::ScrollDelta::Lines { x: *x, y: *y * 0.2 },
-            });
-            self.content.as_widget_mut().update(native, &initial, layout, cursor, renderer, clipboard, shell, viewport);
+            // Let Iced route the original event first, including unmodified
+            // wheel input for nested scrollables and other controls.
+            self.content.as_widget_mut().update(native, event, layout, cursor, renderer, clipboard, shell, viewport);
             let after = self.position(native, layout, renderer, None);
             let delta = -*y * WHEEL_DISTANCE;
             if (after.offset - before.offset) * delta > 0.0 {
+                // The native wheel movement has not been drawn yet. Keep a
+                // small immediate response, then ease the remaining distance.
+                let initial = before.offset + (after.offset - before.offset) * 0.2;
+                self.position(native, layout, renderer, Some(initial));
                 let origin = motion.target.filter(|target| (*target - before.offset) * delta > 0.0)
                     .unwrap_or(before.offset);
                 let target = (origin + delta).clamp(0.0, after.maximum);
@@ -156,7 +162,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                 motion.last_frame = Some(now);
                 shell.request_redraw();
             } else {
-                *motion = Motion::default();
+                *motion = Motion { page: self.page, ..Default::default() };
             }
             return;
         }
