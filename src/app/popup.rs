@@ -225,17 +225,17 @@ impl AppModel {
             return widget::text("").into();
         }
 
-        let content = if self.settings_open {
-            self.settings_content()
+        let (content, section_indices) = if self.settings_open {
+            (self.settings_content(), Vec::new())
         } else if let Some(graph) = &self.daily_graph {
             let has_solar = crate::energy::has_input_device(&self.settings);
             if let Some(name) = &graph.group {
                 let history = self.menu_energy_cache.groups.read(name).unwrap_or_default();
-                super::daily_graphs::detail(&self.settings.language, graph, &history, None, None, has_solar)
+                (super::daily_graphs::detail(&self.settings.language, graph, &history, None, None, has_solar), Vec::new())
             } else {
                 let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
                 let (imports, exports) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
-                super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar.then_some(&exports), has_solar)
+                (super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar.then_some(&exports), has_solar), Vec::new())
             }
         } else {
             self.overview_content()
@@ -246,14 +246,15 @@ impl AppModel {
         // Only the main-menu title bar stays outside the scrollable area.
         // This keeps the applet name and toolbar actions visible while the device
         // cards scroll independently beneath it.
-        let scrollable_content = scroll::faster_wheel(widget::scrollable(content)
+        let scroll_page = if self.settings_open { "settings" } else if self.daily_graph.is_some() { "graph" } else { "overview" };
+        let scrollable_content = scroll::smooth_wheel(widget::scrollable(content)
             .id(cosmic::iced::widget::Id::new(if self.daily_graph.is_some() {
                 "daily-energy-graph-scroll"
             } else {
                 "popup-overview-scroll"
             }))
             .width(cosmic::iced::Length::Fill)
-            .height(cosmic::iced::Length::Fill));
+            .height(cosmic::iced::Length::Fill), section_indices, scroll_page);
 
         let popup_content = if self.settings_open {
             let (title, back) = if self.settings.setup_completed && !self.settings.settings_section.is_empty() {
