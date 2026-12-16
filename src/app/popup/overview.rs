@@ -367,7 +367,7 @@ impl AppModel {
                     .find(|(date, _, _)| *date == previous_date)
                     .map(|(_, input, output)| (*input, *output))
                     .unwrap_or_default();
-                let solar_surplus = has_input_device.then_some(surplus);
+                let solar_surplus = has_input_device.then(|| surplus.clone());
                 let summary_card = live_power_summary(
                     &self.settings.language,
                     LivePowerSummaryData {
@@ -1122,6 +1122,7 @@ impl AppModel {
                             .contains("daily-energy-history"),
                         has_input_device,
                         grid_import.as_ref(),
+                        has_input_device.then_some(&surplus),
                         &if has_input_device && !self.settings.collapsed_menu_sections.contains("daily-energy-history") {
                             cache.older_solar.read("all").unwrap_or_default()
                         } else { Default::default() },
