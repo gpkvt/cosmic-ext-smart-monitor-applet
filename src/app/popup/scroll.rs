@@ -1,4 +1,4 @@
-//! Smooth discrete wheel scrolling and section snapping on the native scrollable.
+//! Smooth wheel and pixel scrolling with section snapping on the native scrollable.
 use super::Message;
 use cosmic::{Element, Renderer, Theme};
 use cosmic::iced::{
@@ -6,13 +6,15 @@ use cosmic::iced::{
     advanced::{Clipboard, Layout, Shell, Widget, clipboard, layout, overlay, renderer, widget::{self, Tree}},
 };
 use cosmic::iced::advanced::widget::operation::{Scrollable, scrollable::AbsoluteOffset};
-use std::time::Instant;
+use cosmic::iced::time::{Duration, Instant};
 
 // Iced translates one line into 60 logical pixels. Preserve the existing
 // doubled wheel speed, but ease the movement over successive redraws.
 const WHEEL_DISTANCE: f32 = 120.0;
-const SNAP_DISTANCE: f32 = 36.0;
-const EASE_SECONDS: f32 = 0.055;
+const SNAP_DISTANCE: f32 = 48.0;
+const WHEEL_EASE_SECONDS: f32 = 0.09;
+const PIXEL_EASE_SECONDS: f32 = 0.035;
+const GESTURE_IDLE: Duration = Duration::from_millis(120);
 
 pub(super) fn smooth_wheel<'a>(content: impl Into<Element<'a, Message>>, section_indices: Vec<usize>, page: &'static str) -> Element<'a, Message> {
     Element::new(SmoothWheel { content: content.into(), section_indices, page })
@@ -29,6 +31,8 @@ struct Motion {
     page: &'static str,
     target: Option<f32>,
     last_frame: Option<Instant>,
+    // Pixel input is a continuous gesture, so snap only once it settles.
+    pixel_gesture: Option<(Instant, f32)>,
 }
 
 // Query or change only the outer native scrollable. No descendant traversal
@@ -61,7 +65,7 @@ impl SmoothWheel<'_> {
         position
     }
 
-    fn snap_target(&self, layout: Layout<'_>, origin: f32, target: f32, maximum: f32) -> f32 {
+    fn snap_target(&self, layout: Layout<'_>, origin: f32, target: f32, maximum: f32, crossed: bool) -> f32 {
         if self.section_indices.is_empty() || (target - origin).abs() < 1.0 {
             return target;
         }
@@ -73,11 +77,18 @@ impl SmoothWheel<'_> {
         let Some(sections) = list.children().next() else { return target; };
         let direction = (target - origin).signum();
         self.section_indices.iter().filter_map(|&index| sections.children().nth(index))
-            .map(|section| (section.bounds().y - content.bounds().y).clamp(0.0, maximum))
-            .filter(|&anchor| (anchor - origin) * direction > 2.0
-                && (anchor - target) * direction <= SNAP_DISTANCE)
-            .min_by(|a, b| (a - target).abs().total_cmp(&(b - target).abs()))
-            // Stop at a crossed heading, or gently align with a nearby one.
+            .map(|section| section.bounds().y - content.bounds().y)
+            .filter(|&anchor| anchor >= 0.0 && anchor <= maximum
+                && (anchor - origin) * direction > 2.0
+                && if crossed {
+                    (anchor - target) * direction <= SNAP_DISTANCE
+                } else {
+                    (anchor - target).abs() <= SNAP_DISTANCE
+                })
+            .min_by(|a, b| {
+                let reference = if crossed { origin } else { target };
+                (a - reference).abs().total_cmp(&(b - reference).abs())
+            })
             .unwrap_or(target)
     }
 }
@@ -117,56 +128,80 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         let native = &mut tree.children[0];
         let now = Instant::now();
 
-        // Leave high-resolution pixel input and touchpad inertia alone.
-        // Cancel pending wheel motion on direct manipulation or navigation.
-        if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_)
-            | mouse::Event::WheelScrolled { delta: mouse::ScrollDelta::Pixels { .. } })
+        // Direct manipulation must immediately stop any pending easing.
+        if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(_) | Event::Keyboard(_)) {
             *motion = Motion { page: self.page, ..Default::default() };
         }
 
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
+            && (motion.target.is_some() || motion.pixel_gesture.is_some()) {
+            let position = self.position(native, layout, renderer, None);
+            if let Some((last_input, origin)) = motion.pixel_gesture {
+                if now.saturating_duration_since(last_input) >= GESTURE_IDLE {
+                    let target = motion.target.unwrap_or(position.offset).clamp(0.0, position.maximum);
+                    motion.target = Some(self.snap_target(layout, origin, target, position.maximum, false));
+                    motion.pixel_gesture = None;
+                }
+            }
             if let Some(target) = motion.target {
-                let position = self.position(native, layout, renderer, None);
                 let target = target.clamp(0.0, position.maximum);
                 let remaining = target - position.offset;
                 let dt = motion.last_frame.map_or(0.016, |last| now.saturating_duration_since(last).as_secs_f32()).min(0.06);
                 let done = remaining.abs() < 0.5;
+                let ease = if motion.pixel_gesture.is_some() { PIXEL_EASE_SECONDS } else { WHEEL_EASE_SECONDS };
                 let next = if done { target } else {
-                    position.offset + remaining * (1.0 - (-dt / EASE_SECONDS).exp())
+                    position.offset + remaining * (1.0 - (-dt / ease).exp())
                 };
                 self.position(native, layout, renderer, Some(next));
                 motion.target = (!done).then_some(target);
                 motion.last_frame = Some(now);
-                if !done { shell.request_redraw(); }
             }
-        }
-
-        if let Event::Mouse(mouse::Event::WheelScrolled { delta: mouse::ScrollDelta::Lines { x, y } }) = event
-            && *x == 0.0 && *y != 0.0 && cursor.is_over(layout.bounds()) {
-            let before = self.position(native, layout, renderer, None);
-            // Let Iced route the original event first, including unmodified
-            // wheel input for nested scrollables and other controls.
             self.content.as_widget_mut().update(native, event, layout, cursor, renderer, clipboard, shell, viewport);
-            let after = self.position(native, layout, renderer, None);
-            let delta = -*y * WHEEL_DISTANCE;
-            if (after.offset - before.offset) * delta > 0.0 {
-                let origin = motion.target.filter(|target| (*target - before.offset) * delta > 0.0)
-                    .unwrap_or(before.offset);
-                let target = (origin + delta).clamp(0.0, after.maximum);
-                let target = self.snap_target(layout, origin, target, after.maximum);
-                // The native wheel movement has not been drawn yet. Keep a
-                // small immediate response without overshooting a nearby heading.
-                let initial = before.offset + (after.offset - before.offset) * 0.2;
-                let initial = initial.clamp(before.offset.min(target), before.offset.max(target));
-                self.position(native, layout, renderer, Some(initial));
-                motion.target = Some(target);
-                motion.last_frame = Some(now);
+            if motion.target.is_some() {
                 shell.request_redraw();
-            } else {
-                *motion = Motion { page: self.page, ..Default::default() };
+            } else if let Some((last_input, _)) = motion.pixel_gesture {
+                shell.request_redraw_at(last_input + GESTURE_IDLE);
             }
             return;
+        }
+
+        if let Event::Mouse(mouse::Event::WheelScrolled { delta }) = event {
+            let (x, y, pixels) = match *delta {
+                mouse::ScrollDelta::Lines { x, y } => (x, y, false),
+                mouse::ScrollDelta::Pixels { x, y } => (x, y, true),
+            };
+            if y != 0.0 && y.abs() >= x.abs() && cursor.is_over(layout.bounds()) {
+                let before = self.position(native, layout, renderer, None);
+                // Preserve Iced's event routing, including nested controls.
+                self.content.as_widget_mut().update(native, event, layout, cursor, renderer, clipboard, shell, viewport);
+                let after = self.position(native, layout, renderer, None);
+                let delta = -y * if pixels { 1.0 } else { WHEEL_DISTANCE };
+                if (after.offset - before.offset) * delta > 0.0 {
+                    let origin = motion.target.filter(|target| (*target - before.offset) * delta > 0.0)
+                        .unwrap_or(before.offset);
+                    let target = (origin + delta).clamp(0.0, after.maximum);
+                    let target = if pixels {
+                        let gesture_origin = motion.pixel_gesture
+                            .filter(|(last, _)| now.saturating_duration_since(*last) < GESTURE_IDLE)
+                            .map_or(before.offset, |(_, origin)| origin);
+                        motion.pixel_gesture = Some((now, gesture_origin));
+                        target
+                    } else {
+                        motion.pixel_gesture = None;
+                        self.snap_target(layout, origin, target, after.maximum, true)
+                    };
+                    // A small immediate response avoids lag; ease the rest.
+                    let initial = before.offset + (after.offset - before.offset) * if pixels { 0.65 } else { 0.2 };
+                    self.position(native, layout, renderer, Some(initial.clamp(before.offset.min(target), before.offset.max(target))));
+                    motion.target = Some(target);
+                    motion.last_frame = Some(now);
+                    shell.request_redraw();
+                } else if motion.target.is_none() {
+                    motion.pixel_gesture = None;
+                }
+                return;
+            }
         }
         self.content.as_widget_mut().update(native, event, layout, cursor, renderer, clipboard, shell, viewport);
     }
