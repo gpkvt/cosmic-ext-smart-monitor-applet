@@ -230,11 +230,11 @@ impl AppModel {
             let has_solar = crate::energy::has_input_device(&self.settings);
             if let Some(name) = &graph.group {
                 let history = self.menu_energy_cache.groups.read(name).unwrap_or_default();
-                super::daily_graphs::detail(&self.settings.language, graph, &history, None, has_solar)
+                super::daily_graphs::detail(&self.settings.language, graph, &history, None, None, has_solar)
             } else {
                 let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
-                let (imports, _) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
-                super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar)
+                let (imports, exports) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
+                super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar.then_some(&exports), has_solar)
             }
         } else {
             self.overview_content()
