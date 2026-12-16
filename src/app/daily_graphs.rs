@@ -448,8 +448,9 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
 
         // Fit the same tooltip into compact cards and expanded graphs. Keep
         // it opposite the selected day where possible, without leaving the canvas.
-        let tooltip_width = 256.0_f32.min(width);
-        let compact = tooltip_width < 200.0 || height < 110.0;
+        let compact = width < 200.0 || height < 110.0;
+        let preferred_width: f32 = if compact && day.rows.len() < 3 { 195.0 } else { 256.0 };
+        let tooltip_width = preferred_width.min(width);
         let font = if compact { 11.0 } else { 13.0 };
         let line_height = if compact { 17.0 } else { 22.0 };
         let header_height = if compact { 22.0 } else { 28.0 };
@@ -475,7 +476,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         text(day.date.clone(), 8.0, 4.0, font, tooltip_width - 16.0);
         // Keep values in a stable column. On especially narrow previews the
         // color keys and the visible chart heading identify the series.
-        let show_titles = if day.rows.len() == 1 { tooltip_width >= 200.0 } else { tooltip_width >= 160.0 };
+        let show_titles = if day.rows.len() == 1 { tooltip_width >= 180.0 } else { tooltip_width >= 160.0 };
         let value_x = if show_titles {
             (tooltip_width - if compact { 66.0 } else { 90.0 }).max(25.0)
         } else { 23.0 };
