@@ -151,14 +151,16 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
             let after = self.position(native, layout, renderer, None);
             let delta = -*y * WHEEL_DISTANCE;
             if (after.offset - before.offset) * delta > 0.0 {
-                // The native wheel movement has not been drawn yet. Keep a
-                // small immediate response, then ease the remaining distance.
-                let initial = before.offset + (after.offset - before.offset) * 0.2;
-                self.position(native, layout, renderer, Some(initial));
                 let origin = motion.target.filter(|target| (*target - before.offset) * delta > 0.0)
                     .unwrap_or(before.offset);
                 let target = (origin + delta).clamp(0.0, after.maximum);
-                motion.target = Some(self.snap_target(layout, origin, target, after.maximum));
+                let target = self.snap_target(layout, origin, target, after.maximum);
+                // The native wheel movement has not been drawn yet. Keep a
+                // small immediate response without overshooting a nearby heading.
+                let initial = before.offset + (after.offset - before.offset) * 0.2;
+                let initial = initial.clamp(before.offset.min(target), before.offset.max(target));
+                self.position(native, layout, renderer, Some(initial));
+                motion.target = Some(target);
                 motion.last_frame = Some(now);
                 shell.request_redraw();
             } else {
