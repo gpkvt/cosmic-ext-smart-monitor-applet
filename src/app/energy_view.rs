@@ -3,8 +3,8 @@ use super::widgets::popup_section_heading;
 use super::cache::{DailyEnergy, MenuEnergyCache};
 use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
-use cosmic::iced::Alignment;
-use cosmic::widget;
+use cosmic::iced::{Alignment, Color, Length, Point, Rectangle, mouse};
+use cosmic::widget::{self, canvas};
 use std::collections::HashSet;
 use std::collections::BTreeMap;
 
@@ -311,23 +311,70 @@ pub(super) fn power_metrics_row(
         .into()
 }
 
-pub(super) fn energy_flow_label(language: &str, label: &'static str) -> &'static str {
-    crate::i18n::tr(language, label)
+// Match the solar, import and export colors in the daily flow chart.
+const SOLAR_FLOW: Color = Color { r: 115.0 / 255.0, g: 191.0 / 255.0, b: 105.0 / 255.0, a: 1.0 };
+const IMPORT_FLOW: Color = Color { r: 1.0, g: 152.0 / 255.0, b: 48.0 / 255.0, a: 1.0 };
+const EXPORT_FLOW: Color = Color { r: 184.0 / 255.0, g: 119.0 / 255.0, b: 217.0 / 255.0, a: 1.0 };
+
+pub(super) const FLOW_ANIMATION_FRAMES: u8 = 8;
+
+/// A fixed-width, direction-aware connector. Only its moving particles
+/// change between animation frames; layout and labels remain stationary.
+struct FlowConnector {
+    frame: u8,
+    active: bool,
+    reverse: bool,
+    color: Color,
 }
 
-pub(super) fn energy_flow_animation_glyph(frame: u8, reverse: bool) -> &'static str {
-    const FORWARD: [&str; 4] = ["● · · →", "· ● · →", "· · ● →", "· · · →"];
-    const REVERSE: [&str; 4] = ["← · · ●", "← · ● ·", "← ● · ·", "← · · ·"];
-    let index = usize::from(frame % 4);
-    if reverse {
-        REVERSE[index]
-    } else {
-        FORWARD[index]
+impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for FlowConnector {
+    type State = ();
+
+    fn draw(
+        &self, _state: &(), renderer: &cosmic::Renderer, theme: &cosmic::Theme,
+        bounds: Rectangle, _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry<cosmic::Renderer>> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let y = bounds.height / 2.0;
+        let left = 5.0;
+        let right = bounds.width - 5.0;
+        if right <= left { return vec![]; }
+        let foreground: Color = theme.cosmic().on_bg_color().into();
+        let track = if self.active { Color { a: 0.45, ..self.color } }
+            else { Color { a: 0.18, ..foreground } };
+        frame.stroke(&canvas::Path::line(Point::new(left, y), Point::new(right, y)),
+            canvas::Stroke::default().with_color(track).with_width(2.0));
+        if self.active {
+            let (start, end) = if self.reverse { (right, left) } else { (left, right) };
+            let direction = (end - start).signum();
+            let tip = end;
+            let arrow = canvas::Path::new(|path| {
+                path.move_to(Point::new(tip - direction * 5.0, y - 4.0));
+                path.line_to(Point::new(tip, y));
+                path.line_to(Point::new(tip - direction * 5.0, y + 4.0));
+            });
+            frame.stroke(&arrow, canvas::Stroke::default().with_color(self.color).with_width(2.0));
+            let distance = (end - start).abs() - 8.0;
+            if distance > 0.0 {
+                let phase = f32::from(self.frame % FLOW_ANIMATION_FRAMES) / f32::from(FLOW_ANIMATION_FRAMES);
+                for i in 0..3 {
+                    let progress = (phase + i as f32 / 3.0).fract();
+                    let x = start + direction * (3.0 + progress * distance);
+                    frame.fill(&canvas::Path::circle(Point::new(x, y), 2.5), self.color);
+                }
+            }
+        }
+        vec![frame.into_geometry()]
     }
 }
 
+fn flow_connector(frame: u8, active: bool, reverse: bool, color: Color) -> cosmic::Element<'static, Message> {
+    widget::Canvas::new(FlowConnector { frame, active, reverse, color })
+        .width(Length::Fill).height(16).into()
+}
+
 /// Share of current household demand, not of solar generation.
-pub(super) fn home_power_share(value: i64, consumption: i64) -> String {
+fn home_power_share(value: i64, consumption: i64) -> String {
     if consumption <= 0 {
         return "—".into();
     }
@@ -338,99 +385,61 @@ pub(super) fn energy_flow_overview(
     flow: Option<EnergyFlow>,
     animation_frame: u8,
     language: &str,
-    uncompensated_export: bool,
 ) -> Option<cosmic::Element<'static, Message>> {
     let flow = flow?;
+    let tr = |key| crate::i18n::tr(language, key);
+    let spacing = cosmic::theme::spacing();
     let import_active = flow.grid_import_w > 0;
     let export_active = flow.grid_export_w > 0;
-    let grid_value = if import_active {
-        flow.grid_import_w
-    } else {
-        flow.grid_export_w
-    };
+    let grid_value = if import_active { flow.grid_import_w } else { flow.grid_export_w };
 
     let node = |icon: widget::icon::Named, label: &'static str, value: i64| {
         widget::Column::new()
             .spacing(3)
-            .width(cosmic::iced::Length::Fill)
-            .align_x(cosmic::iced::Alignment::Center)
+            .width(Length::Fill)
+            .align_x(Alignment::Center)
             .push(icon.size(28))
-            .push(widget::text::caption(energy_flow_label(language, label)))
-            .push(widget::text::body(keep_value_unit_together(format!(
-                "{value} W"
-            ))))
+            .push(widget::text::caption(tr(label)))
+            .push(widget::text::body(keep_value_unit_together(format!("{value} W"))))
     };
-    let flow_path = |glyph: &'static str, label: &'static str, value: String| {
+    let flow_path = |power: i64, reverse: bool, color: Color, label: &'static str| {
         widget::Column::new()
             .spacing(2)
-            .width(cosmic::iced::Length::Fixed(76.0))
-            .align_x(cosmic::iced::Alignment::Center)
-            .push(widget::text::body(glyph).size(13))
-            .push(widget::text::caption(energy_flow_label(language, label)))
-            .push(widget::text::caption(value))
+            .width(Length::Fixed(100.0))
+            .align_x(Alignment::Center)
+            .push(flow_connector(animation_frame, power > 0, reverse, color))
+            .push(widget::text::caption(tr(label)))
+            .push(widget::text::caption(home_power_share(power, flow.consumption_w)))
     };
 
-    let solar_glyph = if flow.solar_to_home_w > 0 {
-        energy_flow_animation_glyph(animation_frame, false)
+    let mut content = widget::Column::new()
+        .spacing(spacing.space_xs)
+        .width(Length::Fill)
+        .push(widget::text::caption(tr("ENERGY FLOW")))
+        .push(widget::Row::new()
+            .spacing(2)
+            .width(Length::Fill)
+            .align_y(Alignment::Center)
+            .push(node(widget::icon::from_name("weather-clear-symbolic"), "Solar", flow.solar_generation_w))
+            .push(flow_path(flow.solar_to_home_w, false, SOLAR_FLOW, "Self-consumed"))
+            .push(node(widget::icon::from_name("go-home-symbolic"), "Home", flow.consumption_w))
+            .push(flow_path(flow.grid_import_w, true, IMPORT_FLOW, "Grid import"))
+            .push(node(widget::icon::from_name("power-plug-symbolic")
+                .fallback(Some(widget::icon::IconFallback::Names(vec!["network-server-symbolic".into()]))), "Grid", grid_value)));
+    // Surplus comes from solar, not the home. The compensation setting
+    // affects energy accounting, not the physical direction of live flow.
+    if export_active {
+        content = content.push(widget::Row::new()
+            .spacing(spacing.space_xs)
+            .width(Length::Fill)
+            .align_y(Alignment::Center)
+            .push(widget::text::caption(tr("Solar")))
+            .push(flow_connector(animation_frame, true, false, EXPORT_FLOW))
+            .push(widget::text::caption(tr("Grid")))
+            .push(widget::text::caption(format!("{}: {} W", tr("Grid export"), flow.grid_export_w))));
     } else {
-        "—"
-    };
-    let grid_glyph = if import_active {
-        energy_flow_animation_glyph(animation_frame, true)
-    } else if export_active && !uncompensated_export {
-        energy_flow_animation_glyph(animation_frame, false)
-    } else {
-        "—"
-    };
-    let balance_label = if import_active {
-        format!(
-            "{}: {} W",
-            energy_flow_label(language, "After solar"),
-            flow.grid_import_w
-        )
-    } else if export_active {
-        format!(
-            "{}: {} W",
-            energy_flow_label(language, "Grid export"),
-            flow.grid_export_w
-        )
-    } else {
-        format!("{}: 0 W", energy_flow_label(language, "After solar"))
-    };
-
-    let content = widget::Column::new()
-        .spacing(8)
-        .width(cosmic::iced::Length::Fill)
-        .push(widget::text::caption(energy_flow_label(
-            language,
-            "ENERGY FLOW",
-        )))
-        .push(
-            widget::Row::new()
-                .spacing(2)
-                .width(cosmic::iced::Length::Fill)
-                .align_y(cosmic::iced::Alignment::Center)
-                .push(node(
-                    widget::icon::from_name("weather-clear-symbolic"),
-                    "Solar",
-                    flow.solar_generation_w,
-                ))
-                .push(flow_path(
-                    solar_glyph,
-                    "Self-consumed",
-                    home_power_share(flow.solar_to_home_w, flow.consumption_w),
-                ))
-                .push(node(widget::icon::from_name("go-home-symbolic"), "Home", flow.consumption_w))
-                .push(flow_path(grid_glyph, energy_flow_label(language, "Grid import"),
-                    home_power_share(flow.grid_import_w, flow.consumption_w)))
-                .push(node(widget::icon::from_name("power-plug-symbolic").fallback(Some(widget::icon::IconFallback::Names(vec!["network-server-symbolic".into()]))), "Grid", grid_value)),
-        )
-        .push(
-            widget::container(widget::text::body(balance_label))
-                .width(cosmic::iced::Length::Fill)
-                .padding([6, 8])
-                .class(cosmic::theme::Container::Background),
-        );
+        content = content.push(widget::text::caption(format!("{}: {} W", tr("After solar"), flow.grid_import_w)));
+    }
     Some(content.into())
 }
 
