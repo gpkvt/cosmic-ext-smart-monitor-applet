@@ -121,6 +121,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Display & updates", "display-updates"),
     ("Display a separate refresh button beside the applet in the panel.", "display-a-separate-refresh-button-beside-the-applet-in-the-panel"),
     ("ENERGY FLOW", "energy-flow"),
+    ("Each stacked bar shows the daily energy paths in Wh: solar used at home, energy imported from the grid, and surplus fed into the grid. The first two segments together represent monitored household use; self-consumed solar plus export represents solar generation. Flow estimates are reconciled with daily meter totals and marked ≈. Days without a usable flow split remain blank. This is not a direct utility-meter measurement.", "graph-explanation-flow"),
     ("Enable /metrics endpoint", "enable-metrics-endpoint"),
     ("Enable local weather (optional)", "enable-local-weather-optional"),
     ("Enabled", "enabled"),

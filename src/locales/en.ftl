@@ -540,3 +540,5 @@ kasa-local-credentials = Credentials are used locally; leave empty for older dev
 fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
 
 searching-fritz-tasmota-kasa-hue = Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…
+
+graph-explanation-flow = Each stacked bar shows the daily energy paths in Wh: solar used at home, energy imported from the grid, and surplus fed into the grid. The first two segments together represent monitored household use; self-consumed solar plus export represents solar generation. Flow estimates are reconciled with daily meter totals and marked ≈. Days without a usable flow split remain blank. This is not a direct utility-meter measurement.

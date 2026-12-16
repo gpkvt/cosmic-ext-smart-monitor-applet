@@ -183,6 +183,7 @@ pub(super) fn daily_energy_history_section(
     collapsed: bool,
     has_input_device: bool,
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
+    solar_surplus: Option<&BTreeMap<chrono::NaiveDate, f64>>,
     older_solar: &BTreeMap<chrono::NaiveDate, f64>,
 ) -> cosmic::Element<'static, Message> {
     let language = &settings.language;
@@ -285,7 +286,7 @@ pub(super) fn daily_energy_history_section(
             rows = rows.push(row);
         }
         section = section.push(super::daily_graphs::daily_items(
-            settings, &history, grid_import, has_input_device, today, older_solar, rows.into(),
+            settings, &history, grid_import, solar_surplus, has_input_device, today, older_solar, rows.into(),
         ));
     }
     section.into()
