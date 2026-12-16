@@ -342,12 +342,13 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         overlay.stroke(&panel, canvas::Stroke::default().with_color(Color { a: 0.4, ..foreground }));
         let (date, value) = &labels.days[index];
         overlay.fill_rectangle(Point::new(x + 8.0, y + 29.0), Size::new(9.0, 9.0), color);
-        if self.metric == DailyMetric::Ratio {
-            overlay.fill_rectangle(Point::new(x + 8.0, y + 40.0), Size::new(9.0, 9.0), DailyMetric::Home.color());
-        }
+        let title_offset = if self.metric == DailyMetric::Ratio {
+            overlay.fill_rectangle(Point::new(x + 20.0, y + 29.0), Size::new(9.0, 9.0), DailyMetric::Home.color());
+            35.0
+        } else { 23.0 };
         for (text, offset_x, offset_y, size) in [
             (date.as_str(), 8.0, 5.0, 13.0),
-            (labels.title, 23.0, 25.0, 12.0),
+            (labels.title, title_offset, 25.0, 12.0),
             (value.as_str(), 23.0, 43.0, 15.0),
         ] {
             overlay.fill_text(canvas::Text {
