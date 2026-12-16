@@ -541,3 +541,5 @@ kasa-local-credentials = Zugangsdaten werden lokal verwendet; bei älteren Gerä
 fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
 
 searching-fritz-tasmota-kasa-hue = FRITZ!Box, Tasmota, Kasa und konfigurierte Hue Bridge werden gesucht…
+
+graph-explanation-flow = Jeder gestapelte Balken zeigt die täglichen Energieflüsse in Wh: selbst verbrauchten Solarstrom, Netzbezug und ins Netz eingespeisten Überschuss. Die ersten beiden Segmente ergeben zusammen den erfassten Hausverbrauch; Eigenverbrauch und Einspeisung ergeben die Solarerzeugung. Geschätzte Energieflüsse werden mit den Tageszählerwerten abgeglichen und mit ≈ gekennzeichnet. Tage ohne verfügbare Aufteilung bleiben leer. Dies ist keine direkte Messung am Stromzähler des Netzbetreibers.
