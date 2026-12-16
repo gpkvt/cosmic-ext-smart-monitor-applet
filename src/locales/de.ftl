@@ -543,3 +543,8 @@ fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
 searching-fritz-tasmota-kasa-hue = FRITZ!Box, Tasmota, Kasa und konfigurierte Hue Bridge werden gesucht…
 
 graph-explanation-flow = Jeder gestapelte Balken zeigt die täglichen Energieflüsse in Wh: selbst verbrauchten Solarstrom, Netzbezug und ins Netz eingespeisten Überschuss. Die ersten beiden Segmente ergeben zusammen den erfassten Hausverbrauch; Eigenverbrauch und Einspeisung ergeben die Solarerzeugung. Geschätzte Energieflüsse werden mit den Tageszählerwerten abgeglichen und mit ≈ gekennzeichnet. Tage ohne verfügbare Aufteilung bleiben leer. Dies ist keine direkte Messung am Stromzähler des Netzbetreibers.
+
+graph-self-consumption = EIGENVERBRAUCH
+graph-independence = AUTARKIE
+graph-explanation-self-consumption = Der Eigenverbrauchsanteil gibt an, wie viel Prozent der erzeugten Solarenergie im Haushalt verbraucht statt eingespeist wurden. 100 % bedeutet, dass die gesamte erzeugte Energie selbst verbraucht wurde. Die Werte beruhen auf abgeglichenen täglichen Energieflussschätzungen und werden bei Schätzungen mit ≈ gekennzeichnet. Bei fehlender Erzeugung oder unbekannter Aufteilung ist kein Wert verfügbar.
+graph-explanation-independence = Der Autarkiegrad gibt an, wie viel Prozent des erfassten Hausverbrauchs durch zeitgleich selbst verbrauchte Solarenergie gedeckt wurden. 100 % bedeutet, dass der gesamte erfasste Verbrauch durch Solarenergie gedeckt wurde. Die Werte beruhen auf abgeglichenen täglichen Energieflussschätzungen und werden bei Schätzungen mit ≈ gekennzeichnet. Bei fehlendem Verbrauch oder unbekannter Aufteilung ist kein Wert verfügbar.
