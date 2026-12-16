@@ -435,8 +435,7 @@ pub(super) fn energy_flow_overview(
             .align_y(Alignment::Center)
             .push(widget::text::caption(tr("Solar")))
             .push(flow_connector(animation_frame, true, false, EXPORT_FLOW))
-            .push(widget::text::caption(tr("Grid")))
-            .push(widget::text::caption(format!("{}: {} W", tr("Grid export"), flow.grid_export_w))));
+            .push(widget::text::caption(keep_value_unit_together(format!("{}: {} W", tr("Grid export"), flow.grid_export_w)))));
     } else {
         content = content.push(widget::text::caption(format!("{}: {} W", tr("After solar"), flow.grid_import_w)));
     }
