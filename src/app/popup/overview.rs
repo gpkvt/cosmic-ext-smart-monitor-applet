@@ -8,7 +8,8 @@ use cosmic::widget;
 use std::collections::HashMap;
 
 impl AppModel {
-    pub(super) fn overview_content(&self) -> cosmic::Element<'_, Message> {
+    pub(super) fn overview_content(&self) -> (cosmic::Element<'_, Message>, Vec<usize>) {
+        let mut section_indices = Vec::new();
         let spacing = cosmic::theme::spacing();
         let has_input_device = has_input_device(&self.settings);
         let mut content = widget::Column::new()
@@ -1262,8 +1263,8 @@ impl AppModel {
                 .count();
             let mut device_section_started = false;
             let mut inactive_section_started = false;
-            let mut device_cards = widget::Column::new().spacing(0)
-                .width(cosmic::iced::Length::Fill);
+            // Record the actual child index of each top-level section header.
+            let mut device_cards: Vec<cosmic::Element<'_, Message>> = Vec::new();
             let devices_collapsed = self.settings.collapsed_menu_sections.contains("devices");
             for (index, (key, card)) in menu_cards.into_iter().enumerate() {
                 if menu_card_needs_divider(
@@ -1272,12 +1273,13 @@ impl AppModel {
                     device_section_started,
                     devices_collapsed,
                 ) {
-                    device_cards = device_cards.push(widget::divider::horizontal::default());
+                    device_cards.push(widget::divider::horizontal::default().into());
                 }
                 if key.starts_with("2-") {
                     if !device_section_started {
                         let collapsed = self.settings.collapsed_menu_sections.contains("devices");
-                        device_cards = device_cards.push(popup_section_heading(
+                        section_indices.push(device_cards.len());
+                        device_cards.push(popup_section_heading(
                             widget::Row::new()
                                 .push(widget::text::body(crate::i18n::tr(
                                     &self.settings.language,
@@ -1289,23 +1291,23 @@ impl AppModel {
                             Message::ToggleMenuSection("devices".into()),
                         ));
                         if !collapsed {
-                            device_cards = device_cards.push(device_sort_header(
+                            device_cards.push(device_sort_header(
                                 &self.settings.device_sort,
                                 self.settings.device_sort_descending,
                                 &self.settings.temperature_unit,
                                 &self.settings.language,
                             ));
                             if let Some(error) = &self.hue_error {
-                                device_cards = device_cards.push(
+                                device_cards.push(
                                     widget::container(widget::text::caption(format!(
                                         "Hue Bridge: {error}"
                                     )))
-                                    .padding([spacing.space_xxs, spacing.space_s]),
+                                    .padding([spacing.space_xxs, spacing.space_s]).into(),
                                 );
                             } else if let Some(warning) = &self.hue_sensor_warning {
-                                device_cards = device_cards.push(
+                                device_cards.push(
                                     widget::container(widget::text::caption(warning.clone()))
-                                        .padding([spacing.space_xxs, spacing.space_s]),
+                                        .padding([spacing.space_xxs, spacing.space_s]).into(),
                                 );
                             }
                         }
@@ -1313,9 +1315,9 @@ impl AppModel {
                     }
                     if !self.settings.collapsed_menu_sections.contains("devices") {
                         if key.starts_with("2-inactive-") && !inactive_section_started {
-                            device_cards = device_cards
-                                .push(widget::divider::horizontal::default())
-                                .push(
+                            device_cards.push(widget::divider::horizontal::default().into());
+                            section_indices.push(device_cards.len());
+                            device_cards.push(
                                     widget::Row::new()
                                         .spacing(spacing.space_xs)
                                         .padding([spacing.space_xs, spacing.space_s])
@@ -1334,22 +1336,24 @@ impl AppModel {
                                         )
                                         .push(widget::text::caption(
                                             inactive_count.to_string(),
-                                        )),
+                                        )).into(),
                                 );
                             inactive_section_started = true;
                         }
-                        device_cards = device_cards.push(card);
+                        device_cards.push(card);
                     }
                     continue;
                 }
                 if key.starts_with("3-") || key.starts_with("4-") || key.starts_with("5-") {
                     // Total-power and history rows provide their own disclosure controls.
-                    device_cards = device_cards.push(card);
+                    section_indices.push(device_cards.len());
+                    device_cards.push(card);
                     continue;
                 }
                 // Weather owns its disclosure header and forecast controls.
                 if key == "1-weather" {
-                    device_cards = device_cards.push(card);
+                    section_indices.push(device_cards.len());
+                    device_cards.push(card);
                     continue;
                 }
                 let section = match key.as_str() {
@@ -1422,9 +1426,11 @@ impl AppModel {
                 if !collapsed {
                     section_column = section_column.push(card);
                 }
-                device_cards = device_cards.push(section_column);
+                section_indices.push(device_cards.len());
+                device_cards.push(section_column.into());
             }
-            let device_list = widget::container(device_cards)
+            let device_list = widget::container(widget::Column::from_vec(device_cards).spacing(0)
+                .width(cosmic::iced::Length::Fill))
                 .width(cosmic::iced::Length::Fill)
                 .class(cosmic::theme::Container::List);
             content = content.push(device_list);
@@ -1508,6 +1514,6 @@ impl AppModel {
                 error,
             )).padding([0, spacing.space_s]));
         }
-        content.into()
+        (content.into(), section_indices)
     }
 }
