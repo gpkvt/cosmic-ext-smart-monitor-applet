@@ -10,6 +10,7 @@ const NETATMO_TOKEN_URL: &str = "https://api.netatmo.com/oauth2/token";
 const NETATMO_STATIONS_URL: &str = "https://api.netatmo.com/api/getstationsdata";
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_READING_AGE_SECONDS: i64 = 30 * 60;
+pub const LOW_BATTERY_PERCENT: f64 = 10.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetatmoSensor {
@@ -24,6 +25,8 @@ pub struct NetatmoSensor {
     pub noise_db: Option<f64>,
     pub rain_mm: Option<f64>,
     pub wind_kmh: Option<f64>,
+    /// Recent battery percentage reported by the module, not inferred from voltage.
+    pub battery_percent: Option<f64>,
     pub reachable: bool,
     pub diagnostic: Option<String>,
 }
@@ -82,6 +85,13 @@ fn parse_module(module: &Value, fallback_name: &str, now_epoch: i64) -> Option<N
     let fresh = time
         .and_then(|stamp| now_epoch.checked_sub(stamp))
         .is_some_and(|age| (0..=MAX_READING_AGE_SECONDS).contains(&age));
+    // Battery metadata is independent of dashboard measurements. A recent
+    // last_seen can still supply a valid battery value without dashboard_data.
+    let battery_fresh = module.get("last_seen").and_then(Value::as_i64).or(time)
+        .and_then(|stamp| now_epoch.checked_sub(stamp))
+        .is_some_and(|age| (0..=MAX_READING_AGE_SECONDS).contains(&age));
+    let battery_percent = battery_fresh.then(|| finite(module, "battery_percent"))
+        .flatten().filter(|value| (0.0..=100.0).contains(value));
     let reachable = module
         .get("reachable")
         .and_then(Value::as_bool)
@@ -116,6 +126,7 @@ fn parse_module(module: &Value, fallback_name: &str, now_epoch: i64) -> Option<N
             "last_seen": module.get("last_seen").and_then(Value::as_i64),
             "last_status_store": module.get("last_status_store").and_then(Value::as_i64),
             "dashboard_present": dashboard.is_object(),
+            "battery_percent": finite(module, "battery_percent"),
             "Temperature": finite(dashboard, "Temperature"),
             "Humidity": finite(dashboard, "Humidity"),
             "CO2": finite(dashboard, "CO2"),
@@ -141,6 +152,7 @@ fn parse_module(module: &Value, fallback_name: &str, now_epoch: i64) -> Option<N
         noise_db: measured("Noise"),
         rain_mm: measured("Rain"),
         wind_kmh: measured("WindStrength"),
+        battery_percent,
         reachable,
         diagnostic,
     })
