@@ -219,6 +219,37 @@ pub(super) fn weather_detail_metric(
 }
 
 
+/// Compact, equal-width measurement columns for expanded device details.
+pub(super) fn device_detail_grid(
+    metrics: Vec<(String, String)>,
+) -> cosmic::Element<'static, Message> {
+    const COLUMNS: usize = 3;
+    let spacing = cosmic::theme::spacing();
+    let count = metrics.len();
+    let mut grid = widget::Column::new()
+        .spacing(spacing.space_xs)
+        .width(cosmic::iced::Length::Fill);
+    let new_row = || widget::Row::new()
+        .spacing(spacing.space_s)
+        .width(cosmic::iced::Length::Fill);
+    let mut row = new_row();
+    for (index, (label, value)) in metrics.into_iter().enumerate() {
+        row = row.push(weather_detail_metric_label(label, value));
+        if (index + 1) % COLUMNS == 0 {
+            grid = grid.push(row);
+            row = new_row();
+        }
+    }
+    let remaining = count % COLUMNS;
+    if remaining != 0 {
+        for _ in remaining..COLUMNS {
+            row = row.push(widget::Space::new().width(cosmic::iced::Length::Fill));
+        }
+        grid = grid.push(row);
+    }
+    grid.into()
+}
+
 pub(super) fn surface_card<'a>(
     content: cosmic::Element<'a, Message>,
     padding: u16,
