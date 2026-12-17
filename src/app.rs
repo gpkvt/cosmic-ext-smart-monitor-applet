@@ -194,6 +194,8 @@ pub enum Message {
     RefreshHueLights,
     HueSnapshotLoaded(Result<HueSnapshot, String>),
     SetHueLightPower(String, bool),
+    SetGroupLightsPower(String, bool),
+    HueGroupSwitchFinished(Vec<String>, Option<String>, Result<HueSnapshot, String>),
     SetHueMotionEnabled(String, bool),
     HueSwitchFinished(String, Result<(), String>),
     BlinkEnabledChanged(bool),
@@ -1082,7 +1084,7 @@ impl cosmic::Application for AppModel {
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
         let refresh_live = matches!(&message,
             Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
-            | Message::HueSnapshotLoaded(_) | Message::NetatmoLoaded(..)
+            | Message::HueSnapshotLoaded(_) | Message::HueGroupSwitchFinished(..) | Message::NetatmoLoaded(..)
             | Message::BlinkLoaded(..) | Message::BlinkEnabledChanged(_) | Message::ToggleBlinkVisible(..)
             | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_)
             | Message::WeatherLocationChanged(_) | Message::NetatmoClientIdChanged(_)
