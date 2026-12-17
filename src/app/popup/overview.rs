@@ -1162,14 +1162,14 @@ impl AppModel {
                                         .width(cosmic::iced::Length::Fill)
                                         .padding([0, spacing.space_s, 0, 0]));
                                 }
-                                if let Some(history) = cache.groups.read(&group.name) {
-                                    if let Some(previews) = super::super::daily_graphs::group_previews(
-                                        &self.settings, &group.name, &history, today,
-                                    ) {
-                                        rows = rows.section(widget::container(previews)
-                                            .width(cosmic::iced::Length::Fill)
-                                            .padding([0, spacing.space_s, 0, 0]));
-                                    }
+                                let history = cache.groups.read(&group.name).unwrap_or_default();
+                                let temperature = self.room_temperature_history(&group.name);
+                                if let Some(previews) = super::super::daily_graphs::group_previews(
+                                    &self.settings, &group.name, &history, today, &temperature,
+                                ) {
+                                    rows = rows.section(widget::container(previews)
+                                        .width(cosmic::iced::Length::Fill)
+                                        .padding([0, spacing.space_s, 0, 0]));
                                 }
                             }
                         }

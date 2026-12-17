@@ -18,11 +18,12 @@ pub enum GraphItem {
     Heatmap,
     GroupUse,
     GroupSolar,
+    GroupTemperature,
 }
 
 impl GraphItem {
     const DAILY: [Self; 9] = [Self::Table, Self::Solar, Self::Home, Self::Grid, Self::Ratio, Self::Flow, Self::SelfConsumption, Self::Independence, Self::Heatmap];
-    const GROUP: [Self; 2] = [Self::GroupUse, Self::GroupSolar];
+    const GROUP: [Self; 3] = [Self::GroupUse, Self::GroupSolar, Self::GroupTemperature];
 
     pub(crate) fn visible_in_daily(self, has_solar: bool) -> bool {
         has_solar || matches!(self, Self::Table | Self::Home)
