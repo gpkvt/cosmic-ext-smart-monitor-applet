@@ -246,7 +246,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
                 .push(widget::text::title3(label(series.metric, series.current, unit, language, series.estimated)));
             if config.kind == Kind::Gauge {
                 if let Some(value) = series.current {
-                    item = item.push(widget::progress_bar(0.0..=1.0, ((value-low)/(high-low)).clamp(0.0, 1.0) as f32))
+                    item = item.push(widget::determinate_circular(((value-low)/(high-low)).clamp(0.0, 1.0) as f32))
                         .push(widget::text::caption(format!("{low:.1} – {high:.1}")));
                 }
             }
@@ -375,7 +375,9 @@ impl AppModel {
     pub(super) fn device_graph_add_button(&self, id: &str) -> cosmic::Element<'static, Message> {
         let id = crate::fritz::canonical_device_key(id);
         let label = crate::i18n::tr(&self.settings.language, "Add graph");
-        if self.graph_metrics(&id).is_empty() { return widget::Space::new().width(24).into(); }
+        if self.energy_ledger.device_metrics(&id).is_empty() && self.graph_metrics(&id).is_empty() {
+            return widget::Space::new().width(24).into();
+        }
         widget::button::icon(widget::icon::from_name("list-add-symbolic").size(16))
             .name(label).tooltip(label).width(24).height(24).padding(4)
             .on_press(Message::OpenDeviceGraph(id, None)).into()
@@ -481,7 +483,7 @@ impl AppModel {
         let mut actions = widget::Row::new().spacing(spacing.space_s).align_y(Alignment::Center)
             .push(widget::button::suggested(tr("Save")).on_press(Message::SaveDeviceGraph));
         if editor.index.is_some() {
-            actions = actions.push(widget::button::text(tr("Delete graph")).on_press(Message::DeleteDeviceGraph));
+            actions = actions.push(widget::button::destructive(tr("Delete graph")).on_press(Message::DeleteDeviceGraph));
         }
         content.push(widget::divider::horizontal::default()).push(controls).push(actions)
             .padding(spacing.space_s).into()
