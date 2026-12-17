@@ -332,7 +332,7 @@ impl AppModel {
                         ));
                     }
                 }
-                content = content.push(widget::settings::section::with_column(section));
+                content = content.section(widget::settings::section::with_column(section));
             }
         }
 
