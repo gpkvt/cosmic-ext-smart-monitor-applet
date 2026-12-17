@@ -54,6 +54,7 @@ pub struct AppModel {
     core: cosmic::Core,
     popup: Option<Id>,
     daily_graph: Option<daily_graphs::DailyGraph>,
+    temperature_graph_72h: bool,
     daily_summary_copy: Option<(Instant, Option<bool>)>,
     flow_animation_frame: u8,
     popup_max_height: Option<f32>,
@@ -293,6 +294,7 @@ pub enum Message {
     ToggleDeviceDetails(String),
     ToggleMenuSection(String),
     ShowDailyGraph(Option<daily_graphs::DailyGraph>),
+    TemperatureGraphRangeChanged(bool),
     MoveGraph(Option<String>, crate::fritz::GraphItem, bool),
     MoveMenuElement(&'static str, bool),
     ToggleMenuElementVisibility(&'static str, bool),
@@ -533,9 +535,10 @@ fn settings_section_title(section: &str) -> &'static str {
 impl AppModel {
     fn room_temperature_history(&self, name: &str) -> temperature_graph::History {
         let now = chrono::Utc::now().timestamp();
+        let buckets = crate::energy_ledger::TEMPERATURE_BUCKETS_PER_DAY * if self.temperature_graph_72h { 3 } else { 1 };
         temperature_graph::History {
-            first: now.div_euclid(300) - 287,
-            samples: self.energy_ledger.room_temperatures(name, &self.settings, now),
+            first: now.div_euclid(300) - buckets as i64 + 1,
+            samples: self.energy_ledger.room_temperatures(name, &self.settings, now, buckets),
         }
     }
 

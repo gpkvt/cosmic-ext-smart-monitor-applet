@@ -289,9 +289,17 @@ impl AppModel {
         } else if let Some(graph) = &self.daily_graph {
             let spacing = cosmic::theme::spacing();
             let title = graph.title(&self.settings.language, crate::energy::has_input_device(&self.settings));
-            let header = widget::Row::new().spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
+            let mut header = widget::Row::new().spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
                 .push(icon_action_button("go-previous-symbolic", crate::i18n::tr(&self.settings.language, "Back"), Message::ShowDailyGraph(None)))
                 .push(widget::text::title3(title));
+            if graph.metric == super::daily_graphs::DailyMetric::GroupTemperature {
+                header = header.push(widget::Space::new().width(cosmic::iced::Length::Fill));
+                for (label, long_range) in [("24h", false), ("72h", true)] {
+                    header = header.push(widget::button::text(label)
+                        .class(if self.temperature_graph_72h == long_range { cosmic::theme::Button::Suggested } else { cosmic::theme::Button::Text })
+                        .on_press(Message::TemperatureGraphRangeChanged(long_range)));
+                }
+            }
             widget::Column::new()
                 .width(cosmic::iced::Length::Fill)
                 .height(cosmic::iced::Length::Fill)

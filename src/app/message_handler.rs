@@ -1062,6 +1062,10 @@ impl AppModel {
                     self.schedule_settings_save();
                 }
             }
+            Message::TemperatureGraphRangeChanged(long_range) => {
+                self.temperature_graph_72h = long_range;
+                return Task::none();
+            }
             Message::ShowDailyGraph(metric) => {
                 let opening = metric.is_some();
                 self.daily_graph = metric;

@@ -1,4 +1,4 @@
-//! Compact calendar-day energy accounting and bounded 24-hour temperature history.
+//! Compact calendar-day energy accounting and bounded 72-hour temperature history.
 use crate::device::DeviceId;
 use crate::fritz::{FritzNativeHistory, FritzReading, FritzSettings, Watts};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub const MIN_RETENTION_MINUTES: u32 = 7 * 1440;
 pub const MAX_RETENTION_MINUTES: u32 = 31 * 1440;
 pub(crate) const SOLAR_HEATMAP_DAYS: i64 = 365;
+pub(crate) const TEMPERATURE_BUCKETS_PER_DAY: usize = 24 * 12;
+const TEMPERATURE_RETENTION_BUCKETS: usize = 3 * TEMPERATURE_BUCKETS_PER_DAY;
 
 pub fn clamp_retention_minutes(minutes: u32) -> u32 {
     minutes.clamp(MIN_RETENTION_MINUTES, MAX_RETENTION_MINUTES)
@@ -201,7 +203,7 @@ impl EnergyLedger {
     }
 
     /// One actual observation per sensor per five-minute UTC bucket.
-    /// Keep a full rolling day independently of energy retention.
+    /// Keep three rolling days independently of energy retention.
     pub(crate) fn observe_temperature(&mut self, id: &DeviceId, value: f64, now: i64) -> bool {
         if !value.is_finite() { return false; }
         let bucket = now.div_euclid(300);
@@ -215,16 +217,17 @@ impl EnergyLedger {
     pub(crate) fn prune_temperatures(&mut self, now: i64) {
         let last = now.div_euclid(300);
         self.temperatures.retain(|_, samples| {
-            samples.retain(|bucket, _| (last - 287..=last).contains(bucket));
+            samples.retain(|bucket, _| (last - TEMPERATURE_RETENTION_BUCKETS as i64 + 1..=last).contains(bucket));
             !samples.is_empty()
         });
     }
 
     /// Equal weight for each sensor that supplied a sample in a bucket.
     /// Current room assignments apply to the retained sensor history.
-    pub(crate) fn room_temperatures(&self, name: &str, settings: &FritzSettings, now: i64) -> Vec<Option<f64>> {
-        let first = now.div_euclid(300) - 287;
-        let mut totals = [(0.0, 0usize); 288];
+    pub(crate) fn room_temperatures(&self, name: &str, settings: &FritzSettings, now: i64, buckets: usize) -> Vec<Option<f64>> {
+        let last = now.div_euclid(300);
+        let first = last - buckets as i64 + 1;
+        let mut totals = vec![(0.0, 0usize); buckets];
         for (id, samples) in &self.temperatures {
             let identity = DeviceId::parse(id);
             if matches!(identity.provider, crate::device::Provider::Fritz | crate::device::Provider::Tasmota | crate::device::Provider::Kasa)
@@ -233,7 +236,7 @@ impl EnergyLedger {
                 .filter(|group| settings.device_groups.contains(group))
                 .map(String::as_str).unwrap_or_default();
             if assigned != name { continue; }
-            for (&bucket, &value) in samples.range(first..=first + 287) {
+            for (&bucket, &value) in samples.range(first..=last) {
                 if !value.is_finite() { continue; }
                 let (sum, count) = &mut totals[(bucket - first) as usize];
                 *sum += value;
