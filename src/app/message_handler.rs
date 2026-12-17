@@ -457,6 +457,14 @@ impl AppModel {
                 }
             }
             Message::Updated(result) => {
+                if !self.devices_loading {
+                    for diagnostic in crate::tasmota::take_discovery_diagnostics() {
+                        if diagnostic.contains("discovery complete:") || diagnostic.contains("IP range scan skipped:") {
+                            self.tasmota_discovery_status = Some(diagnostic.clone());
+                        }
+                        record_diagnostic_event(&mut self.diagnostic_events, format!("Tasmota discovery: {diagnostic}"));
+                    }
+                }
                 crate::diagnostics::debug(format!(
                     "FRITZ/Tasmota device refresh returned ({})",
                     if result.is_ok() { "success" } else { "error" }
