@@ -91,6 +91,21 @@ fn parse_power_state(value: &Value) -> Option<bool> {
     }
 }
 
+/// Use the hardware identity, never an IP address or a mutable device name.
+fn status_device_id(value: &Value) -> Option<String> {
+    let mac: String = json_string(value, &["StatusNET", "Mac"])?
+        .chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    (mac.len() == 12 && mac != "000000000000").then(|| format!("TASMOTA:{}", mac.to_ascii_uppercase()))
+}
+
+fn validate_device_identity(device: &TasmotaDevice, status: &Value) -> Result<(), String> {
+    let actual = status_device_id(status).ok_or_else(|| format!("Tasmota at {} did not report a valid MAC address", device.address))?;
+    if crate::device::DeviceId::parse(&actual) != crate::device::DeviceId::parse(&device.id) {
+        return Err(format!("Tasmota address {} now belongs to {actual}, not {}", device.address, device.id));
+    }
+    Ok(())
+}
+
 fn parse_reading(device: &TasmotaDevice, value: &Value) -> Result<TasmotaReading, String> {
     let power = json_number(value, &["StatusSNS", "ENERGY", "Power"])
         .or_else(|| json_number(value, &["StatusSNS", "ENERGY", "ApparentPower"]))
@@ -405,8 +420,17 @@ fn merge_discovered_devices(devices: &[TasmotaDevice]) {
     let Some(saved) = cache.as_mut() else { return; };
     let mut changed = false;
     for device in devices {
+        // A confirmed new occupant invalidates another device's old endpoint.
+        // Only address mappings are removed; the user's inventory is untouched.
+        let previous_len = saved.len();
+        saved.retain(|known| known.address != device.address
+            || crate::device::DeviceId::parse(&known.id) == crate::device::DeviceId::parse(&device.id));
+        changed |= saved.len() != previous_len;
         if let Some(known) = saved.iter_mut().find(|known| crate::device::DeviceId::parse(&known.id) == crate::device::DeviceId::parse(&device.id)) {
             if *known != *device {
+                if known.address != device.address {
+                    record_discovery_diagnostic(format!("Tasmota {} moved from {} to {}.", device.id, known.address, device.address));
+                }
                 *known = device.clone();
                 changed = true;
             }
@@ -562,32 +586,22 @@ async fn discover_devices_with_options(
                     "Tasmota status probe succeeded: {hostname} at {address} ({}).",
                     if is_mdns { "mDNS" } else { "IP range scan" }
                 ));
-                let mac = json_string(&status, &["StatusNET", "Mac"])
-                    .map(|value| {
-                        value
-                            .chars()
-                            .filter(|c| c.is_ascii_hexdigit())
-                            .collect::<String>()
-                            .to_ascii_uppercase()
-                    })
-                    .filter(|value| value.len() == 12)
-                    .unwrap_or_else(|| {
-                        hostname
-                            .to_ascii_uppercase()
-                            .replace(".LOCAL", "")
-                            .replace(['-', '.'], "")
-                    });
+                let Some(id) = status_device_id(&status) else {
+                    rejected += 1;
+                    record_discovery_diagnostic(format!("Tasmota candidate at {address} returned no valid MAC address."));
+                    continue;
+                };
                 let name = json_string(&status, &["Status", "DeviceName"])
                     .filter(|value| !value.trim().is_empty())
                     .unwrap_or(&hostname)
                     .to_string();
                 devices.push(TasmotaDevice {
-                    id: format!("TASMOTA:{mac}"),
+                    id: id.clone(),
                     name: name.clone(),
                     address: address.clone(),
                 });
                 record_discovery_diagnostic(format!(
-                    "Tasmota device accepted: name={name}, id=TASMOTA:{mac}, endpoint={address}."
+                    "Tasmota device accepted: name={name}, id={id}, endpoint={address}."
                 ));
             }
             Err(error) => {
@@ -643,9 +657,18 @@ pub async fn fetch_readings(
     // Never make a slow or disconnected plug block healthy plugs.
     let results = futures::future::join_all(devices.iter().map(|device| async {
         for attempt in 0..3 {
-            let result = query_status(&client, &device.address, username, password)
-                .await
-                .and_then(|status| parse_reading(device, &status));
+            let result = match query_status(&client, &device.address, username, password).await {
+                Ok(status) => {
+                    // A wrong identity is not a transient reading failure.
+                    // Trigger address recovery instead of polling the wrong plug again.
+                    if let Err(error) = validate_device_identity(device, &status) {
+                        record_discovery_diagnostic(error.clone());
+                        return Err((device.id.clone(), device.name.clone(), error));
+                    }
+                    parse_reading(device, &status)
+                }
+                Err(error) => Err(error),
+            };
             match result {
                 Ok(reading) => return Ok(reading),
                 Err(error) => {
@@ -699,26 +722,48 @@ pub async fn refresh_addresses_for_recovery(
 }
 
 /// Run a periodic scan even when every selected device is reachable.
-pub async fn refresh_subnet_if_due(username: String, password: String, fritzbox_url: String) -> Result<(), String> {
+pub async fn refresh_subnet_if_due(username: String, password: String, fritzbox_url: String) -> Result<bool, String> {
     if LAST_SUBNET_SCAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
         .is_some_and(|time| time.elapsed() < PERIODIC_SUBNET_SCAN_INTERVAL)
     {
-        return Ok(());
+        return Ok(false);
     }
     discover_devices_with_options(username, password, fritzbox_url, true, Duration::from_secs(2)).await?;
-    Ok(())
+    Ok(true)
 }
 
 pub async fn set_power(
-    device: &TasmotaDevice,
+    id: &str,
     on: bool,
-    username: &str,
-    password: &str,
+    settings: &crate::fritz::FritzSettings,
 ) -> Result<(), String> {
+    let username = &settings.tasmota_username;
+    let password = &settings.tasmota_password;
+    let wanted = crate::device::DeviceId::parse(id);
+    let lookup = || known_devices().into_iter()
+        .find(|device| crate::device::DeviceId::parse(&device.id) == wanted);
     let client = Client::builder()
         .timeout(Duration::from_secs(8))
         .build()
         .map_err(|error| error.to_string())?;
+    let mut device = lookup();
+    let mut verified = false;
+    if let Some(candidate) = &device {
+        if let Ok(status) = query_status(&client, &candidate.address, username, password).await {
+            verified = validate_device_identity(candidate, &status).is_ok();
+        }
+    }
+    if !verified {
+        // Only retry discovery before sending a command, never replay a
+        // command whose outcome may already have changed the relay.
+        refresh_addresses_for_recovery(username.clone(), password.clone(),
+            settings.url.clone(), settings.tasmota_subnet_scan, true).await?;
+        device = lookup();
+        let candidate = device.as_ref().ok_or("Tasmota device address could not be resolved")?;
+        let status = query_status(&client, &candidate.address, username, password).await?;
+        validate_device_identity(candidate, &status)?;
+    }
+    let device = device.ok_or("Tasmota device address could not be resolved")?;
     let command = if on { "Power On" } else { "Power Off" };
     let username = if username.trim().is_empty() {
         "admin"
@@ -729,7 +774,7 @@ pub async fn set_power(
         .get(format!("http://{}/cm", device.address))
         .query(&[
             ("user", username),
-            ("password", password),
+            ("password", password.as_str()),
             ("cmnd", command),
         ])
         .send()

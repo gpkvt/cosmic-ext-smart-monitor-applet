@@ -724,13 +724,17 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
 
     if !selected_tasmota.is_empty() {
         // Periodic discovery also refreshes healthy address mappings after DHCP changes.
-        if recover_tasmota && settings.tasmota_subnet_scan {
-            if let Err(error) = crate::tasmota::refresh_subnet_if_due(
+        let scanned = if recover_tasmota && settings.tasmota_subnet_scan {
+            match crate::tasmota::refresh_subnet_if_due(
                 settings.tasmota_username.clone(), settings.tasmota_password.clone(), settings.url.clone(),
             ).await {
-                crate::diagnostics::warn(format!("Periodic Tasmota discovery: {error}"));
+                Ok(scanned) => scanned,
+                Err(error) => {
+                    crate::diagnostics::warn(format!("Periodic Tasmota discovery: {error}"));
+                    true
+                }
             }
-        }
+        } else { false };
         let wanted: HashSet<_> = selected_tasmota.iter()
             .map(|id| crate::device::DeviceId::parse(id)).collect();
         let devices: Vec<_> = crate::tasmota::known_devices().into_iter()
@@ -746,7 +750,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
         for reading in &readings {
             unresolved.remove(&crate::device::DeviceId::parse(&reading.id));
         }
-        if recover_tasmota && !unresolved.is_empty() {
+        if recover_tasmota && !scanned && !unresolved.is_empty() {
             match crate::tasmota::refresh_addresses_for_recovery(
                 settings.tasmota_username.clone(),
                 settings.tasmota_password.clone(),
@@ -887,21 +891,7 @@ pub async fn set_device_power(ain: String, on: bool) -> Result<(), String> {
     }
     if crate::device::is_tasmota(&ain) {
         let settings = FritzSettings::load()?;
-        let devices = crate::tasmota::known_devices();
-        let wanted = crate::device::DeviceId::parse(&ain);
-        let device = devices
-            .into_iter()
-            .find(|device| crate::device::DeviceId::parse(&device.id) == wanted)
-            .ok_or_else(|| {
-                "Tasmota device is no longer discoverable on the local network".to_string()
-            })?;
-        return crate::tasmota::set_power(
-            &device,
-            on,
-            &settings.tasmota_username,
-            &settings.tasmota_password,
-        )
-        .await;
+        return crate::tasmota::set_power(&ain, on, &settings).await;
     }
 
     let settings = FritzSettings::load()?;
