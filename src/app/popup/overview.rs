@@ -329,7 +329,8 @@ impl AppModel {
             && (!self.readings.is_empty() || !self.missing_device_ains.is_empty()))
             || !self.settings.hue_bridge_ip.trim().is_empty()
             || !self.netatmo_sensors.is_empty()
-            || self.settings.blink_enabled;
+            || self.settings.blink_enabled
+            || !self.live.groups.is_empty();
         if show_device_list {
             let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
             let cache = &self.menu_energy_cache;
@@ -1140,6 +1141,7 @@ impl AppModel {
                     let (rows, indices) = rows.finish();
                     room_sections = indices;
                     menu_cards.push(("temperatures".into(), rows.spacing(spacing.space_xxs)
+                        .width(cosmic::iced::Length::Fill)
                         .padding([spacing.space_xxs, spacing.space_s]).into()));
                 }
             }
