@@ -695,22 +695,20 @@ pub(super) fn group_previews(settings: &FritzSettings, name: &str, history: &Dai
     let mut pending = 0;
     for (index, item) in items.iter().copied().enumerate() {
         let position = (index > 0, index + 1 < items.len());
-        if item == GraphItem::GroupTemperature {
-            if pending > 0 {
-                cards = cards.push(row);
-                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-                pending = 0;
-            }
-            cards = cards.push(super::temperature_graph::preview(&settings.language, &settings.temperature_unit, name, temperature, position));
+        let card = if item == GraphItem::GroupTemperature {
+            super::temperature_graph::preview(&settings.language, &settings.temperature_unit, name, temperature, position)
         } else if let Some(metric) = metric_for(item) {
             let samples = series(metric, history, None, None, today);
-            row = row.push(preview(&settings.language, true, today, metric, ChartData::Single(samples), Some(name), item, position));
-            pending += 1;
-            if pending == 2 {
-                cards = cards.push(row);
-                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-                pending = 0;
-            }
+            preview(&settings.language, true, today, metric, ChartData::Single(samples), Some(name), item, position)
+        } else {
+            continue;
+        };
+        row = row.push(card);
+        pending += 1;
+        if pending == 2 {
+            cards = cards.push(row);
+            row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+            pending = 0;
         }
     }
     if pending > 0 { cards = cards.push(row); }
