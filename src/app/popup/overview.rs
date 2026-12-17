@@ -1076,8 +1076,8 @@ impl AppModel {
                             }
                         }
                     } else {
-                        let metrics = |entry: &crate::app::environment::TemperatureEntry, incomplete: bool| {
-                            [
+                        let metric_row = |entry: &crate::app::environment::TemperatureEntry, incomplete: bool| {
+                            let secondary = [
                                 entry.power_state.map(|on| crate::i18n::tr(&self.settings.language, if on { "On" } else { "Off" }).to_owned()),
                                 entry.motion.map(|motion| crate::i18n::tr(&self.settings.language, if motion { "Motion" } else { "No motion" }).to_owned()),
                                 entry.pressure_hpa.map(|pressure| format!("{pressure:.0} hPa")),
@@ -1085,32 +1085,35 @@ impl AppModel {
                                 entry.illuminance_lux.map(crate::app::environment::format_illuminance),
                                 entry.co2_ppm.map(|ppm| format!("{ppm:.0} ppm")),
                                 entry.humidity_percent.map(|humidity| format!("{humidity:.0}%")),
-                                entry.power_w.map(|watts| if incomplete { format!("~{watts} W") } else { format!("{watts} W") }),
-                                entry.temperature_c.is_finite().then(|| format_temperature(entry.temperature_c, &self.settings.temperature_unit)),
-                            ].into_iter().enumerate().filter_map(|(index, value)| {
-                                let value = keep_value_unit_together(value?);
-                                // Power and temperature retain their aligned columns.
-                                // Other readings use their natural width.
-                                let width = match index {
-                                    7 => cosmic::iced::Length::Fixed(60.0),
-                                    8 => cosmic::iced::Length::Fixed(64.0),
-                                    _ => cosmic::iced::Length::Shrink,
-                                };
-                                Some(widget::text::body(value).width(width)
-                                    .align_x(cosmic::iced::Alignment::End).into())
-                            }).collect::<Vec<cosmic::Element<'static, Message>>>()
-                        };
-                        let metric_row = |entry: &crate::app::environment::TemperatureEntry, incomplete| {
-                            widget::flex_row(metrics(entry, incomplete))
+                            ].into_iter().flatten().map(keep_value_unit_together)
+                                .collect::<Vec<_>>().join("  ");
+                            // Lay out secondary readings as a single text run so short
+                            // values share the available space instead of wrapping as
+                            // independent widgets. Keep the primary columns separate.
+                            let mut row = widget::Row::new()
                                 .width(cosmic::iced::Length::Fill)
-                                .column_spacing(spacing.space_xxs)
-                                .row_spacing(0)
-                                .align_items(cosmic::iced::Alignment::Center)
-                                .justify_content(cosmic::widget::JustifyContent::END)
+                                .spacing(spacing.space_xxs)
+                                .align_y(cosmic::iced::Alignment::Center)
+                                .push(widget::text::body(secondary)
+                                    .width(cosmic::iced::Length::Fill)
+                                    .align_x(cosmic::iced::Alignment::End));
+                            if let Some(watts) = entry.power_w {
+                                let value = if incomplete { format!("~{watts} W") } else { format!("{watts} W") };
+                                row = row.push(widget::text::body(keep_value_unit_together(value))
+                                    .width(cosmic::iced::Length::Fixed(60.0))
+                                    .align_x(cosmic::iced::Alignment::End));
+                            }
+                            if entry.temperature_c.is_finite() {
+                                row = row.push(widget::text::body(keep_value_unit_together(
+                                    format_temperature(entry.temperature_c, &self.settings.temperature_unit)))
+                                    .width(cosmic::iced::Length::Fixed(64.0))
+                                    .align_x(cosmic::iced::Alignment::End));
+                            }
+                            row
                         };
                         let today = chrono::Local::now().date_naive();
-                        // Reserve a name column and, when needed, a light-control
-                        // column so readings wrap within the remaining width.
+                        // Reserve a shared name and light-control column only
+                        // when rooms have lights; otherwise use natural name widths.
                         let show_light_column = self.live.groups.iter().any(|group| !group.hue_lights.is_empty());
                         let label_width = cosmic::iced::Length::Fixed(128.0);
                         let bulb_width = cosmic::iced::Length::Fixed(28.0);
@@ -1121,9 +1124,10 @@ impl AppModel {
                             } else { group.name.clone() };
                             let heading = widget::Row::new().spacing(spacing.space_xxs)
                                 .align_y(cosmic::iced::Alignment::Center)
-                                .width(label_width)
+                                .width(if show_light_column { label_width } else { cosmic::iced::Length::Shrink })
                                 .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
-                                .push(widget::text::body(name).width(cosmic::iced::Length::Fill));
+                                .push(widget::container(widget::text::body(name))
+                                    .max_width(144.0));
                             let values = metric_row(&group.totals, group.incomplete_power);
                             let disclosure = |content: cosmic::Element<'static, Message>, width| {
                                 widget::button::custom(content)
@@ -1187,8 +1191,9 @@ impl AppModel {
                                     let entry = &self.live.entries[index];
                                     let row = widget::Row::new().spacing(spacing.space_xxs)
                                         .align_y(cosmic::iced::Alignment::Center)
-                                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(40.0)))
-                                        .push(widget::text::body(entry.name.clone()).width(cosmic::iced::Length::Fixed(108.0)))
+                                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(24.0)))
+                                        .push(widget::container(widget::text::body(entry.name.clone()))
+                                            .max_width(176.0))
                                         .push(metric_row(entry, false));
                                     rows = rows.push(widget::container(row)
                                         .width(cosmic::iced::Length::Fill)
