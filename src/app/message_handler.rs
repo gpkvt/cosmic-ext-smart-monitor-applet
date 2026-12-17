@@ -497,23 +497,23 @@ impl AppModel {
                         );
                         if readings.is_empty() {
                             self.energy_ledger.clear_observation();
-                            // An empty successful fetch means every selected device
-                            // is missing. Do not leave old values visible as live data.
+                            // No usable readings: never present old values as live data.
+                            // Address-resolution failures do not establish device reachability.
                             self.readings.clear();
                             // Individual reachability failures belong to the
                             // inactive list rather than a global connection error.
                             self.error = if self.missing_device_ains.is_empty() {
-                                Some("No selected devices returned usable readings".into())
+                                self.tasmota_diagnostic_error.clone().or_else(|| Some("No selected devices returned usable readings".into()))
                             } else {
                                 None
                             };
                             record_diagnostic_event(
                                 &mut self.diagnostic_events,
-                                "Refresh succeeded, but no device supplied a live reading; showing confirmed inactive devices.",
+                                "Refresh completed, but no device supplied a live reading.",
                             );
                         } else {
                             let observed_at = chrono::Local::now();
-                            if result.missing_devices.is_empty() {
+                            if result.missing_devices.is_empty() && self.tasmota_diagnostic_error.is_none() {
                                 self.energy_ledger.recover_flow_history(&readings, &router_history, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             }
                             self.energy_ledger.observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
@@ -583,7 +583,7 @@ impl AppModel {
                     Instant::now()
                         + Duration::from_secs(refresh_interval_with_inactive_devices(
                             self.settings.refresh_interval_seconds,
-                            !self.missing_device_ains.is_empty() || self.error.is_some(),
+                            !self.missing_device_ains.is_empty() || self.error.is_some() || self.tasmota_diagnostic_error.is_some(),
                         )),
                 );
                 crate::diagnostics::debug(format!(

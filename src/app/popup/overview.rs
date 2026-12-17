@@ -330,7 +330,8 @@ impl AppModel {
             || !self.settings.hue_bridge_ip.trim().is_empty()
             || !self.netatmo_sensors.is_empty()
             || self.settings.blink_enabled
-            || !self.live.groups.is_empty();
+            || !self.live.groups.is_empty()
+            || self.tasmota_diagnostic_error.is_some();
         if show_device_list {
             let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
             let cache = &self.menu_energy_cache;
@@ -642,10 +643,10 @@ impl AppModel {
                         );
                     let device_row = if is_expanded {
                         device_row.add(
-                            widget::container(widget::text::caption(crate::i18n::tr(
-                                &self.settings.language,
-                                "No live reading available",
-                            )))
+                            widget::container(widget::text::caption(
+                                self.device_diagnostics.get(&device_key).map(String::as_str)
+                                    .unwrap_or_else(|| crate::i18n::tr(&self.settings.language, "No live reading available")),
+                            ))
                             .padding([spacing.space_xs, spacing.space_s]),
                         )
                     } else {
@@ -653,7 +654,11 @@ impl AppModel {
                     };
                     let device_card = widget::container(device_row)
                         .width(cosmic::iced::Length::Fill);
-                    let row_key = format!("2-inactive-{device_key}");
+                    let row_key = if self.missing_device_ains.contains(&crate::fritz::canonical_device_key(&device.ain)) {
+                        format!("2-inactive-{device_key}")
+                    } else {
+                        format!("2-{device_key}")
+                    };
                     device_sort_metadata
                         .insert(row_key.clone(), (device.name.to_lowercase(), None, None));
                     menu_cards.push((row_key, device_card.into()));
