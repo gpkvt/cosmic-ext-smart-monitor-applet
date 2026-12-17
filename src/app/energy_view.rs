@@ -226,7 +226,7 @@ pub(super) fn daily_energy_history_section(
         .push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
             .width(cosmic::iced::Length::Fill)
             .push(widget::container(graph_button)
-                .padding([0, 0, 0, cosmic::theme::spacing().space_s]))
+                .padding([0, 0, 0, cosmic::theme::spacing().space_xxxs]))
             .push(popup_section_heading(
                 heading_content,
                 collapsed,
