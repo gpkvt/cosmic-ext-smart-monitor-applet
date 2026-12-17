@@ -329,7 +329,7 @@ async fn query_status(
     })
 }
 
-type DeviceCache = Mutex<Option<(Instant, Vec<TasmotaDevice>)>>;
+type DeviceCache = Mutex<Option<Vec<TasmotaDevice>>>;
 
 fn device_cache() -> &'static DeviceCache {
     static CACHE: OnceLock<DeviceCache> = OnceLock::new();
@@ -375,7 +375,7 @@ fn persist_devices(devices: &[TasmotaDevice]) {
 /// Read previously confirmed addresses. Discovery is only needed when a
 /// selected address is absent or fails, not when a healthy cache ages.
 pub fn known_devices() -> Vec<TasmotaDevice> {
-    if let Some((_, devices)) = device_cache()
+    if let Some(devices) = device_cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()
@@ -387,14 +387,14 @@ pub fn known_devices() -> Vec<TasmotaDevice> {
     let persisted = load_persisted_devices();
     let mut cache = device_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     // A concurrent discovery may have completed while the file was read.
-    if let Some((_, devices)) = cache.as_ref() {
+    if let Some(devices) = cache.as_ref() {
         return devices.clone();
     }
     record_discovery_diagnostic(format!(
         "Restored {} Tasmota device address(es) from the local discovery cache.",
         persisted.len()
     ));
-    *cache = Some((Instant::now(), persisted.clone()));
+    *cache = Some(persisted.clone());
     persisted
 }
 
@@ -402,7 +402,7 @@ pub fn known_devices() -> Vec<TasmotaDevice> {
 fn merge_discovered_devices(devices: &[TasmotaDevice]) {
     let _ = known_devices();
     let mut cache = device_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some((_, saved)) = cache.as_mut() else { return; };
+    let Some(saved) = cache.as_mut() else { return; };
     let mut changed = false;
     for device in devices {
         if let Some(known) = saved.iter_mut().find(|known| crate::device::DeviceId::parse(&known.id) == crate::device::DeviceId::parse(&device.id)) {
@@ -468,7 +468,8 @@ async fn discover_devices_with_options(
         Err(error) => {
             let message = format!("Tasmota discovery task failed: {error}");
             record_discovery_diagnostic(message.clone());
-            return Err(message);
+            if !scan_subnet { return Err(message); }
+            Vec::new()
         }
     };
     let client = Client::builder()
@@ -578,7 +579,8 @@ async fn discover_devices_with_options(
         }
     }
     devices.sort_by_key(|device| device.name.to_lowercase());
-    devices.dedup_by(|a, b| a.id == b.id);
+    let mut identities = HashSet::new();
+    devices.retain(|device| identities.insert(crate::device::DeviceId::parse(&device.id)));
     record_discovery_diagnostic(format!(
         "Tasmota discovery complete: {} device(s) accepted, {rejected} endpoint(s) rejected, {ip_scan_responses} device response(s) found by IP scan.",
         devices.len()
