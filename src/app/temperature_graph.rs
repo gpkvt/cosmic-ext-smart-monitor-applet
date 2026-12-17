@@ -159,7 +159,7 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
     let mut labels = widget::Row::new().width(Length::Fill);
     for tick in 0..=4 {
         let index = tick * history.samples.len().saturating_sub(1) / 4;
-        let format = if history.long_range() { "%d.%m. %H:%M" } else { "%H:%M" };
+        let format = if history.long_range() { if large { "%d.%m. %H:%M" } else { "%d.%m." } } else { "%H:%M" };
         labels = labels.push(widget::text::caption(history.time_label(index, format)).width(Length::Fill).align_x(Alignment::Center));
     }
     widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
@@ -172,7 +172,7 @@ pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History,
         |(language, unit, name, history, position)| -> cosmic::Element<'static, Message> {
             let spacing = cosmic::theme::spacing();
             let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
-                .push(widget::text::caption(history.title(language)))
+                .push(widget::text::caption(format!("{} · {}h", crate::i18n::tr(language, "Temperature"), if history.long_range() { 72 } else { 24 })))
                 .push(widget::Space::new().width(Length::Fill))
                 .push(widget::text::body(History::label(history.samples.last().copied().flatten(), unit)))
                 .push(widget::icon::from_name("view-fullscreen-symbolic").size(16));
