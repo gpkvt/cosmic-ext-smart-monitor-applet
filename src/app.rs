@@ -4,6 +4,7 @@ mod environment;
 mod device_list;
 mod energy_view;
 mod daily_graphs;
+mod temperature_graph;
 mod solar_heatmap;
 mod message_handler;
 mod popup;
@@ -102,6 +103,7 @@ pub struct AppModel {
     settings_save_at: Option<Instant>,
 
     energy_ledger: crate::energy_ledger::EnergyLedger,
+    temperature_history_dirty: bool,
     temperature_alert_state: HashMap<DeviceId, bool>,
     notification_times: HashMap<String, Instant>,
     /// Tracks safe/over-limit CO₂ states independently from temperature alarms.
@@ -532,6 +534,9 @@ impl AppModel {
     /// Evaluate one provider-independent temperature observation.
     fn observe_temperature(&mut self, raw_id: &str, name: &str, temperature: Option<f64>) {
         let id = DeviceId::parse(raw_id);
+        if let Some(value) = temperature.filter(|value| value.is_finite()) {
+            self.temperature_history_dirty |= self.energy_ledger.observe_temperature(&id, value, chrono::Utc::now().timestamp());
+        }
         let Some(thresholds) = self.settings.temperature_alerts.get(&id).copied() else {
             self.temperature_alert_state.remove(&id);
             return;
@@ -1123,6 +1128,9 @@ impl cosmic::Application for AppModel {
             }
         }
         let task = self.handle_message(message);
+        if std::mem::take(&mut self.temperature_history_dirty) {
+            self.energy_ledger.queue_save();
+        }
         if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
         if publish_metrics { self.publish_metrics(); }
         if let Some(retention_task) = retention_task {
