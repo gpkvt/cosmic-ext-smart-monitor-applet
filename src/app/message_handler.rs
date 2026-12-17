@@ -1726,8 +1726,59 @@ impl AppModel {
                     }
                 }
             }
+            Message::SetGroupLightsPower(name, on) => {
+                if self.hue_loading || !self.hue_pending.is_empty() {
+                    return Task::none();
+                }
+                let Some(group) = self.live.groups.iter().find(|group| group.name == name) else {
+                    return Task::none();
+                };
+                let ids: Vec<_> = group.hue_lights.iter()
+                    .filter_map(|&index| self.hue_lights.get(index))
+                    .filter(|light| light.reachable && light.on.is_some() && light.on != Some(on))
+                    .map(|light| light.id.clone())
+                    .collect();
+                if ids.is_empty() {
+                    return Task::none();
+                }
+                self.hue_pending.extend(ids.iter().cloned());
+                self.hue_loading = true;
+                self.hue_next_refresh_at = None;
+                let address = self.settings.hue_bridge_ip.clone();
+                let key = self.settings.hue_application_key.clone();
+                let pending = ids.clone();
+                return Task::perform(
+                    async move {
+                        let mut errors = Vec::new();
+                        for id in ids {
+                            if let Err(error) = crate::hue::set_light_power(address.clone(), key.clone(), id, on).await {
+                                errors.push(error);
+                            }
+                        }
+                        // Refresh once, including after a partially successful command.
+                        let snapshot = crate::hue::fetch_snapshot(address, key, true).await;
+                        ((!errors.is_empty()).then(|| errors.join("; ")), snapshot)
+                    },
+                    move |(error, snapshot)| cosmic::Action::App(
+                        Message::HueGroupSwitchFinished(pending, error, snapshot)
+                    ),
+                );
+            }
+            Message::HueGroupSwitchFinished(ids, error, snapshot) => {
+                for id in ids {
+                    self.hue_pending.remove(&id);
+                }
+                let task = self.handle_message(Message::HueSnapshotLoaded(snapshot));
+                if let Some(error) = error {
+                    crate::diagnostics::debug(format!("Hue room switch failed: {error}"));
+                    if self.hue_error.is_none() {
+                        self.hue_error = Some(error);
+                    }
+                }
+                return task;
+            }
             Message::SetHueLightPower(id, on) => {
-                if self.hue_pending.contains(&id)
+                if self.hue_loading || self.hue_pending.contains(&id)
                     || !self
                         .hue_lights
                         .iter()
