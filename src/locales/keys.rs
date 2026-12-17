@@ -1,6 +1,22 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Measured power", "device-graph-measured-power"),
+    ("Positive power", "device-graph-positive-power"),
+    ("Negative power magnitude", "device-graph-negative-power"),
+    ("Daily energy", "device-graph-daily-energy"),
+    ("CO₂", "device-graph-co2"),
+    ("Power state", "device-graph-power-state"),
+    ("Line", "device-graph-line"),
+    ("Bar", "device-graph-bar"),
+    ("Area", "device-graph-area"),
+    ("Gauge", "device-graph-gauge"),
+    ("Single number", "device-graph-number"),
+    ("Add graph", "device-graph-add"),
+    ("Graph value", "device-graph-value"),
+    ("Graph type", "device-graph-kind"),
+    ("Stack values", "device-graph-stack"),
+    ("Delete graph", "device-graph-delete"),
     ("Blink refresh", "blink-refresh"),
     ("Enable Blink", "enable-blink"),
     ("Run the Blink login helper once before enabling this cloud integration. See the integrations handbook.", "blink-login-instructions"),
