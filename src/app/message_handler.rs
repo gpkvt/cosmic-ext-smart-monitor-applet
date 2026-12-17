@@ -1778,13 +1778,24 @@ impl AppModel {
                 let address = self.settings.hue_bridge_ip.clone();
                 let key = self.settings.hue_application_key.clone();
                 let pending = ids.clone();
+                let last_scene = self.hue_last_room_scene.get(&name).cloned();
                 return Task::perform(async move {
-                    let error = crate::hue::cycle_room_scene(address.clone(), key.clone(), ids).await.err();
+                    let result = crate::hue::cycle_room_scene(address.clone(), key.clone(), ids, last_scene).await;
                     let snapshot = crate::hue::fetch_snapshot(address, key, true).await;
-                    (error, snapshot)
-                }, move |(error, snapshot)| cosmic::Action::App(
-                    Message::HueGroupSwitchFinished(pending, error, snapshot)
+                    (result, snapshot)
+                }, move |(result, snapshot)| cosmic::Action::App(
+                    Message::HueSceneCycleFinished(name, pending, result, snapshot)
                 ));
+            }
+            Message::HueSceneCycleFinished(name, ids, result, snapshot) => {
+                let error = match result {
+                    Ok(id) => {
+                        self.hue_last_room_scene.insert(name, id);
+                        None
+                    }
+                    Err(error) => Some(error),
+                };
+                return self.handle_message(Message::HueGroupSwitchFinished(ids, error, snapshot));
             }
             Message::SetGroupLightsPower(name, on) => {
                 if self.hue_loading || !self.hue_pending.is_empty() {
