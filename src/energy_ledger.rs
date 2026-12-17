@@ -1,6 +1,6 @@
-//! Compact calendar-day energy accounting, without retained time series.
+//! Compact calendar-day energy accounting and bounded 24-hour temperature history.
 use crate::device::DeviceId;
-use crate::fritz::{FritzNativeHistory, FritzReading, Watts};
+use crate::fritz::{FritzNativeHistory, FritzReading, FritzSettings, Watts};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{DateTime, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -49,6 +49,8 @@ pub(crate) struct EnergyLedger {
     meters: HashMap<String, BTreeMap<String, MeterDay>>,
     signed_meters: HashSet<String>,
     flows: BTreeMap<String, FlowDay>,
+    #[serde(default)]
+    temperatures: HashMap<String, BTreeMap<i64, f64>>,
     #[serde(skip)]
     previous: Option<Observation>,
 }
@@ -147,6 +149,7 @@ impl EnergyLedger {
             meters: self.meters.clone(),
             signed_meters: self.signed_meters.clone(),
             flows: self.flows.clone(),
+            temperatures: self.temperatures.clone(),
             previous: None,
         }
     }
@@ -195,6 +198,49 @@ impl EnergyLedger {
             PENDING.lock().unwrap_or_else(|error| error.into_inner()).running = false;
             crate::diagnostics::error(format!("Could not start energy ledger writer: {error}"));
         }
+    }
+
+    /// One actual observation per sensor per five-minute UTC bucket.
+    /// Keep a full rolling day independently of energy retention.
+    pub(crate) fn observe_temperature(&mut self, id: &DeviceId, value: f64, now: i64) -> bool {
+        if !value.is_finite() { return false; }
+        let bucket = now.div_euclid(300);
+        let samples = self.temperatures.entry(id.as_str().to_owned()).or_default();
+        if samples.contains_key(&bucket) { return false; }
+        samples.insert(bucket, value);
+        self.prune_temperatures(now);
+        true
+    }
+
+    pub(crate) fn prune_temperatures(&mut self, now: i64) {
+        let last = now.div_euclid(300);
+        self.temperatures.retain(|_, samples| {
+            samples.retain(|bucket, _| (last - 287..=last).contains(bucket));
+            !samples.is_empty()
+        });
+    }
+
+    /// Equal weight for each sensor that supplied a sample in a bucket.
+    /// Current room assignments apply to the retained sensor history.
+    pub(crate) fn room_temperatures(&self, name: &str, settings: &FritzSettings, now: i64) -> Vec<Option<f64>> {
+        let first = now.div_euclid(300) - 287;
+        let mut totals = [(0.0, 0usize); 288];
+        for (id, samples) in &self.temperatures {
+            let identity = DeviceId::parse(id);
+            if matches!(identity.provider, crate::device::Provider::Fritz | crate::device::Provider::Tasmota | crate::device::Provider::Kasa)
+                && !settings.ains.iter().any(|selected| DeviceId::parse(selected) == identity) { continue; }
+            let assigned = settings.device_group_assignments.get(id)
+                .filter(|group| settings.device_groups.contains(group))
+                .map(String::as_str).unwrap_or_default();
+            if assigned != name { continue; }
+            for (&bucket, &value) in samples.range(first..=first + 287) {
+                if !value.is_finite() { continue; }
+                let (sum, count) = &mut totals[(bucket - first) as usize];
+                *sum += value;
+                *count += 1;
+            }
+        }
+        totals.into_iter().map(|(sum, count)| (count > 0).then(|| sum / count as f64)).collect()
     }
 
     pub(crate) fn clear_observation(&mut self) {
@@ -435,6 +481,7 @@ impl EnergyLedger {
     /// Keep a full solar heatmap independently of the configurable retention period.
     pub(crate) fn prune_to_retention(&mut self, today: NaiveDate, minutes: u32, inputs: &HashSet<DeviceId>) {
         self.prune(today, i64::from(clamp_retention_minutes(minutes).div_ceil(1440)), inputs);
+        self.prune_temperatures(chrono::Utc::now().timestamp());
     }
 
     fn prune(&mut self, today: NaiveDate, days: i64, inputs: &HashSet<DeviceId>) {
