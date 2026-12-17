@@ -1085,15 +1085,20 @@ impl AppModel {
                                     .filter(|light| light.reachable && light.on.is_some());
                                 // A mixed room is on: the next toggle turns its lights off.
                                 let on = lights.clone().any(|light| light.on == Some(true));
-                                let toggle = widget::toggler(on).width(cosmic::iced::Length::Shrink);
-                                let toggle = if !self.hue_loading && self.hue_pending.is_empty()
-                                    && lights.clone().next().is_some()
-                                {
-                                    let name = group.name.clone();
-                                    toggle.on_toggle(move |on| Message::SetGroupLightsPower(name.clone(), on))
+                                let available = lights.clone().next().is_some();
+                                let enabled = available && !self.hue_loading && self.hue_pending.is_empty();
+                                let label = crate::i18n::tr(&self.settings.language, if !available {
+                                    "Lights unavailable"
+                                } else if on {
+                                    "Turn lights off"
                                 } else {
-                                    toggle
-                                };
+                                    "Turn lights on"
+                                });
+                                let toggle = widget::button::icon(super::super::widgets::room_light_icon(on))
+                                    .extra_small()
+                                    .name(label)
+                                    .tooltip(label)
+                                    .on_press_maybe(enabled.then(|| Message::SetGroupLightsPower(group.name.clone(), !on)));
                                 let mut row = widget::Row::new().spacing(spacing.space_xs)
                                     .align_y(cosmic::iced::Alignment::Center)
                                     .width(cosmic::iced::Length::Fill)
@@ -1105,11 +1110,7 @@ impl AppModel {
                                 for value in values {
                                     row = row.push(metric(value));
                                 }
-                                rows = rows.section(row.push(widget::tooltip(
-                                    toggle,
-                                    widget::text::caption(crate::i18n::tr(&self.settings.language, "Light power")),
-                                    widget::tooltip::Position::Bottom,
-                                )));
+                                rows = rows.section(row.push(toggle));
                             }
                             if expanded {
                                 for &index in &group.members {
