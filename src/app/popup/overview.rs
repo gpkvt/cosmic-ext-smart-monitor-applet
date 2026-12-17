@@ -1109,6 +1109,7 @@ impl AppModel {
                                     widget::icon(super::super::widgets::room_light_icon(on)).size(16)
                                 ).padding(spacing.space_xxs)
                                     .class(cosmic::theme::Button::Icon)
+                                    .name(label)
                                     .on_press_maybe(enabled.then(|| Message::RoomLightReleased(group.name.clone())));
                                 let toggle = if enabled {
                                     toggle.on_press_down(Message::RoomLightPressed(group.name.clone()))
