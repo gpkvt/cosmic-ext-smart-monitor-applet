@@ -525,6 +525,15 @@ static ROUTER_INFO_CACHE: std::sync::LazyLock<tokio::sync::Mutex<Option<(String,
     std::sync::LazyLock::new(|| tokio::sync::Mutex::new(None));
 
 pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> {
+    fetch_fritz_data_inner(manual, true).await
+}
+
+/// The diagnostic scan has just refreshed the address cache. Do not scan twice.
+pub async fn fetch_after_tasmota_discovery() -> Result<FritzFetchResult, String> {
+    fetch_fritz_data_inner(true, false).await
+}
+
+async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<FritzFetchResult, String> {
     let _refresh_guard = crate::refresh_gate::FRITZ.enter_device(Duration::from_secs(10), manual).await;
     let settings = FritzSettings::load()?;
     let selected_ains = settings.ains.clone();
@@ -547,11 +556,6 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
         validate_settings(&settings, true)?;
     } else if selected_tasmota.is_empty() && selected_kasa.is_empty() {
         return Err("Select at least one device to monitor".into());
-    }
-    if !selected_tasmota.is_empty()
-        && (settings.tasmota_username.trim().is_empty() || settings.tasmota_password.is_empty())
-    {
-        return Err("Enter the shared Tasmota username and password in Connection settings".into());
     }
 
     let mut result = FritzFetchResult {
@@ -734,7 +738,7 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
         for reading in &readings {
             unresolved.remove(&crate::device::DeviceId::parse(&reading.id));
         }
-        if !unresolved.is_empty() {
+        if recover_tasmota && !unresolved.is_empty() {
             match crate::tasmota::refresh_addresses_for_recovery(
                 settings.tasmota_username.clone(),
                 settings.tasmota_password.clone(),
