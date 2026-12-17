@@ -225,6 +225,15 @@ fn series(metric: DailyMetric, history: &DailyEnergy, imports: Option<&DayTotals
     })
 }
 
+/// Reuse the daily chart calculations, omitting lower bounds rather than
+/// presenting them as exact values in configurable graphs.
+pub(super) fn configurable_series(metric: DailyMetric, history: &DailyEnergy, imports: Option<&DayTotals>,
+    exports: Option<&DayTotals>, today: NaiveDate) -> (Vec<Option<f64>>, bool) {
+    let values = series(metric, history, imports, exports, today);
+    let estimated = values.iter().flatten().any(|value| !value.minimum && value.estimated);
+    (values.into_iter().map(|value| value.filter(|value| !value.minimum).map(|value| value.value)).collect(), estimated)
+}
+
 fn ceiling(metric: DailyMetric, values: &Series) -> f64 {
     if metric.is_percentage() { return 100.0; }
     let max = values.iter().flatten().map(|v| v.value).fold(0.0, f64::max);

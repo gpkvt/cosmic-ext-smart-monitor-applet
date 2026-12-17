@@ -7,6 +7,7 @@ pub enum Metric {
     Power, PositivePower, NegativePower, Energy, Temperature, Humidity, Co2,
     Pressure, Noise, Rain, Wind, Illuminance, Battery, BatteryVoltage,
     On, Motion, MotionEnabled, Online, BatteryLow,
+    SolarEnergy, HomeEnergy, GridEnergy, SolarShare, SelfConsumption, Independence,
 }
 
 impl Metric {
@@ -20,13 +21,17 @@ impl Metric {
             Self::BatteryVoltage => "Battery voltage", Self::On => "Power state",
             Self::Motion => "Motion", Self::MotionEnabled => "Motion detection",
             Self::Online => "Connection", Self::BatteryLow => "Low battery",
+            Self::SolarEnergy => "SOLAR INPUT", Self::HomeEnergy => "ENERGY USE",
+            Self::GridEnergy => "GRID IMPORT", Self::SolarShare => "Solar share (in + out)",
+            Self::SelfConsumption => "SELF-CONSUMPTION", Self::Independence => "ENERGY INDEPENDENCE",
         }
     }
 
     pub fn unit(self) -> &'static str {
         match self {
             Self::Power | Self::PositivePower | Self::NegativePower => "W",
-            Self::Energy => "Wh", Self::Temperature => "°C",
+            Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy => "Wh", Self::Temperature => "°C",
+            Self::SolarShare | Self::SelfConsumption | Self::Independence => "%",
             Self::Humidity | Self::Battery => "%", Self::Co2 => "ppm",
             Self::Pressure => "hPa", Self::Noise => "dB", Self::Rain => "mm",
             Self::Wind => "km/h", Self::Illuminance => "lx", Self::BatteryVoltage => "V",
@@ -34,8 +39,12 @@ impl Metric {
         }
     }
 
+    pub fn daily(self) -> bool {
+        matches!(self, Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy | Self::SolarShare | Self::SelfConsumption | Self::Independence)
+    }
+
     pub fn compatible(self, other: Self) -> bool {
-        self == other || (self.unit() == other.unit() && self != Self::Energy && other != Self::Energy)
+        self == other || (self.unit() == other.unit() && self.daily() == other.daily())
     }
 
     pub fn stackable(metrics: &[Self]) -> bool {
@@ -81,6 +90,20 @@ impl DeviceGraph {
 }
 
 pub type Values = Vec<(Metric, Option<f64>)>;
+
+// Section graph keys share the existing graph configuration store, but must
+// not be normalized as device IDs (room names are case-sensitive).
+pub(crate) const DAILY_KEY: &str = "@graph:daily";
+const GROUP_PREFIX: &str = "@graph:group:";
+
+pub(crate) fn group_key(name: &str) -> String { format!("{GROUP_PREFIX}{name}") }
+
+pub(crate) fn group_name(key: &str) -> Option<&str> { key.strip_prefix(GROUP_PREFIX) }
+
+pub(crate) fn graph_key(key: &str) -> String {
+    if key == DAILY_KEY || group_name(key).is_some() { key.to_owned() }
+    else { crate::fritz::canonical_device_key(key) }
+}
 
 fn state(value: Option<bool>) -> Option<f64> { value.map(|on| if on { 1.0 } else { 0.0 }) }
 

@@ -349,6 +349,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("SETTINGS NOT SAVED", "settings-not-saved"),
     ("SOLAR", "solar"),
     ("SOLAR INPUT", "solar-input"),
+    ("Solar share (in + out)", "graph-solar-share"),
     ("Each tile represents one day, with weeks running left to right and weekdays from Monday to Sunday. Colors compare production with the highest recorded daily total in the last 365 days. Today is included.", "solar-heatmap-explanation"),
     ("Low production", "solar-low-production"),
     ("High production", "solar-high-production"),

@@ -581,3 +581,5 @@ device-graph-value = Diagrammwert
 device-graph-kind = Diagrammtyp
 device-graph-stack = Werte stapeln
 device-graph-delete = Diagramm löschen
+
+graph-solar-share = Solaranteil (Ein + Aus)

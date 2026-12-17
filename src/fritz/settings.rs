@@ -744,7 +744,7 @@ impl FritzSettings {
             device_graphs: serde_json::from_str::<HashMap<String, Vec<crate::device_graph::DeviceGraph>>>(&get("DEVICE_GRAPHS"))
                 .unwrap_or_default().into_iter().filter_map(|(id, mut graphs)| {
                     graphs.retain_mut(|graph| graph.normalize());
-                    (!graphs.is_empty()).then(|| (canonical_device_key(&id), graphs))
+                    (!graphs.is_empty()).then(|| (crate::device_graph::graph_key(&id), graphs))
                 }).collect(),
             expanded_groups: serde_json::from_str(&get("EXPANDED_GROUPS")).unwrap_or_default(),
             device_group_assignments: serde_json::from_str(&get("DEVICE_GROUP_ASSIGNMENTS")).unwrap_or_default(),

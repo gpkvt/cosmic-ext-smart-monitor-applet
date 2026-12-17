@@ -945,6 +945,9 @@ impl AppModel {
                         if let Some(widths) = self.settings.group_graph_widths.remove(&old) {
                             self.settings.group_graph_widths.insert(new.clone(), widths);
                         }
+                        if let Some(graphs) = self.settings.device_graphs.remove(&crate::device_graph::group_key(&old)) {
+                            self.settings.device_graphs.insert(crate::device_graph::group_key(&new), graphs);
+                        }
                         if self.settings.expanded_groups.remove(&old) { self.settings.expanded_groups.insert(new); }
                         self.schedule_settings_save();
                     }
@@ -956,6 +959,7 @@ impl AppModel {
                 self.settings.expanded_groups.remove(&name);
                 self.settings.group_graph_orders.remove(&name);
                 self.settings.group_graph_widths.remove(&name);
+                self.settings.device_graphs.remove(&crate::device_graph::group_key(&name));
                 self.group_rename_drafts.remove(&name);
                 self.schedule_settings_save();
             }
@@ -1070,7 +1074,7 @@ impl AppModel {
             }
             Message::OpenDeviceGraph(id, index) => {
                 self.open_device_graph(&id, index);
-                return Task::none();
+                return self.refresh_menu_energy();
             }
             Message::EditDeviceGraph(edit) => {
                 if let Some(editor) = &mut self.device_graph_editor { editor.apply(edit); }
