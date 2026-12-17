@@ -1248,8 +1248,9 @@ impl AppModel {
                     }
                     let available = !self.tasmota_discovering && !self.devices_loading
                         && self.refresh_started_at.is_none() && self.pending_power_targets.is_empty();
-                    content = content.push(widget::settings::item::builder(tr("Scan the local subnet"))
-                        .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged));
+                    content = content.push(widget::settings::section()
+                        .add(widget::settings::item::builder(tr("Scan the local subnet"))
+                            .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged)));
                     content = content.push(widget::button::standard(tr("Find Tasmota devices"))
                         .leading_icon(widget::icon::from_name("view-refresh-symbolic"))
                         .on_press_maybe(available.then_some(Message::DiscoverTasmota)));
