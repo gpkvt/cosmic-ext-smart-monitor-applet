@@ -529,25 +529,33 @@ impl AppModel {
                             widget::container(power_toggle).padding([0, spacing.space_s, 0, 0])
                                 .width(device_toggle_column_width()),
                         );
-                    // Use COSMIC's list-column disclosure pattern so the
-                    // header, separator, and expanded content share native list spacing.
+                    // Device rows already have explicit padding. Avoid the list
+                    // widget's minimum height for short expanded status notes.
 
-                    let mut card_column = widget::list::list_column()
-                        .style(cosmic::theme::Container::Transparent)
-                        .list_item_padding([0, 0])
-                        .add(device_heading);
+                    let mut card_column = widget::Column::new()
+                        .width(cosmic::iced::Length::Fill)
+                        .spacing(0)
+                        .push(device_heading);
                     if is_expanded && visible("devices") {
                         let (device_yesterday_wh, device_today_wh) =
                             cache.device.read(&device_key).unwrap_or_default();
-                        let device_content = widget::Column::new().spacing(spacing.space_xs).width(cosmic::iced::Length::Fill)
-                            .push(menu_energy_values(&self.settings.language, watts.map(|value| value as f64), device_yesterday_wh, device_today_wh));
-                        card_column = card_column.add(
-                            widget::container(device_content)
-                                .padding([spacing.space_s, 0])
-                                .width(cosmic::iced::Length::Fill),
-                        );
+                        if watts.is_some()
+                            || device_yesterday_wh.is_some_and(f64::is_finite)
+                            || device_today_wh.is_some_and(f64::is_finite)
+                        {
+                            card_column = card_column
+                                .push(widget::divider::horizontal::default())
+                                .push(widget::container(menu_energy_values(
+                                    &self.settings.language,
+                                    watts.map(|value| value as f64),
+                                    device_yesterday_wh,
+                                    device_today_wh,
+                                ))
+                                .padding([spacing.space_xs, spacing.space_s])
+                                .width(cosmic::iced::Length::Fill));
+                        }
                         if let Some(graphs) = self.device_graph_previews(&reading.ain) {
-                            card_column = card_column.add(graphs);
+                            card_column = card_column.push(widget::divider::horizontal::default()).push(graphs);
                         }
                     }
                     let device_card = widget::container(card_column)
@@ -605,10 +613,10 @@ impl AppModel {
                     let is_expanded = is_device_expanded(&self.settings.expanded_devices, &device_key);
                     // Keep unavailable devices in the same column grid as
                     // reachable ones; disconnected switches cannot be operated.
-                    let device_row = widget::list::list_column()
-                        .style(cosmic::theme::Container::Transparent)
-                        .list_item_padding([0, 0])
-                        .add(
+                    let device_row = widget::Column::new()
+                        .width(cosmic::iced::Length::Fill)
+                        .spacing(0)
+                        .push(
                             widget::Row::new()
                                 .spacing(spacing.space_xs)
                                 .width(cosmic::iced::Length::Fill)
@@ -652,19 +660,19 @@ impl AppModel {
                                 ),
                         );
                     let device_row = if is_expanded {
-                        device_row.add(
+                        device_row.push(widget::divider::horizontal::default()).push(
                             widget::container(widget::text::caption(
                                 self.device_diagnostics.get(&device_key).map(String::as_str)
                                     .unwrap_or_else(|| crate::i18n::tr(&self.settings.language, "No live reading available")),
                             ))
-                            .padding([spacing.space_xs, spacing.space_s]),
+                            .padding([spacing.space_xxs, spacing.space_s]),
                         )
                     } else {
                         device_row
                     };
                     let device_row = if is_expanded {
                         if let Some(graphs) = self.device_graph_previews(&device.ain) {
-                            device_row.add(graphs)
+                            device_row.push(widget::divider::horizontal::default()).push(graphs)
                         } else { device_row }
                     } else { device_row };
                     let device_card = widget::container(device_row)
@@ -744,12 +752,12 @@ impl AppModel {
                                 .align_x(cosmic::iced::Alignment::End),
                         )
                         .push(widget::container(toggle).padding([0, spacing.space_s, 0, 0]).width(device_toggle_column_width()));
-                    let mut card = widget::list::list_column()
-                        .style(cosmic::theme::Container::Transparent)
-                        .list_item_padding([0, 0])
-                        .add(heading);
+                    let mut card = widget::Column::new()
+                        .width(cosmic::iced::Length::Fill)
+                        .spacing(0)
+                        .push(heading);
                     if expanded {
-                        card = card.add(
+                        card = card.push(widget::divider::horizontal::default()).push(
                             widget::container(widget::text::caption(
                                 if !light.reachable || light.on.is_none() {
                                     format!("Hue Bridge · {} · {}", crate::i18n::tr(&self.settings.language, "Light"), crate::i18n::tr(&self.settings.language, "Unavailable"))
@@ -759,11 +767,11 @@ impl AppModel {
                                     format!("Hue Bridge · {} · {} · {}", crate::i18n::tr(&self.settings.language, "Light"), crate::i18n::tr(&self.settings.language, "Off"), crate::i18n::tr(&self.settings.language, "No power meter"))
                                 },
                             ))
-                            .padding([spacing.space_xs, spacing.space_s]),
+                            .padding([spacing.space_xxs, spacing.space_s]),
                         );
                     }
                     if expanded {
-                        if let Some(graphs) = self.device_graph_previews(&device_key) { card = card.add(graphs); }
+                        if let Some(graphs) = self.device_graph_previews(&device_key) { card = card.push(widget::divider::horizontal::default()).push(graphs); }
                     }
                     device_sort_metadata
                         .insert(row_key.clone(), (light.name.to_lowercase(), None, None));
@@ -862,10 +870,10 @@ impl AppModel {
                                 .align_x(cosmic::iced::Alignment::End),
                         )
                         .push(toggle);
-                    let mut card = widget::list::list_column()
-                        .style(cosmic::theme::Container::Transparent)
-                        .list_item_padding([0, 0])
-                        .add(heading);
+                    let mut card = widget::Column::new()
+                        .width(cosmic::iced::Length::Fill)
+                        .spacing(0)
+                        .push(heading);
                     if expanded {
                         let tr = |key| crate::i18n::tr(&self.settings.language, key);
                         let mut metrics = vec![(tr("Motion").to_string(), motion.to_string())];
@@ -879,10 +887,10 @@ impl AppModel {
                             .push(widget::text::caption(
                                 format!("Hue Bridge · {} · {}", tr("Sensor"), tr("No measured W or power history")),
                             ));
-                        card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
+                        card = card.push(widget::divider::horizontal::default()).push(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
                     }
                     if expanded {
-                        if let Some(graphs) = self.device_graph_previews(&device_key) { card = card.add(graphs); }
+                        if let Some(graphs) = self.device_graph_previews(&device_key) { card = card.push(widget::divider::horizontal::default()).push(graphs); }
                     }
                     device_sort_metadata.insert(
                         row_key.clone(),
@@ -930,8 +938,10 @@ impl AppModel {
                         .push(widget::text::body("—").width(cosmic::iced::Length::Fixed(76.0)).align_x(cosmic::iced::Alignment::End))
                         .push(widget::text::body(keep_value_unit_together(temperature)).width(cosmic::iced::Length::Fixed(90.0)).align_x(cosmic::iced::Alignment::End))
                         .push(widget::Space::new().width(device_toggle_column_width()));
-                    let mut card = widget::list::list_column().style(cosmic::theme::Container::Transparent)
-                        .list_item_padding([0, 0]).add(heading);
+                    let mut card = widget::Column::new()
+                        .width(cosmic::iced::Length::Fill)
+                        .spacing(0)
+                        .push(heading);
                     if expanded {
                         let mut metrics = Vec::new();
                         if let Some(online) = camera.online {
@@ -946,16 +956,18 @@ impl AppModel {
                         if let Some(enabled) = camera.motion_enabled {
                             metrics.push((tr("Motion detection").to_string(), tr(if enabled { "Enabled" } else { "Disabled" }).to_string()));
                         }
-                        let mut details = widget::Column::new().spacing(spacing.space_xs)
-                            .width(cosmic::iced::Length::Fill)
-                            .push(widget::text::caption(tr("Last reported cloud readings")));
                         if !metrics.is_empty() {
-                            details = details.push(device_detail_grid(metrics));
+                            let details = widget::Column::new().spacing(spacing.space_xs)
+                                .width(cosmic::iced::Length::Fill)
+                                .push(widget::text::caption(tr("Last reported cloud readings")))
+                                .push(device_detail_grid(metrics));
+                            card = card
+                                .push(widget::divider::horizontal::default())
+                                .push(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
                         }
-                        card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
                     }
                     if expanded {
-                        if let Some(graphs) = self.device_graph_previews(&id) { card = card.add(graphs); }
+                        if let Some(graphs) = self.device_graph_previews(&id) { card = card.push(widget::divider::horizontal::default()).push(graphs); }
                     }
                     device_sort_metadata.insert(row_key.clone(), (camera.name.to_lowercase(), None, camera.temperature_c));
                     menu_cards.push((row_key, widget::container(card).width(cosmic::iced::Length::Fill).into()));
@@ -1020,10 +1032,10 @@ impl AppModel {
                                 .align_x(cosmic::iced::Alignment::End),
                         )
                         .push(widget::Space::new().width(device_toggle_column_width()));
-                    let mut card = widget::list::list_column()
-                        .style(cosmic::theme::Container::Transparent)
-                        .list_item_padding([0, 0])
-                        .add(heading);
+                    let mut card = widget::Column::new()
+                        .width(cosmic::iced::Length::Fill)
+                        .spacing(0)
+                        .push(heading);
                     if expanded {
                         let tr = |key| crate::i18n::tr(&self.settings.language, key);
                         let mut metrics: Vec<_> = [
@@ -1047,14 +1059,19 @@ impl AppModel {
                             } else {
                                 format!("Netatmo · {} · {}", tr("Weather Station"), tr("Offline or stale data"))
                             }));
-                        if !metrics.is_empty() {
+                        let detail_padding = if metrics.is_empty() {
+                            spacing.space_xxs
+                        } else {
                             details = details.push(device_detail_grid(metrics));
-                        }
+                            spacing.space_xs
+                        };
                         details = details.push(widget::text::caption(tr("No measured W or power history")));
-                        card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
+                        card = card
+                            .push(widget::divider::horizontal::default())
+                            .push(widget::container(details).padding([detail_padding, spacing.space_s]));
                     }
                     if expanded {
-                        if let Some(graphs) = self.device_graph_previews(&id) { card = card.add(graphs); }
+                        if let Some(graphs) = self.device_graph_previews(&id) { card = card.push(widget::divider::horizontal::default()).push(graphs); }
                     }
                     device_sort_metadata.insert(
                         row_key.clone(),
