@@ -1099,15 +1099,22 @@ impl AppModel {
                                 let label = crate::i18n::tr(&self.settings.language, if !available {
                                     "Lights unavailable"
                                 } else if on {
-                                    "Turn lights off"
+                                    "Click: next scene · Hold: turn lights off"
                                 } else {
                                     "Turn lights on"
                                 });
-                                let toggle = widget::button::icon(super::super::widgets::room_light_icon(on))
-                                    .extra_small()
-                                    .name(label)
-                                    .tooltip(label)
-                                    .on_press_maybe(enabled.then(|| Message::SetGroupLightsPower(group.name.clone(), !on)));
+                                // The native button supports both press-down and release.
+                                // Keep the compact icon size and padding of its extra-small preset.
+                                let toggle = widget::button::custom(
+                                    widget::icon(super::super::widgets::room_light_icon(on)).size(16)
+                                ).padding(spacing.space_xxs)
+                                    .class(cosmic::theme::Button::Icon)
+                                    .on_press_maybe(enabled.then(|| Message::RoomLightReleased(group.name.clone())));
+                                let toggle = if enabled {
+                                    toggle.on_press_down(Message::RoomLightPressed(group.name.clone()))
+                                } else { toggle };
+                                let toggle = widget::tooltip(toggle,
+                                    widget::text::caption(label), widget::tooltip::Position::Top);
                                 rows = rows.section(widget::container(
                                     widget::Row::new().spacing(0)
                                         .align_y(cosmic::iced::Alignment::Center)
