@@ -1051,11 +1051,9 @@ impl AppModel {
                                 entry.illuminance_lux.map(crate::app::environment::format_illuminance),
                                 entry.co2_ppm.map(|ppm| format!("{ppm:.0} ppm")),
                                 entry.humidity_percent.map(|humidity| format!("{humidity:.0}%")),
+                                entry.power_w.map(|watts| if incomplete { format!("~{watts} W") } else { format!("{watts} W") }),
+                                entry.temperature_c.is_finite().then(|| format_temperature(entry.temperature_c, &self.settings.temperature_unit)),
                             ].into_iter().flatten()
-                                .chain([
-                                    entry.power_w.map(|watts| if incomplete { format!("~{watts} W") } else { format!("{watts} W") }).unwrap_or_default(),
-                                    entry.temperature_c.is_finite().then(|| format_temperature(entry.temperature_c, &self.settings.temperature_unit)).unwrap_or_default(),
-                                ])
                                 .map(keep_value_unit_together).collect::<Vec<_>>()
                         };
                         let today = chrono::Local::now().date_naive();
