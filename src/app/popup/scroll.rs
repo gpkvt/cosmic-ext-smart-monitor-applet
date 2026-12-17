@@ -110,11 +110,11 @@ impl SmoothWheel<'_> {
             let anchor = section.bounds().y - content.bounds().y;
             if anchor >= 0.0 && anchor <= maximum
                 && (anchor - origin) * direction > 2.0
-                && if crossed {
+                && (if crossed {
                     (anchor - target) * direction <= SNAP_DISTANCE
                 } else {
                     (anchor - target).abs() <= SNAP_DISTANCE
-                }
+                })
                 && nearest.is_none_or(|old| (anchor - reference).abs() < (old - reference).abs())
             {
                 nearest = Some(anchor);
