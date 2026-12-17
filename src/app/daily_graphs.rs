@@ -626,6 +626,57 @@ pub(super) fn move_button(language: &str, group: Option<&str>, item: GraphItem, 
     button.into()
 }
 
+/// Keep the same arrow icons and dimensions, with a second action on hold.
+pub(super) fn graph_move_button(language: &str, group: Option<&str>, item: GraphItem, up: bool, enabled: bool, full_width: bool)
+    -> cosmic::Element<'static, Message> {
+    let label = crate::i18n::tr(language, if !enabled { "Hold: toggle graph width" }
+        else if up { "Move up · Hold: toggle graph width" }
+        else { "Move down · Hold: toggle graph width" });
+    let group = group.map(str::to_owned);
+    let button = widget::button::custom(
+        widget::icon::from_name(if up { "go-up-symbolic" } else { "go-down-symbolic" }).size(16)
+    ).width(24).height(24).padding(4).class(cosmic::theme::Button::Icon).name(label)
+        .on_press_down(Message::GraphPositionPressed(group.clone(), item, up))
+        .on_press(Message::GraphPositionReleased(group, item, up, enabled, full_width));
+    widget::tooltip(button, widget::text::caption(label), widget::tooltip::Position::Top).into()
+}
+
+/// Pack previews in saved order. Full-width charts interrupt a pair; an
+/// explicit half-width choice reserves its half even if no partner exists.
+fn layout_previews(settings: &FritzSettings, group: Option<&str>, items: &[GraphItem], auto_fill: bool,
+    mut build: impl FnMut(GraphItem, (bool, bool), bool) -> cosmic::Element<'static, Message>)
+    -> cosmic::Element<'static, Message> {
+    let spacing = cosmic::theme::spacing();
+    let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
+    let full = |item| matches!(item, GraphItem::Table | GraphItem::Heatmap)
+        || settings.graph_width(group, item).unwrap_or(item == GraphItem::Flow);
+    let position = |index: usize| (index > 0, index + 1 < items.len());
+    let mut index = 0;
+    while index < items.len() {
+        let item = items[index];
+        if full(item) {
+            cards = cards.push(build(item, position(index), true));
+            index += 1;
+        } else if items.get(index + 1).is_some_and(|&next| !full(next)) {
+            cards = cards.push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill)
+                .push(build(item, position(index), false))
+                .push(build(items[index + 1], position(index + 1), false)));
+            index += 2;
+        } else {
+            let fill = auto_fill && settings.graph_width(group, item).is_none();
+            let card = build(item, position(index), fill);
+            if fill {
+                cards = cards.push(card);
+            } else {
+                cards = cards.push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill)
+                    .push(card).push(widget::Space::new().width(Length::Fill)));
+            }
+            index += 1;
+        }
+    }
+    widget::container(cards).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into()
+}
+
 pub(super) fn daily_items(settings: &FritzSettings, history: &DailyEnergy, imports: Option<&DayTotals>, exports: Option<&DayTotals>,
     has_solar: bool, today: NaiveDate, older_solar: &DayTotals,
     table: cosmic::Element<'static, Message>) -> cosmic::Element<'static, Message> {
@@ -634,52 +685,27 @@ pub(super) fn daily_items(settings: &FritzSettings, history: &DailyEnergy, impor
     let mut table = Some(table);
     let spacing = cosmic::theme::spacing();
     let language = &settings.language;
-    let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
-    let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-    let mut in_row = 0;
-    for (index, item) in items.iter().copied().enumerate() {
-        let position = (index > 0, index + 1 < items.len());
-        if let Some(metric) = metric_for(item) {
-            row = row.push(preview(language, has_solar, today, metric, ChartData::Single(series(metric, history, imports, exports, today)), None, item, position));
-            in_row += 1;
-            if in_row == 2 {
-                cards = cards.push(row);
-                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-                in_row = 0;
+    layout_previews(settings, None, &items, !has_solar, |item, position, full_width| {
+        match item {
+            GraphItem::Table => {
+                let table = table.take().unwrap_or_else(|| widget::Space::new().into());
+                widget::Row::new().spacing(spacing.space_s).width(Length::Fill).align_y(Alignment::Center)
+                    .push(widget::container(table).width(Length::Fill))
+                    .push(widget::Column::new()
+                        .push(move_button(language, None, item, true, position.0))
+                        .push(move_button(language, None, item, false, position.1))).into()
             }
-        } else {
-            if in_row > 0 {
-                if has_solar { row = row.push(widget::Space::new().width(Length::Fill)); }
-                cards = cards.push(row);
-                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-                in_row = 0;
+            GraphItem::Flow => {
+                let data = ChartData::Flow(flow_series(history, imports, exports, today));
+                preview(language, has_solar, today, DailyMetric::Flow, data, None, item, position, full_width)
             }
-            match item {
-                GraphItem::Table => {
-                    if let Some(table) = table.take() {
-                        cards = cards.push(widget::Row::new().spacing(spacing.space_s).width(Length::Fill).align_y(Alignment::Center)
-                            .push(widget::container(table).width(Length::Fill))
-                            .push(widget::Column::new()
-                                .push(move_button(language, None, item, true, position.0))
-                                .push(move_button(language, None, item, false, position.1))));
-                    }
-                }
-                GraphItem::Flow => {
-                    let data = ChartData::Flow(flow_series(history, imports, exports, today));
-                    cards = cards.push(preview(language, has_solar, today, DailyMetric::Flow, data, None, item, position));
-                }
-                GraphItem::Heatmap => {
-                    cards = cards.push(super::solar_heatmap::view(language, today, history, older_solar, position));
-                }
-                _ => {}
+            GraphItem::Heatmap => super::solar_heatmap::view(language, today, history, older_solar, position),
+            _ => {
+                let Some(metric) = metric_for(item) else { return widget::Space::new().into(); };
+                preview(language, has_solar, today, metric, ChartData::Single(series(metric, history, imports, exports, today)), None, item, position, full_width)
             }
         }
-    }
-    if in_row > 0 {
-        if has_solar { row = row.push(widget::Space::new().width(Length::Fill)); }
-        cards = cards.push(row);
-    }
-    widget::container(cards).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into()
+    })
 }
 
 pub(super) fn group_previews(settings: &FritzSettings, name: &str, history: &DailyEnergy, today: NaiveDate,
@@ -689,39 +715,25 @@ pub(super) fn group_previews(settings: &FritzSettings, name: &str, history: &Dai
         metric_for(*item).is_some_and(|metric| series(metric, history, None, None, today).iter().any(Option::is_some))
     }).collect();
     if items.is_empty() { return None; }
-    let spacing = cosmic::theme::spacing();
-    let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
-    let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-    let mut pending = 0;
-    for (index, item) in items.iter().copied().enumerate() {
-        let position = (index > 0, index + 1 < items.len());
-        let card = if item == GraphItem::GroupTemperature {
-            super::temperature_graph::preview(&settings.language, &settings.temperature_unit, name, temperature, position)
+    Some(layout_previews(settings, Some(name), &items, true, |item, position, full_width| {
+        if item == GraphItem::GroupTemperature {
+            super::temperature_graph::preview(&settings.language, &settings.temperature_unit, name, temperature, position, full_width)
         } else if let Some(metric) = metric_for(item) {
             let samples = series(metric, history, None, None, today);
-            preview(&settings.language, true, today, metric, ChartData::Single(samples), Some(name), item, position)
+            preview(&settings.language, true, today, metric, ChartData::Single(samples), Some(name), item, position, full_width)
         } else {
-            continue;
-        };
-        row = row.push(card);
-        pending += 1;
-        if pending == 2 {
-            cards = cards.push(row);
-            row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-            pending = 0;
+            widget::Space::new().into()
         }
-    }
-    if pending > 0 { cards = cards.push(row); }
-    Some(widget::container(cards).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into())
+    }))
 }
 
 fn preview(language: &str, has_solar: bool, today: NaiveDate, metric: DailyMetric, data: ChartData,
-    group: Option<&str>, item: GraphItem, position: (bool, bool)) -> cosmic::Element<'static, Message> {
+    group: Option<&str>, item: GraphItem, position: (bool, bool), full_width: bool) -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
     // Cache each graph independently, including its metric and section identity.
     widget::container(widget::lazy(
-        (language.to_owned(), has_solar, today, metric, data, group.map(str::to_owned), item, position, spacing.space_xs),
-        |(language, has_solar, today, metric, data, group, item, position, _)| -> cosmic::Element<'static, Message> {
+        (language.to_owned(), has_solar, today, metric, data, group.map(str::to_owned), item, position, full_width, spacing.space_xs),
+        |(language, has_solar, today, metric, data, group, item, position, full_width, _)| -> cosmic::Element<'static, Message> {
             let spacing = cosmic::theme::spacing();
             let mut header = widget::Row::new().spacing(6).align_y(Alignment::Center)
                 .push(legend(*metric, language, *has_solar))
@@ -741,18 +753,22 @@ fn preview(language: &str, has_solar: bool, today: NaiveDate, metric: DailyMetri
             }
             content = content.push(graph(*metric, *data, language, *today, *has_solar, false));
             if *metric == DailyMetric::Flow {
-                content = content.push(flow_legends(language));
+                if *full_width {
+                    content = content.push(flow_legends(language));
+                } else {
+                    let mut legends = widget::Column::new().spacing(2);
+                    for i in 0..FLOW_LABELS.len() { legends = legends.push(flow_legend(language, i)); }
+                    content = content.push(legends);
+                }
             }
             let card = widget::button::custom(content).width(Length::Fill).padding(spacing.space_xs)
                 .class(cosmic::theme::Button::Text)
                 .on_press(Message::ShowDailyGraph(Some(DailyGraph { metric: *metric, group: group.clone() })));
-            let mut row = widget::Row::new().width(Length::Fill).align_y(Alignment::Center).push(card);
-            if position.0 || position.1 {
-                row = row.push(widget::Column::new()
-                    .push(move_button(language, group.as_deref(), *item, true, position.0))
-                    .push(move_button(language, group.as_deref(), *item, false, position.1)));
-            }
-            row.into()
+            widget::Row::new().width(Length::Fill).align_y(Alignment::Center).push(card)
+                .push(widget::Column::new()
+                    .push(graph_move_button(language, group.as_deref(), *item, true, position.0, *full_width))
+                    .push(graph_move_button(language, group.as_deref(), *item, false, position.1, *full_width)))
+                .into()
         },
     )).width(Length::Fill).into()
 }
