@@ -5,16 +5,16 @@ use super::super::environment::{temperature_unit_label, format_temperature, neta
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
 use crate::energy::{energy_for_calendar_days, has_input_device};
 use cosmic::widget;
+use super::scroll::{SectionColumn, SnapPoint};
 use std::collections::HashMap;
 
 impl AppModel {
-    pub(super) fn overview_content(&self) -> (cosmic::Element<'_, Message>, Vec<usize>) {
-        let mut section_indices = Vec::new();
+    pub(super) fn overview_content(&self) -> (cosmic::Element<'_, Message>, Vec<SnapPoint>) {
+        let mut sections = Vec::new();
+        let mut room_sections = Vec::new();
         let spacing = cosmic::theme::spacing();
         let has_input_device = has_input_device(&self.settings);
-        let mut content = widget::Column::new()
-            .spacing(spacing.space_s)
-            .width(cosmic::iced::Length::Fill);
+        let mut content = SectionColumn::default();
 
         let mut weather_menu_card: Option<cosmic::Element<'_, Message>> = None;
         let show_weather = !self.settings.hidden_menu_elements.iter().any(|key| key == "weather");
@@ -1026,7 +1026,7 @@ impl AppModel {
             let mut temperature_summary = Vec::new();
             if visible("temperatures") {
                 if !self.live.groups.is_empty() {
-                    let mut rows = widget::Column::new().spacing(spacing.space_xxs).padding([spacing.space_xxs, spacing.space_s]);
+                    let mut rows = SectionColumn::default();
                     if self.settings.collapsed_menu_sections.contains("temperatures") {
                         let split = self.settings.panel_average_temperature && self.settings.panel_exclude_outdoor_temperature;
                         let values = if split {
@@ -1075,7 +1075,7 @@ impl AppModel {
                                 for value in values {
                                     heading = heading.push(metric(value));
                                 }
-                                rows = rows.push(widget::button::custom(heading)
+                                rows = rows.section(widget::button::custom(heading)
                                     .width(cosmic::iced::Length::Fill)
                                     .padding([spacing.space_xxs, 0])
                                     .class(cosmic::theme::Button::Text)
@@ -1111,7 +1111,7 @@ impl AppModel {
                                 for value in values {
                                     row = row.push(metric(value));
                                 }
-                                rows = rows.push(row);
+                                rows = rows.section(row);
                             }
                             if expanded {
                                 for &index in &group.members {
@@ -1131,13 +1131,16 @@ impl AppModel {
                                     if let Some(previews) = super::super::daily_graphs::group_previews(
                                         &self.settings, &group.name, &history, today,
                                     ) {
-                                        rows = rows.push(previews);
+                                        rows = rows.section(previews);
                                     }
                                 }
                             }
                         }
                     }
-                    menu_cards.push(("temperatures".into(), rows.into()));
+                    let (rows, indices) = rows.finish();
+                    room_sections = indices;
+                    menu_cards.push(("temperatures".into(), rows.spacing(spacing.space_xxs)
+                        .padding([spacing.space_xxs, spacing.space_s]).into()));
                 }
             }
             if show_overview {
@@ -1315,7 +1318,7 @@ impl AppModel {
                 if key.starts_with("2-") {
                     if !device_section_started {
                         let collapsed = self.settings.collapsed_menu_sections.contains("devices");
-                        section_indices.push(device_cards.len());
+                        sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
                         device_cards.push(popup_section_heading(
                             widget::Row::new()
                                 .push(widget::text::body(crate::i18n::tr(
@@ -1353,7 +1356,7 @@ impl AppModel {
                     if !self.settings.collapsed_menu_sections.contains("devices") {
                         if key.starts_with("2-inactive-") && !inactive_section_started {
                             device_cards.push(widget::divider::horizontal::default().into());
-                            section_indices.push(device_cards.len());
+                            sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
                             device_cards.push(
                                     widget::Row::new()
                                         .spacing(spacing.space_xs)
@@ -1377,19 +1380,30 @@ impl AppModel {
                                 );
                             inactive_section_started = true;
                         }
+                        if key != "2-hue-bridge-placeholder" {
+                            sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
+                        }
                         device_cards.push(card);
                     }
                     continue;
                 }
                 if key.starts_with("3-") || key.starts_with("4-") || key.starts_with("5-") {
-                    // Total-power and history rows provide their own disclosure controls.
-                    section_indices.push(device_cards.len());
+                    // Daily energy contains independently ordered graph/table rows.
+                    let index = device_cards.len();
+                    sections.push(SnapPoint::At(vec![0, 0, index]));
+                    if key == "5-history" && !self.settings.collapsed_menu_sections.contains("daily-energy-history") {
+                        sections.push(SnapPoint::Children(vec![0, 0, index, 1, 0]));
+                    }
                     device_cards.push(card);
                     continue;
                 }
                 // Weather owns its disclosure header and forecast controls.
                 if key == "1-weather" {
-                    section_indices.push(device_cards.len());
+                    let index = device_cards.len();
+                    sections.push(SnapPoint::At(vec![0, 0, index]));
+                    if self.weather.is_some() && !self.settings.collapsed_menu_sections.contains("weather-details") {
+                        sections.push(SnapPoint::At(vec![0, 0, index, 2]));
+                    }
                     device_cards.push(card);
                     continue;
                 }
@@ -1463,7 +1477,11 @@ impl AppModel {
                 if !collapsed {
                     section_column = section_column.push(card);
                 }
-                section_indices.push(device_cards.len());
+                let index = device_cards.len();
+                sections.push(SnapPoint::At(vec![0, 0, index]));
+                if key == "temperatures" && !collapsed {
+                    sections.extend(room_sections.iter().map(|&row| SnapPoint::At(vec![0, 0, index, 1, row])));
+                }
                 device_cards.push(section_column.into());
             }
             let device_list = widget::container(widget::Column::from_vec(device_cards).spacing(0)
@@ -1542,15 +1560,17 @@ impl AppModel {
         }
 
         if let Some(weather_card) = weather_menu_card.take() {
-            content = content.push(weather_card);
+            content = content.section(weather_card);
         }
 
         if let Some(error) = &self.error {
-            content = content.push(widget::container(error_notice(
+            content = content.section(widget::container(error_notice(
                 crate::i18n::tr(&self.settings.language, "CONNECTION ERROR"),
                 error,
             )).padding([0, spacing.space_s]));
         }
-        (content.into(), section_indices)
+        let (content, indices) = content.finish();
+        sections.extend(indices.into_iter().map(|index| SnapPoint::At(vec![index])));
+        (content.spacing(spacing.space_s).width(cosmic::iced::Length::Fill).into(), sections)
     }
 }
