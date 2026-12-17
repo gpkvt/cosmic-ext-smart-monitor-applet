@@ -166,10 +166,10 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(plot).push(labels)).into()
 }
 
-pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History, position: (bool, bool))
+pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History, position: (bool, bool), full_width: bool)
     -> cosmic::Element<'static, Message> {
-    widget::container(widget::lazy((language.to_owned(), unit.to_owned(), name.to_owned(), history.clone(), position),
-        |(language, unit, name, history, position)| -> cosmic::Element<'static, Message> {
+    widget::container(widget::lazy((language.to_owned(), unit.to_owned(), name.to_owned(), history.clone(), position, full_width),
+        |(language, unit, name, history, position, full_width)| -> cosmic::Element<'static, Message> {
             let spacing = cosmic::theme::spacing();
             let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
                 .push(widget::text::caption(format!("{} · {}h", crate::i18n::tr(language, "Temperature"), if history.long_range() { 72 } else { 24 })))
@@ -180,14 +180,12 @@ pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History,
                 .push(header).push(graph(history, language, unit, false)))
                 .width(Length::Fill).padding(spacing.space_xs).class(cosmic::theme::Button::Text)
                 .on_press(Message::ShowDailyGraph(Some(DailyGraph { metric: DailyMetric::GroupTemperature, group: Some(name.clone()) })));
-            let mut row = widget::Row::new().align_y(Alignment::Center).width(Length::Fill).push(card);
-            if position.0 || position.1 {
-                use crate::fritz::GraphItem;
-                row = row.push(widget::Column::new()
-                    .push(super::daily_graphs::move_button(language, Some(name), GraphItem::GroupTemperature, true, position.0))
-                    .push(super::daily_graphs::move_button(language, Some(name), GraphItem::GroupTemperature, false, position.1)));
-            }
-            row.into()
+            use crate::fritz::GraphItem;
+            widget::Row::new().align_y(Alignment::Center).width(Length::Fill).push(card)
+                .push(widget::Column::new()
+                    .push(super::daily_graphs::graph_move_button(language, Some(name), GraphItem::GroupTemperature, true, position.0, *full_width))
+                    .push(super::daily_graphs::graph_move_button(language, Some(name), GraphItem::GroupTemperature, false, position.1, *full_width)))
+                .into()
         })).width(Length::Fill).into()
 }
 
