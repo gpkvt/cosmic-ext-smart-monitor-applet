@@ -1091,10 +1091,10 @@ impl AppModel {
                                 let value = keep_value_unit_together(value?);
                                 // Power and temperature retain their aligned columns.
                                 // Other readings use their natural width.
-                                let width = if index >= 7 {
-                                    cosmic::iced::Length::Fixed(68.0)
-                                } else {
-                                    cosmic::iced::Length::Shrink
+                                let width = match index {
+                                    7 => cosmic::iced::Length::Fixed(60.0),
+                                    8 => cosmic::iced::Length::Fixed(64.0),
+                                    _ => cosmic::iced::Length::Shrink,
                                 };
                                 Some(widget::text::body(value).width(width)
                                     .align_x(cosmic::iced::Alignment::End).into())
@@ -1103,8 +1103,8 @@ impl AppModel {
                         let metric_row = |entry: &crate::app::environment::TemperatureEntry, incomplete| {
                             widget::flex_row(metrics(entry, incomplete))
                                 .width(cosmic::iced::Length::Fill)
-                                .column_spacing(spacing.space_xs)
-                                .row_spacing(spacing.space_xxxs)
+                                .column_spacing(spacing.space_xxs)
+                                .row_spacing(0)
                                 .align_items(cosmic::iced::Alignment::Center)
                                 .justify_content(cosmic::widget::JustifyContent::END)
                         };
@@ -1112,14 +1112,14 @@ impl AppModel {
                         // Reserve a name column and, when needed, a light-control
                         // column so readings wrap within the remaining width.
                         let show_light_column = self.live.groups.iter().any(|group| !group.hue_lights.is_empty());
-                        let label_width = cosmic::iced::Length::Fixed(144.0);
-                        let bulb_width = cosmic::iced::Length::Fixed(32.0);
+                        let label_width = cosmic::iced::Length::Fixed(128.0);
+                        let bulb_width = cosmic::iced::Length::Fixed(28.0);
                         for group in &self.live.groups {
                             let expanded = self.settings.expanded_groups.contains(&group.name);
                             let name = if group.name.is_empty() {
                                 crate::i18n::tr(&self.settings.language, "Unassigned").to_owned()
                             } else { group.name.clone() };
-                            let heading = widget::Row::new().spacing(spacing.space_xs)
+                            let heading = widget::Row::new().spacing(spacing.space_xxs)
                                 .align_y(cosmic::iced::Alignment::Center)
                                 .width(label_width)
                                 .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
@@ -1128,7 +1128,7 @@ impl AppModel {
                             let disclosure = |content: cosmic::Element<'static, Message>, width| {
                                 widget::button::custom(content)
                                     .width(width)
-                                    .padding([spacing.space_xxs, 0])
+                                    .padding([spacing.space_xxxs, 0])
                                     .class(cosmic::theme::Button::Text)
                                     .on_press(Message::ToggleGroup(group.name.clone()))
                             };
@@ -1185,10 +1185,10 @@ impl AppModel {
                             if expanded {
                                 for &index in &group.members {
                                     let entry = &self.live.entries[index];
-                                    let row = widget::Row::new().spacing(spacing.space_xs)
+                                    let row = widget::Row::new().spacing(spacing.space_xxs)
                                         .align_y(cosmic::iced::Alignment::Center)
-                                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(46.0)))
-                                        .push(widget::text::body(entry.name.clone()).width(cosmic::iced::Length::Fixed(122.0)))
+                                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(40.0)))
+                                        .push(widget::text::body(entry.name.clone()).width(cosmic::iced::Length::Fixed(108.0)))
                                         .push(metric_row(entry, false));
                                     rows = rows.push(widget::container(row)
                                         .width(cosmic::iced::Length::Fill)
