@@ -221,18 +221,22 @@ fn discover_services(scan_duration: Duration) -> Result<Vec<(String, u16, IpAddr
 
 /// Enumerate usable hosts in the /24 containing the configured FRITZ!Box IPv4 address.
 /// This deliberately avoids scanning Docker, VPN and other unrelated local networks.
-fn scan_fritzbox_ipv4_addresses(fritzbox_url: &str) -> Vec<Ipv4Addr> {
-    let fritzbox_ip = match reqwest::Url::parse(fritzbox_url).ok().and_then(|url| {
-        url.host_str()
-            .and_then(|host| host.parse::<Ipv4Addr>().ok())
-    }) {
-        Some(ip) if !ip.is_loopback() && !ip.is_unspecified() => ip,
-        _ => {
-            record_discovery_diagnostic(format!(
-                "Tasmota IP range scan skipped: FRITZ!Box URL does not contain a usable IPv4 literal ({fritzbox_url}). mDNS discovery remains enabled."
-            ));
-            return Vec::new();
-        }
+async fn scan_fritzbox_ipv4_addresses(fritzbox_url: &str) -> Vec<Ipv4Addr> {
+    let host = reqwest::Url::parse(fritzbox_url).ok()
+        .and_then(|url| url.host_str().map(str::to_owned));
+    let ip = if let Some(host) = host {
+        tokio::task::spawn_blocking(move || {
+            use std::net::ToSocketAddrs;
+            (host.as_str(), 80).to_socket_addrs().ok()?
+                .find_map(|address| match address.ip() {
+                    IpAddr::V4(ip) if ip.is_private() && !ip.is_loopback() && !ip.is_unspecified() => Some(ip),
+                    _ => None,
+                })
+        }).await.ok().flatten()
+    } else { None };
+    let Some(fritzbox_ip) = ip else {
+        record_discovery_diagnostic("Tasmota IP range scan skipped: FRITZ!Box hostname did not resolve to a private IPv4 address.");
+        return Vec::new();
     };
 
     let ip_number = u32::from(fritzbox_ip);
@@ -368,45 +372,52 @@ fn persist_devices(devices: &[TasmotaDevice]) {
     }
 }
 
-/// Return recently discovered devices without repeating network discovery on every
-/// power-reading refresh. The cache expires so DHCP changes are picked up.
-pub async fn known_devices(
-    username: String,
-    password: String,
-    fritzbox_url: String,
-) -> Result<Vec<TasmotaDevice>, String> {
-    if let Some((discovered_at, devices)) = device_cache()
+/// Read previously confirmed addresses. Discovery is only needed when a
+/// selected address is absent or fails, not when a healthy cache ages.
+pub fn known_devices() -> Vec<TasmotaDevice> {
+    if let Some((_, devices)) = device_cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()
-        && discovered_at.elapsed() < Duration::from_secs(60)
     {
-        return Ok(devices.clone());
+        return devices.clone();
     }
     // Reuse confirmed IP addresses immediately after process restart. The
     // reading request validates reachability; manual discovery refreshes DHCP changes.
     let persisted = load_persisted_devices();
-    if !persisted.is_empty() {
-        *device_cache()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Some((Instant::now(), persisted.clone()));
-        record_discovery_diagnostic(format!(
-            "Restored {} Tasmota device address(es) from the local discovery cache.",
-            persisted.len()
-        ));
-        return Ok(persisted);
+    let mut cache = device_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    // A concurrent discovery may have completed while the file was read.
+    if let Some((_, devices)) = cache.as_ref() {
+        return devices.clone();
     }
-    // Startup refreshes must not run the expensive /24 scan. The mDNS
-    // path is fast; the full subnet scan remains available from explicit discovery.
-    discover_devices_with_options(
-        username,
-        password,
-        fritzbox_url,
-        false,
-        Duration::from_secs(2),
-    )
-    .await
+    record_discovery_diagnostic(format!(
+        "Restored {} Tasmota device address(es) from the local discovery cache.",
+        persisted.len()
+    ));
+    *cache = Some((Instant::now(), persisted.clone()));
+    persisted
+}
+
+/// Merge validated discoveries without dropping devices absent from this scan.
+fn merge_discovered_devices(devices: &[TasmotaDevice]) {
+    let _ = known_devices();
+    let mut cache = device_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some((_, saved)) = cache.as_mut() else { return; };
+    let mut changed = false;
+    for device in devices {
+        if let Some(known) = saved.iter_mut().find(|known| crate::device::DeviceId::parse(&known.id) == crate::device::DeviceId::parse(&device.id)) {
+            if *known != *device {
+                *known = device.clone();
+                changed = true;
+            }
+        } else {
+            saved.push(device.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        persist_devices(saved);
+    }
 }
 
 pub async fn discover_devices(
@@ -451,7 +462,8 @@ async fn discover_devices_with_options(
         Ok(Ok(services)) => services,
         Ok(Err(error)) => {
             record_discovery_diagnostic(format!("Tasmota mDNS scan failed: {error}"));
-            return Err(error);
+            if !scan_subnet { return Err(error); }
+            Vec::new()
         }
         Err(error) => {
             let message = format!("Tasmota discovery task failed: {error}");
@@ -474,7 +486,7 @@ async fn discover_devices_with_options(
         endpoints.insert((hostname, port, ip), true);
     }
     if scan_subnet {
-        for ip in scan_fritzbox_ipv4_addresses(&fritzbox_url) {
+        for ip in scan_fritzbox_ipv4_addresses(&fritzbox_url).await {
             endpoints
                 .entry((ip.to_string(), 80, IpAddr::V4(ip)))
                 .or_insert(false);
@@ -571,11 +583,7 @@ async fn discover_devices_with_options(
         "Tasmota discovery complete: {} device(s) accepted, {rejected} endpoint(s) rejected, {ip_scan_responses} device response(s) found by IP scan.",
         devices.len()
     ));
-    *device_cache()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) =
-        Some((Instant::now(), devices.clone()));
-    persist_devices(&devices);
+    merge_discovered_devices(&devices);
     crate::diagnostics::info(format!(
         "Tasmota discovery finished (accepted: {}, rejected: {}, IP responses: {})",
         devices.len(),
@@ -647,54 +655,29 @@ pub async fn fetch_readings(
     (readings, errors)
 }
 
-/// When a cached address stops answering, try a short mDNS rediscovery.
-/// Preserve old records for devices currently offline and refresh any changed IPs.
+/// Rediscover missing or changed addresses, respecting the configured scan mode.
+/// Return only addresses confirmed by this pass for an immediate reading retry.
 pub async fn refresh_addresses_for_recovery(
     username: String,
     password: String,
     fritzbox_url: String,
-) {
+    scan_subnet: bool,
+    manual: bool,
+) -> Result<Vec<TasmotaDevice>, String> {
     static LAST_RECOVERY_SCAN: LazyLock<Mutex<Option<Instant>>> =
         LazyLock::new(|| Mutex::new(None));
     {
         let mut last = LAST_RECOVERY_SCAN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if last.is_some_and(|time| time.elapsed() < Duration::from_secs(60)) {
-            return;
+        if !manual && last.is_some_and(|time| time.elapsed() < Duration::from_secs(60)) {
+            return Ok(Vec::new());
         }
         *last = Some(Instant::now());
     }
-    let saved = known_devices(username.clone(), password.clone(), fritzbox_url.clone())
-        .await
-        .unwrap_or_default();
-    let Ok(rediscovered) = discover_devices_with_options(
-        username,
-        password,
-        fritzbox_url,
-        false,
-        Duration::from_secs(2),
-    )
-    .await
-    else {
-        return;
-    };
-    let mut merged = saved;
-    for device in rediscovered {
-        if let Some(known) = merged
-            .iter_mut()
-            .find(|known| known.id.eq_ignore_ascii_case(&device.id))
-        {
-            *known = device;
-        } else {
-            merged.push(device);
-        }
-    }
-    *device_cache()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) =
-        Some((Instant::now(), merged.clone()));
-    persist_devices(&merged);
+    discover_devices_with_options(
+        username, password, fritzbox_url, scan_subnet, Duration::from_secs(2),
+    ).await
 }
 
 pub async fn set_power(
