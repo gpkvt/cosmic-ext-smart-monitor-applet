@@ -586,3 +586,4 @@ graph-solar-share = Solaranteil (Ein + Aus)
 consumption-label = Verbrauch
 household-consumption-solar-menu = Haushaltsverbrauch & Solar
 household-consumption-menu = Haushaltsverbrauch
+cached-startup-reading = Gespeicherter Messwert · warte auf aktuelle Daten

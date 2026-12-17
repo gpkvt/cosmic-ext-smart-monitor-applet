@@ -10,6 +10,7 @@ mod solar_heatmap;
 mod message_handler;
 mod popup;
 mod panel;
+mod panel_cache;
 mod cache;
 mod debug_report;
 mod lifecycle;
@@ -48,6 +49,11 @@ pub(crate) fn diagnostic_event_counts() -> (u64, u64) {
 #[derive(Default)]
 pub struct AppModel {
     live: environment::LiveValues,
+    startup_panel_cache: Option<panel_cache::Snapshot>,
+    startup_pending: bool,
+    startup_power_pending: bool,
+    panel_cache_last_saved: Option<Instant>,
+    panel_cache_saving: bool,
     menu_energy_cache: MenuEnergyCache,
     energy_cache_context: Option<EnergyCacheContext>,
     energy_cache_generation: u64,
@@ -176,6 +182,8 @@ pub enum Message {
     ClockTick,
     FlowAnimationTick,
     EnergySnapshotReady(u64, Option<Box<MenuEnergyCache>>),
+    StartupPanelCacheLoaded(Option<Box<panel_cache::Snapshot>>),
+    PanelCacheSaved,
 
     Updated(Box<Result<FritzFetchResult, String>>),
     SetDevicePower(String, bool),
@@ -665,7 +673,8 @@ impl AppModel {
     /// The worker owns a bounded snapshot; rendering never performs integration.
     fn refresh_menu_energy(&mut self) -> Task<cosmic::Action<Message>> {
         self.invalidate_energy_cache_if_needed();
-        if self.popup.is_none() || self.settings_open || self.energy_cache_running || self.refresh_started_at.is_some() {
+        if self.popup.is_none() || self.settings_open || self.energy_cache_running
+            || (self.refresh_started_at.is_some() && !self.startup_pending) {
             return Task::none();
         }
         let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
@@ -973,6 +982,11 @@ impl cosmic::Application for AppModel {
         let mut tasks = vec![Task::perform(fetch_fritz_data(false), |result| {
             cosmic::Action::App(Message::Updated(Box::new(result)))
         })];
+        if !setup_assistant {
+            tasks.push(Task::perform(async {
+                tokio::task::spawn_blocking(panel_cache::Snapshot::load).await.ok().flatten().map(Box::new)
+            }, |snapshot| cosmic::Action::App(Message::StartupPanelCacheLoaded(snapshot))));
+        }
         let hue_configured = crate::monitoring::hue_configured(&settings);
         crate::diagnostics::info(format!(
             "startup device loading scheduled (saved devices: {}, Hue paired: {})",
@@ -1024,6 +1038,8 @@ impl cosmic::Application for AppModel {
         (
             Self {
                 core,
+                startup_pending: !setup_assistant,
+                startup_power_pending: !setup_assistant,
                 hue_loading: hue_configured,
                 blink_loading: blink_needed,
                 blink_next_refresh_at: (settings.blink_enabled && !blink_needed).then(Instant::now),
@@ -1161,6 +1177,25 @@ impl cosmic::Application for AppModel {
             }
         }
         let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok());
+        let source_update = matches!(&message, Message::Updated(_) | Message::HueSnapshotLoaded(_)
+            | Message::NetatmoLoaded(..) | Message::BlinkLoaded(..));
+        let fresh_source = fresh_power
+            || matches!(&message, Message::HueSnapshotLoaded(Ok(_)))
+            || matches!(&message, Message::NetatmoLoaded(generation, Ok(snapshot))
+                if *generation == self.netatmo_generation && snapshot.stations.is_ok())
+            || matches!(&message, Message::BlinkLoaded(generation, Ok(_)) if *generation == self.blink_generation);
+        if matches!(&message, Message::Updated(_)) {
+            self.startup_power_pending = false;
+        }
+        // Never restore a panel snapshot after changing its data sources.
+        if self.startup_pending && ((refresh_live && !source_update && !weather_only)
+            || matches!(&message, Message::UrlChanged(_) | Message::UsernameChanged(_) | Message::PasswordChanged(_)
+                | Message::TasmotaUsernameChanged(_) | Message::TasmotaPasswordChanged(_)
+                | Message::KasaEnabledChanged(_) | Message::KasaUsernameChanged(_) | Message::KasaPasswordChanged(_))) {
+            self.startup_pending = false;
+            self.startup_power_pending = false;
+            self.startup_panel_cache = None;
+        }
         let task = self.handle_message(message);
         if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
         if fresh_power && !self.readings.is_empty() && self.error.is_none() {
@@ -1172,10 +1207,27 @@ impl cosmic::Application for AppModel {
             self.energy_ledger.queue_save();
         }
         if publish_metrics { self.publish_metrics(); }
-        if let Some(retention_task) = retention_task {
-            Task::batch([retention_task, task])
-        } else {
-            task
+        let sources_pending = self.refresh_started_at.is_some() || self.hue_loading
+            || self.netatmo_loading || self.blink_loading;
+        if self.startup_pending && !sources_pending {
+            self.startup_pending = false;
+            self.startup_panel_cache = None;
+        }
+        let cache_task = if fresh_source && !self.startup_pending && !sources_pending && self.settings.setup_completed
+            && !self.panel_cache_saving
+            && self.panel_cache_last_saved.is_none_or(|at| at.elapsed() >= Duration::from_secs(120))
+            && let Some(snapshot) = panel_cache::Snapshot::capture(self)
+        {
+            self.panel_cache_saving = true;
+            self.panel_cache_last_saved = Some(Instant::now());
+            Some(Task::perform(async move {
+                let _ = tokio::task::spawn_blocking(move || snapshot.save()).await;
+            }, |_| cosmic::Action::App(Message::PanelCacheSaved)))
+        } else { None };
+        match (retention_task, cache_task) {
+            (None, None) => task,
+            (Some(other), None) | (None, Some(other)) => Task::batch([other, task]),
+            (Some(retention), Some(cache)) => Task::batch([retention, cache, task]),
         }
     }
 

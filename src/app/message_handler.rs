@@ -256,6 +256,17 @@ impl AppModel {
                 return Task::batch(tasks);
             }
 
+            Message::StartupPanelCacheLoaded(snapshot) => {
+                if self.startup_pending {
+                    self.startup_panel_cache = snapshot.map(|snapshot| *snapshot)
+                        .filter(|snapshot| snapshot.matches(&self.settings));
+                }
+                return Task::none();
+            }
+            Message::PanelCacheSaved => {
+                self.panel_cache_saving = false;
+                return Task::none();
+            }
             Message::EnergySnapshotReady(generation, snapshot) => {
                 self.energy_cache_running = false;
                 self.invalidate_energy_cache_if_needed();

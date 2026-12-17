@@ -585,3 +585,4 @@ graph-solar-share = Solar share (in + out)
 consumption-label = Consumption
 household-consumption-solar-menu = Household consumption & solar
 household-consumption-menu = Household consumption
+cached-startup-reading = Cached reading · waiting for live data
