@@ -941,6 +941,9 @@ impl AppModel {
                         if let Some(order) = self.settings.group_graph_orders.remove(&old) {
                             self.settings.group_graph_orders.insert(new.clone(), order);
                         }
+                        if let Some(widths) = self.settings.group_graph_widths.remove(&old) {
+                            self.settings.group_graph_widths.insert(new.clone(), widths);
+                        }
                         if self.settings.expanded_groups.remove(&old) { self.settings.expanded_groups.insert(new); }
                         self.schedule_settings_save();
                     }
@@ -951,6 +954,7 @@ impl AppModel {
                 self.settings.device_group_assignments.retain(|_, group| group != &name);
                 self.settings.expanded_groups.remove(&name);
                 self.settings.group_graph_orders.remove(&name);
+                self.settings.group_graph_widths.remove(&name);
                 self.group_rename_drafts.remove(&name);
                 self.schedule_settings_save();
             }
@@ -1069,6 +1073,22 @@ impl AppModel {
                     crate::fritz::canonical_device_key(&ain),
                 );
                 self.schedule_settings_save();
+            }
+            Message::GraphPositionPressed(group, item, up) => {
+                self.graph_position_press = Some((group, item, up, Instant::now()));
+                return Task::none();
+            }
+            Message::GraphPositionReleased(group, item, up, can_move, full_width) => {
+                let long = self.graph_position_press.take().is_some_and(|(pressed_group, pressed_item, pressed_up, at)| {
+                    pressed_group == group && pressed_item == item && pressed_up == up
+                        && at.elapsed() >= Duration::from_millis(600)
+                });
+                if long {
+                    self.settings.set_graph_width(group.as_deref(), item, !full_width);
+                    self.schedule_settings_save();
+                } else if can_move && self.settings.move_graph_item(group.as_deref(), item, up) {
+                    self.schedule_settings_save();
+                }
             }
             Message::MoveGraph(group, item, up) => {
                 if self.settings.move_graph_item(group.as_deref(), item, up) {
@@ -2439,6 +2459,7 @@ impl AppModel {
                 self.schedule_settings_save();
             }
             Message::TogglePopup => {
+                self.graph_position_press = None;
                 self.hue_room_press = None;
                 self.daily_graph = None;
                 return if let Some(id) = self.popup.take() {
@@ -2500,6 +2521,7 @@ impl AppModel {
                 return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
             }
             Message::PopupClosed(id) => {
+                self.graph_position_press = None;
                 self.hue_room_press = None;
                 if self.popup == Some(id) {
                     self.daily_graph = None;
