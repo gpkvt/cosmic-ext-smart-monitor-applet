@@ -492,9 +492,9 @@ pub(super) fn total_power_overview(
             .width(cosmic::iced::Length::Fill)
             .push(power_metrics_row(
                 &settings.language,
-                "OUTPUT LOW",
-                "OUTPUT HIGH",
-                "NOW OUTPUT",
+                "CONSUMPTION LOW",
+                "CONSUMPTION HIGH",
+                "CONSUMPTION NOW",
                 output_low_label,
                 output_high_label,
                 current_output.clone(),
@@ -505,9 +505,9 @@ pub(super) fn total_power_overview(
         if has_input {
             content = content.push(power_metrics_row(
                 &settings.language,
-                "INPUT LOW",
-                "INPUT HIGH",
-                "NOW INPUT",
+                "SOLAR LOW",
+                "SOLAR HIGH",
+                "SOLAR NOW",
                 input_low_label,
                 input_high_label,
                 current_input.clone(),
@@ -519,20 +519,22 @@ pub(super) fn total_power_overview(
         .spacing(8)
         .align_y(cosmic::iced::Alignment::Center)
         .push(widget::text::body(crate::i18n::tr(&settings.language, if has_input {
-            "TOTAL POWER INPUT & OUTPUT"
+            "HOUSEHOLD CONSUMPTION & SOLAR"
         } else {
-            "TOTAL POWER OUTPUT"
+            "HOUSEHOLD CONSUMPTION"
         })))
         .push(widget::Space::new().width(cosmic::iced::Length::Fill));
     if collapsed {
         if has_input {
             heading_content = heading_content.push(widget::text::body(format!(
-                "IN {}",
+                "{} {}",
+                crate::i18n::tr(&settings.language, "Solar"),
                 keep_value_unit_together(current_input)
             )));
         }
         heading_content = heading_content.push(widget::text::body(format!(
-            "OUT {}",
+            "{} {}",
+            crate::i18n::tr(&settings.language, "Consumption"),
             keep_value_unit_together(current_output)
         )));
     }

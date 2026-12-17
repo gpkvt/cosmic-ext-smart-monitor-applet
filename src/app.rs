@@ -523,9 +523,9 @@ fn menu_element_label(id: &str, has_input: bool) -> &'static str {
         "history" => "Daily energy",
         "total-power-output" => {
             if has_input {
-                "Total power input & output"
+                "Household consumption & solar"
             } else {
-                "Total power output"
+                "Household consumption"
             }
         }
         _ => "Unknown element",
