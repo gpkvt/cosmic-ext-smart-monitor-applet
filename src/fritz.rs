@@ -723,6 +723,14 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
     }
 
     if !selected_tasmota.is_empty() {
+        // Periodic discovery also refreshes healthy address mappings after DHCP changes.
+        if recover_tasmota && settings.tasmota_subnet_scan {
+            if let Err(error) = crate::tasmota::refresh_subnet_if_due(
+                settings.tasmota_username.clone(), settings.tasmota_password.clone(), settings.url.clone(),
+            ).await {
+                crate::diagnostics::warn(format!("Periodic Tasmota discovery: {error}"));
+            }
+        }
         let wanted: HashSet<_> = selected_tasmota.iter()
             .map(|id| crate::device::DeviceId::parse(id)).collect();
         let devices: Vec<_> = crate::tasmota::known_devices().into_iter()
