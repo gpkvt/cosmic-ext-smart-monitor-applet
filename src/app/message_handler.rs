@@ -1742,6 +1742,50 @@ impl AppModel {
                     }
                 }
             }
+            Message::RoomLightPressed(name) => {
+                self.hue_room_press = Some((name, Instant::now()));
+                return Task::none();
+            }
+            Message::RoomLightReleased(name) => {
+                let long = self.hue_room_press.take().is_some_and(|(pressed, at)| {
+                    pressed == name && at.elapsed() >= Duration::from_millis(600)
+                });
+                let Some(group) = self.live.groups.iter().find(|group| group.name == name) else {
+                    return Task::none();
+                };
+                let on = group.hue_lights.iter().filter_map(|&index| self.hue_lights.get(index))
+                    .any(|light| light.reachable && light.on == Some(true));
+                return self.handle_message(if !on || long {
+                    Message::SetGroupLightsPower(name, !on)
+                } else {
+                    Message::CycleGroupLightScene(name)
+                });
+            }
+            Message::CycleGroupLightScene(name) => {
+                if self.hue_loading || !self.hue_pending.is_empty() {
+                    return Task::none();
+                }
+                let Some(group) = self.live.groups.iter().find(|group| group.name == name) else {
+                    return Task::none();
+                };
+                let ids: Vec<_> = group.hue_lights.iter()
+                    .filter_map(|&index| self.hue_lights.get(index))
+                    .map(|light| light.id.clone()).collect();
+                if ids.is_empty() { return Task::none(); }
+                self.hue_pending.extend(ids.iter().cloned());
+                self.hue_loading = true;
+                self.hue_next_refresh_at = None;
+                let address = self.settings.hue_bridge_ip.clone();
+                let key = self.settings.hue_application_key.clone();
+                let pending = ids.clone();
+                return Task::perform(async move {
+                    let error = crate::hue::cycle_room_scene(address.clone(), key.clone(), ids).await.err();
+                    let snapshot = crate::hue::fetch_snapshot(address, key, true).await;
+                    (error, snapshot)
+                }, move |(error, snapshot)| cosmic::Action::App(
+                    Message::HueGroupSwitchFinished(pending, error, snapshot)
+                ));
+            }
             Message::SetGroupLightsPower(name, on) => {
                 if self.hue_loading || !self.hue_pending.is_empty() {
                     return Task::none();
@@ -1786,7 +1830,7 @@ impl AppModel {
                 }
                 let task = self.handle_message(Message::HueSnapshotLoaded(snapshot));
                 if let Some(error) = error {
-                    crate::diagnostics::debug(format!("Hue room switch failed: {error}"));
+                    crate::diagnostics::debug(format!("Hue room command failed: {error}"));
                     if self.hue_error.is_none() {
                         self.hue_error = Some(error);
                     }
@@ -2299,6 +2343,7 @@ impl AppModel {
                 self.schedule_settings_save();
             }
             Message::TogglePopup => {
+                self.hue_room_press = None;
                 self.daily_graph = None;
                 return if let Some(id) = self.popup.take() {
                     destroy_popup(id)
@@ -2359,6 +2404,7 @@ impl AppModel {
                 return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
             }
             Message::PopupClosed(id) => {
+                self.hue_room_press = None;
                 if self.popup == Some(id) {
                     self.daily_graph = None;
                     self.expanded_device_settings.clear();
