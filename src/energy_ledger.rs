@@ -222,7 +222,7 @@ impl EnergyLedger {
     pub(crate) fn observe_device_values(&mut self, id: &str, values: crate::device_graph::Values, now: i64) -> bool {
         let bucket = now.div_euclid(300);
         let mut changed = false;
-        let key = crate::fritz::canonical_device_key(id);
+        let key = crate::device_graph::graph_key(id);
         for (metric, value) in values {
             if matches!(metric, Metric::Temperature | Metric::PositivePower | Metric::NegativePower | Metric::Energy) { continue; }
             let Some(value) = value.filter(|v| v.is_finite()) else { continue; };
@@ -247,7 +247,7 @@ impl EnergyLedger {
     }
 
     pub(crate) fn device_series(&self, id: &str, metric: Metric, first: i64, count: usize) -> Vec<Option<f64>> {
-        let key = crate::fritz::canonical_device_key(id);
+        let key = crate::device_graph::graph_key(id);
         let source = match metric { Metric::PositivePower | Metric::NegativePower => Metric::Power, other => other };
         let samples = if source == Metric::Temperature { self.temperatures.get(&key) }
             else { self.device_samples.get(&key).and_then(|metrics| metrics.get(&source)) };

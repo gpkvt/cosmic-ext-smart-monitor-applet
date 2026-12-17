@@ -8,6 +8,7 @@ pub enum Metric {
     Pressure, Noise, Rain, Wind, Illuminance, Battery, BatteryVoltage,
     On, Motion, MotionEnabled, Online, BatteryLow,
     SolarEnergy, HomeEnergy, GridEnergy, SolarShare, SelfConsumption, Independence,
+    HomePower, SolarPower, GridImportPower, GridExportPower, SelfConsumedPower,
 }
 
 impl Metric {
@@ -24,12 +25,16 @@ impl Metric {
             Self::SolarEnergy => "SOLAR INPUT", Self::HomeEnergy => "ENERGY USE",
             Self::GridEnergy => "GRID IMPORT", Self::SolarShare => "Solar share (in + out)",
             Self::SelfConsumption => "SELF-CONSUMPTION", Self::Independence => "ENERGY INDEPENDENCE",
+            Self::HomePower => "Household consumption", Self::SolarPower => "Solar power",
+            Self::GridImportPower => "Grid import", Self::GridExportPower => "Grid export",
+            Self::SelfConsumedPower => "Self-consumed",
         }
     }
 
     pub fn unit(self) -> &'static str {
         match self {
-            Self::Power | Self::PositivePower | Self::NegativePower => "W",
+            Self::Power | Self::PositivePower | Self::NegativePower | Self::HomePower
+                | Self::SolarPower | Self::GridImportPower | Self::GridExportPower | Self::SelfConsumedPower => "W",
             Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy => "Wh", Self::Temperature => "°C",
             Self::SolarShare | Self::SelfConsumption | Self::Independence => "%",
             Self::Humidity | Self::Battery => "%", Self::Co2 => "ppm",
@@ -48,7 +53,9 @@ impl Metric {
     }
 
     pub fn stackable(metrics: &[Self]) -> bool {
-        metrics.len() == 2 && metrics.contains(&Self::PositivePower) && metrics.contains(&Self::NegativePower)
+        metrics.len() == 2 && ((metrics.contains(&Self::PositivePower) && metrics.contains(&Self::NegativePower))
+            || (metrics.contains(&Self::SelfConsumedPower) && metrics.contains(&Self::GridImportPower))
+            || (metrics.contains(&Self::SelfConsumedPower) && metrics.contains(&Self::GridExportPower)))
     }
 }
 
@@ -94,6 +101,23 @@ pub type Values = Vec<(Metric, Option<f64>)>;
 // Section graph keys share the existing graph configuration store, but must
 // not be normalized as device IDs (room names are case-sensitive).
 pub(crate) const DAILY_KEY: &str = "@graph:daily";
+pub(crate) const CURRENT_POWER_KEY: &str = "@graph:current-power";
+pub(crate) const POWER_OVERVIEW_KEY: &str = "@graph:power-overview";
+
+pub(crate) fn power_section(key: &str) -> bool {
+    matches!(key, CURRENT_POWER_KEY | POWER_OVERVIEW_KEY)
+}
+
+pub(crate) fn power_values(power: crate::energy::LivePower) -> Values {
+    let flow = power.flow();
+    vec![
+        (Metric::HomePower, power.has_output.then_some(power.output_w as f64)),
+        (Metric::SolarPower, power.has_input.then_some(crate::energy::input_display_power_w(power.input_w) as f64)),
+        (Metric::GridImportPower, flow.map(|f| f.grid_import_w as f64)),
+        (Metric::GridExportPower, flow.map(|f| f.grid_export_w as f64)),
+        (Metric::SelfConsumedPower, flow.map(|f| f.solar_to_home_w as f64)),
+    ]
+}
 const GROUP_PREFIX: &str = "@graph:group:";
 
 pub(crate) fn group_key(name: &str) -> String { format!("{GROUP_PREFIX}{name}") }
@@ -101,7 +125,7 @@ pub(crate) fn group_key(name: &str) -> String { format!("{GROUP_PREFIX}{name}") 
 pub(crate) fn group_name(key: &str) -> Option<&str> { key.strip_prefix(GROUP_PREFIX) }
 
 pub(crate) fn graph_key(key: &str) -> String {
-    if key == DAILY_KEY || group_name(key).is_some() { key.to_owned() }
+    if key == DAILY_KEY || power_section(key) || group_name(key).is_some() { key.to_owned() }
     else { crate::fritz::canonical_device_key(key) }
 }
 

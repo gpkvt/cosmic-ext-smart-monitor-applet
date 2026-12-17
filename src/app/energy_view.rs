@@ -478,6 +478,8 @@ pub(super) fn total_power_overview(
     collapsed_sections: &HashSet<String>,
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
     cache: &MenuEnergyCache,
+    graph_button: cosmic::Element<'static, Message>,
+    custom_graphs: Option<cosmic::Element<'static, Message>>,
 ) -> Vec<(String, cosmic::Element<'static, Message>)> {
     let current_output = if power.has_output { format!("{} W", power.output_w) } else { "— W".into() };
     let current_input = if power.has_input { format!("{} W", input_display_power_w(power.input_w)) } else { "— W".into() };
@@ -542,14 +544,18 @@ pub(super) fn total_power_overview(
     let mut section = widget::Column::new()
         .spacing(0)
         .width(cosmic::iced::Length::Fill)
-        .push(popup_section_heading(
-            heading_content,
-            collapsed,
-            Message::ToggleMenuSection("total-power-overview".into()),
-        ));
+        .push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
+            .width(cosmic::iced::Length::Fill)
+            .push(widget::container(graph_button).padding([0, 0, 0, cosmic::theme::spacing().space_xxxs]))
+            .push(popup_section_heading(
+                heading_content,
+                collapsed,
+                Message::ToggleMenuSection("total-power-overview".into()),
+            )));
     if let Some(content) = content {
         let spacing = cosmic::theme::spacing();
         section = section.push(widget::container(content).padding([spacing.space_xs, spacing.space_s]));
+        if let Some(graphs) = custom_graphs { section = section.push(graphs); }
     }
     vec![("3-total-power-overview".to_string(), section.into())]
 }
