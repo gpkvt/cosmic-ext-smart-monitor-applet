@@ -259,21 +259,33 @@ impl super::AppModel {
 pub(super) struct GroupEntry {
     pub(super) name: String,
     pub(super) members: Vec<usize>,
+    pub(super) hue_lights: Vec<usize>,
     pub(super) totals: TemperatureEntry,
     pub(super) incomplete_power: bool,
 }
 
-fn aggregate_groups(entries: &[TemperatureEntry], settings: &crate::fritz::FritzSettings) -> Vec<GroupEntry> {
-    let mut groups = std::collections::BTreeMap::<String, Vec<usize>>::new();
-    for (index, entry) in entries.iter().enumerate() {
-        let name = settings.device_group_assignments.get(&entry.id)
+fn aggregate_groups(
+    entries: &[TemperatureEntry],
+    lights: &[crate::hue::HueLight],
+    settings: &crate::fritz::FritzSettings,
+) -> Vec<GroupEntry> {
+    let mut groups = std::collections::BTreeMap::<String, (Vec<usize>, Vec<usize>)>::new();
+    let group_name = |id: &str| {
+        settings.device_group_assignments.get(id)
             .filter(|name| settings.device_groups.contains(name))
-            .cloned().unwrap_or_default();
-        groups.entry(name).or_default().push(index);
+            .cloned().unwrap_or_default()
+    };
+    for (index, entry) in entries.iter().enumerate() {
+        groups.entry(group_name(&entry.id)).or_default().0.push(index);
+    }
+    // Keep known lights in their group even when their live state is unavailable.
+    for (index, light) in lights.iter().enumerate() {
+        let id = crate::fritz::canonical_device_key(&hue_device_id("light", &light.id));
+        groups.entry(group_name(&id)).or_default().1.push(index);
     }
     let mut groups: Vec<_> = groups.into_iter().collect();
     groups.sort_by_key(|(name, _)| settings.device_groups.iter().position(|group| group == name).unwrap_or(usize::MAX));
-    groups.into_iter().map(|(name, members)| {
+    groups.into_iter().map(|(name, (members, hue_lights))| {
         let average = |metric: fn(&TemperatureEntry) -> Option<f64>| {
             let (sum, count) = members.iter().filter_map(|&i| metric(&entries[i]))
                 .filter(|value| value.is_finite()).fold((0.0, 0usize), |(sum, count), value| (sum + value, count + 1));
@@ -299,7 +311,7 @@ fn aggregate_groups(entries: &[TemperatureEntry], settings: &crate::fritz::Fritz
                 && settings.ains.iter().any(|selected| crate::fritz::canonical_device_key(selected) == id)
                 && !entries.iter().any(|entry| entry.id == id && entry.power_w.is_some())
         });
-        GroupEntry { name, members, totals, incomplete_power }
+        GroupEntry { name, members, hue_lights, totals, incomplete_power }
     }).collect()
 }
 
@@ -339,7 +351,7 @@ impl super::AppModel {
             readings.iter().find(|r| crate::fritz::canonical_device_key(&r.ain) == crate::fritz::canonical_device_key(id))
         }).or_else(|| readings.first());
         let entries = self.collect_temperature_entries(&attributed_power);
-        let groups = aggregate_groups(&entries, &self.settings);
+        let groups = aggregate_groups(&entries, &self.hue_lights, &self.settings);
         let selected = entries.iter()
             .filter(|entry| panel_sensor_is_selected(&self.settings, entry))
             .map(|entry| (entry, self.settings.temperature_device_is_outdoor(&entry.id)));

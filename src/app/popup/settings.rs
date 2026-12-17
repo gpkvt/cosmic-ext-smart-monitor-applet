@@ -970,8 +970,8 @@ impl AppModel {
                             } else {
                                 crate::i18n::tr(&self.settings.language, "Off")
                             };
-                            let light_control: cosmic::Element<'static, Message> = if light
-                                .reachable
+                            let light_control: cosmic::Element<'static, Message> = if !self.hue_loading
+                                && light.reachable
                                 && light.on.is_some()
                                 && !self.hue_pending.contains(&light.id)
                             {
