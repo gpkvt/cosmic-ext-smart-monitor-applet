@@ -43,7 +43,8 @@ impl<'a> SectionColumn<'a> {
     }
 
     pub(super) fn finish(self) -> (cosmic::widget::Column<'a, Message, Theme, Renderer>, Vec<usize>) {
-        (cosmic::widget::Column::from_vec(self.children), self.sections)
+        // Preserve native Column::push sizing; from_vec skips child size hints.
+        (cosmic::widget::Column::with_children(self.children), self.sections)
     }
 }
 
