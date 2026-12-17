@@ -24,6 +24,14 @@ impl History {
         self.samples.iter().any(Option::is_some)
     }
 
+    fn long_range(&self) -> bool {
+        self.samples.len() > crate::energy_ledger::TEMPERATURE_BUCKETS_PER_DAY
+    }
+
+    fn title(&self, language: &str) -> &'static str {
+        crate::i18n::tr(language, if self.long_range() { "TEMPERATURE · LAST 72 HOURS" } else { "TEMPERATURE · LAST 24 HOURS" })
+    }
+
     fn timestamp(&self, index: usize) -> i64 {
         (self.first + index as i64) * 300
     }
@@ -149,8 +157,10 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
         no_data: crate::i18n::tr(language, "No data").to_owned(), cache: canvas::Cache::new() })
         .width(Length::Fill).height(height);
     let mut labels = widget::Row::new().width(Length::Fill);
-    for index in [0, 72, 144, 216, 287] {
-        labels = labels.push(widget::text::caption(history.time_label(index, "%H:%M")).width(Length::Fill).align_x(Alignment::Center));
+    for tick in 0..=4 {
+        let index = tick * history.samples.len().saturating_sub(1) / 4;
+        let format = if history.long_range() { "%d.%m. %H:%M" } else { "%H:%M" };
+        labels = labels.push(widget::text::caption(history.time_label(index, format)).width(Length::Fill).align_x(Alignment::Center));
     }
     widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(plot).push(labels)).into()
@@ -162,7 +172,7 @@ pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History,
         |(language, unit, name, history, position)| -> cosmic::Element<'static, Message> {
             let spacing = cosmic::theme::spacing();
             let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
-                .push(widget::text::caption(crate::i18n::tr(language, "TEMPERATURE · LAST 24 HOURS")))
+                .push(widget::text::caption(history.title(language)))
                 .push(widget::Space::new().width(Length::Fill))
                 .push(widget::text::body(History::label(history.samples.last().copied().flatten(), unit)))
                 .push(widget::icon::from_name("view-fullscreen-symbolic").size(16));
@@ -195,7 +205,7 @@ pub(super) fn detail(language: &str, unit: &str, history: &History) -> cosmic::E
                 .push(widget::text::caption(tr(key))).push(widget::text::title3(History::label(value, unit))));
         }
         let chart = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
-            .push(widget::text::caption(format!("{} · {}", tr("TEMPERATURE · LAST 24 HOURS"), temperature_unit_label(unit))))
+            .push(widget::text::caption(format!("{} · {}", history.title(language), temperature_unit_label(unit))))
             .push(graph(history, language, unit, true));
         widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
             .push(chart).push(stats).padding(spacing.space_s).into()
