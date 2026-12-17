@@ -1065,6 +1065,9 @@ impl AppModel {
                                     format!("Netatmo · {} · {}", crate::i18n::tr(&self.settings.language, "Weather Station"), crate::i18n::tr(&self.settings.language, "Offline or stale data"))
                                 }),
                             );
+                            if let Some(percent) = sensor.battery_percent {
+                                details = details.push(widget::text::caption(format!("{}: {percent:.0}%", tr("Battery"))));
+                            }
                             details = details.push(self.temperature_location_button(&id));
                             if sensor.is_outdoor {
                                 let source_id = format!("NETATMO:{}", sensor.id);
@@ -1325,6 +1328,7 @@ impl AppModel {
                 if !self.expanded_diagnostic_readings.contains("Netatmo") { continue; }
                 let mut values = Vec::new();
                 if let Some(v) = sensor.temperature_c { values.push(format_temperature(v, &self.settings.temperature_unit)); }
+                if let Some(percent) = sensor.battery_percent { values.push(format!("{}: {percent:.0}%", tr("Battery"))); }
                 for (value, unit) in [(sensor.humidity_percent, "%"), (sensor.co2_ppm, "ppm"), (sensor.pressure_hpa, "hPa"), (sensor.noise_db, "dB"), (sensor.rain_mm, "mm"), (sensor.wind_kmh, "km/h")] {
                     if let Some(v) = value { values.push(format!("{v:.1} {unit}")); }
                 }
