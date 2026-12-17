@@ -4,7 +4,8 @@ use super::panel_layout::{move_panel_order, set_panel_item_visibility};
 use super::lifecycle::{netatmo_co2_above_limit, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, newly_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, recovered_device_names, notify_recovered_devices, refresh_interval_with_inactive_devices};
 use super::debug_report::{record_diagnostic_event, build_debug_report};
 use crate::device::DeviceId;
-use crate::fritz::{collect_fritzbox_debug_dump, discover_devices, fetch_fritz_data};
+use crate::fritz::{FritzDevice, collect_fritzbox_debug_dump, discover_devices, fetch_fritz_data};
+use std::collections::HashSet;
 use crate::weather::{fetch_weather, fetch_weather_forecast};
 use cosmic::iced::{Limits, window::Id, platform_specific::shell::wayland::commands::popup::{destroy_popup, get_popup}};
 use cosmic::prelude::*;
@@ -232,7 +233,7 @@ impl AppModel {
                 }
 
                 // Device discovery is deliberately separate from normal refreshes
-                // and is available only through the explicit action in Settings → Devices.
+                // and is available through Settings → Devices or the Tasmota diagnostics.
 
                 if self.settings.weather_enabled
                     && !self.weather_request_in_flight
@@ -2051,8 +2052,9 @@ impl AppModel {
                 self.tasmota_discovery_status = Some(crate::i18n::tr(&self.settings.language, "Searching Tasmota devices…").to_owned());
                 self.refresh_started_at = Some(Instant::now());
                 self.next_refresh_at = None;
-                // This explicit action always searches the local /24 as well
-                // as mDNS, without changing the automatic discovery setting.
+                // Enable subnet discovery persistently for subsequent recovery scans.
+                self.settings.tasmota_subnet_scan = true;
+                self.persist_settings();
                 let _ = crate::tasmota::take_discovery_diagnostics();
                 record_diagnostic_event(&mut self.diagnostic_events, "Manual Tasmota discovery: mDNS and configured router subnet.");
                 return Task::perform(crate::tasmota::discover_devices(
