@@ -1087,12 +1087,30 @@ impl AppModel {
                                 entry.humidity_percent.map(|humidity| format!("{humidity:.0}%")),
                                 entry.power_w.map(|watts| if incomplete { format!("~{watts} W") } else { format!("{watts} W") }),
                                 entry.temperature_c.is_finite().then(|| format_temperature(entry.temperature_c, &self.settings.temperature_unit)),
-                            ].into_iter().flatten()
-                                .map(keep_value_unit_together).collect::<Vec<_>>()
+                            ].into_iter().enumerate().filter_map(|(index, value)| {
+                                let value = keep_value_unit_together(value?);
+                                // Power and temperature retain their aligned columns.
+                                // Other readings use their natural width.
+                                let width = if index >= 7 {
+                                    cosmic::iced::Length::Fixed(68.0)
+                                } else {
+                                    cosmic::iced::Length::Shrink
+                                };
+                                Some(widget::text::body(value).width(width)
+                                    .align_x(cosmic::iced::Alignment::End).into())
+                            }).collect::<Vec<cosmic::Element<'static, Message>>>()
+                        };
+                        let metric_row = |entry: &crate::app::environment::TemperatureEntry, incomplete| {
+                            widget::flex_row(metrics(entry, incomplete))
+                                .width(cosmic::iced::Length::Fill)
+                                .column_spacing(spacing.space_xs)
+                                .row_spacing(spacing.space_xxxs)
+                                .align_items(cosmic::iced::Alignment::Center)
+                                .justify_content(cosmic::widget::JustifyContent::End)
                         };
                         let today = chrono::Local::now().date_naive();
-                        // Reserve one common name and light-control column when
-                        // any room has lights; keep the remaining width for readings.
+                        // Reserve a name column and, when needed, a light-control
+                        // column so readings wrap within the remaining width.
                         let show_light_column = self.live.groups.iter().any(|group| !group.hue_lights.is_empty());
                         let label_width = cosmic::iced::Length::Fixed(144.0);
                         let bulb_width = cosmic::iced::Length::Fixed(32.0);
@@ -1103,21 +1121,11 @@ impl AppModel {
                             } else { group.name.clone() };
                             let heading = widget::Row::new().spacing(spacing.space_xs)
                                 .align_y(cosmic::iced::Alignment::Center)
-                                .width(if show_light_column { label_width } else { cosmic::iced::Length::Fill })
+                                .width(label_width)
                                 .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                 .push(widget::text::body(name).width(cosmic::iced::Length::Fill));
-                            let mut values = widget::Row::new().spacing(spacing.space_xs)
-                                .width(if show_light_column { cosmic::iced::Length::Fill } else { cosmic::iced::Length::Shrink })
-                                .align_y(cosmic::iced::Alignment::Center);
-                            if show_light_column {
-                                values = values.push(widget::Space::new().width(cosmic::iced::Length::Fill));
-                            }
-                            for value in metrics(&group.totals, group.incomplete_power) {
-                                values = values.push(widget::text::body(value)
-                                    .width(cosmic::iced::Length::Fixed(68.0))
-                                    .align_x(cosmic::iced::Alignment::End));
-                            }
-                            let disclosure = |content: widget::Row<'static, Message, cosmic::Theme, cosmic::Renderer>, width| {
+                            let values = metric_row(&group.totals, group.incomplete_power);
+                            let disclosure = |content: cosmic::Element<'static, Message>, width| {
                                 widget::button::custom(content)
                                     .width(width)
                                     .padding([spacing.space_xxs, 0])
@@ -1136,7 +1144,7 @@ impl AppModel {
                                 if show_light_column {
                                     content = content.push(widget::Space::new().width(bulb_width));
                                 }
-                                room_row = room_row.push(disclosure(content.push(values), cosmic::iced::Length::Fill));
+                                room_row = room_row.push(disclosure(content.push(values).into(), cosmic::iced::Length::Fill));
                             } else {
                                 let lights = group.hue_lights.iter()
                                     .filter_map(|&index| self.hue_lights.get(index))
@@ -1167,9 +1175,9 @@ impl AppModel {
                                 let toggle = widget::tooltip(toggle,
                                     widget::text::caption(label), widget::tooltip::Position::Top);
                                 room_row = room_row
-                                    .push(disclosure(heading, label_width))
+                                    .push(disclosure(heading.into(), label_width))
                                     .push(toggle)
-                                    .push(disclosure(values, cosmic::iced::Length::Fill));
+                                    .push(disclosure(values.into(), cosmic::iced::Length::Fill));
                             }
                             rows = rows.section(widget::container(room_row)
                                 .width(cosmic::iced::Length::Fill)
@@ -1177,15 +1185,11 @@ impl AppModel {
                             if expanded {
                                 for &index in &group.members {
                                     let entry = &self.live.entries[index];
-                                    let mut row = widget::Row::new().spacing(spacing.space_xs)
+                                    let row = widget::Row::new().spacing(spacing.space_xs)
                                         .align_y(cosmic::iced::Alignment::Center)
                                         .push(widget::Space::new().width(cosmic::iced::Length::Fixed(46.0)))
-                                        .push(widget::text::body(entry.name.clone()).width(cosmic::iced::Length::Fill));
-                                    for value in metrics(entry, false) {
-                                        row = row.push(widget::text::body(value)
-                                            .width(cosmic::iced::Length::Fixed(68.0))
-                                            .align_x(cosmic::iced::Alignment::End));
-                                    }
+                                        .push(widget::text::body(entry.name.clone()).width(cosmic::iced::Length::Fixed(122.0)))
+                                        .push(metric_row(entry, false));
                                     rows = rows.push(widget::container(row)
                                         .width(cosmic::iced::Length::Fill)
                                         .padding([0, spacing.space_s, 0, 0]));
@@ -1209,7 +1213,7 @@ impl AppModel {
                     room_sections = indices;
                     menu_cards.push(("temperatures".into(), rows.spacing(spacing.space_xxs)
                         .width(cosmic::iced::Length::Fill)
-                        .padding([spacing.space_xxs, 0, spacing.space_xxs, spacing.space_s]).into()));
+                        .padding([spacing.space_xxs, 0, spacing.space_xxs, spacing.space_xxxs]).into()));
                 }
             }
             if show_overview {
