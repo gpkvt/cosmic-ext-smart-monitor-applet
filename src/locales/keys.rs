@@ -515,4 +515,5 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("ENERGY INDEPENDENCE", "graph-independence"),
     ("Solar self-consumption is the percentage of generated solar energy used at home instead of exported. A value of 100% means all generated energy was used at home. Values use reconciled daily flow estimates and are marked ≈ when estimated. Days with no generation or an unknown energy split are unavailable.", "graph-explanation-self-consumption"),
     ("Energy independence is the percentage of monitored household consumption supplied by solar energy used at the same time. A value of 100% means all monitored consumption was covered by solar. Values use reconciled daily flow estimates and are marked ≈ when estimated. Days with no consumption or an unknown energy split are unavailable.", "graph-explanation-independence"),
+    ("Cached reading · waiting for live data", "cached-startup-reading"),
 ];

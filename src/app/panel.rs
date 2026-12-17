@@ -17,13 +17,35 @@ impl AppModel {
         if crate::diagnostics::enabled() {
             PANEL_VIEW_COUNT.fetch_add(1, Ordering::Relaxed);
         }
-        let power = if self.live.power.has_output {
-            format!("{} W", self.live.power.output_w)
-        } else {
-            "-- W".to_string()
+        let cache = self.startup_panel_cache.as_ref().filter(|snapshot| snapshot.recent());
+        let power_cache = cache.filter(|_| self.startup_power_pending);
+        let cached_label = crate::i18n::tr(&self.settings.language, "Cached reading · waiting for live data");
+        // Mark every fallback separately; neither the model's live values nor
+        // notifications, energy history, and exporters ever receive them.
+        let display = |live: Option<String>, cached: Option<String>| -> (Option<String>, bool) {
+            if live.is_some() { (live, false) }
+            else if let Some(value) = cached { (Some(format!("*{value}")), true) }
+            else { (None, false) }
         };
-        let temperature = self.live.temperature.map(|value| format_temperature(value, &self.settings.temperature_unit));
-        let input_power = self.live.power.has_input.then(|| format!("{} W", input_display_power_w(self.live.power.input_w)));
+        let (power, power_cached) = display(
+            self.live.power.has_output.then(|| format!("{} W", self.live.power.output_w)),
+            power_cache.and_then(|s| s.output_w).map(|w| format!("{w} W")));
+        let power = power.unwrap_or_else(|| "-- W".to_owned());
+        let (input_power, input_cached) = display(
+            self.live.power.has_input.then(|| format!("{} W", input_display_power_w(self.live.power.input_w))),
+            power_cache.and_then(|s| s.input_w).map(|w| format!("{} W", input_display_power_w(w))));
+        let temperature_text = |value| format_temperature(value, &self.settings.temperature_unit);
+        let (temperature, temperature_cached) = display(self.live.temperature.map(temperature_text),
+            cache.and_then(|s| s.temperature).map(temperature_text));
+        let (outdoor_temperature, outdoor_temperature_cached) = display(self.live.outdoor_temperature.map(temperature_text),
+            cache.and_then(|s| s.outdoor_temperature).map(temperature_text));
+        let (humidity, humidity_cached) = display(self.live.humidity.map(|v| format!("{v:.0}%")),
+            cache.and_then(|s| s.humidity).map(|v| format!("{v:.0}%")));
+        let (outdoor_humidity, outdoor_humidity_cached) = display(self.live.outdoor_humidity.map(|v| format!("{v:.0}%")),
+            cache.and_then(|s| s.outdoor_humidity).map(|v| format!("{v:.0}%")));
+        let tooltip_source = |label: String, cached: bool| if cached {
+            format!("{label} · {cached_label}")
+        } else { label };
 
         // Keep the configured panel font size in both single-line and
         // two-line layouts; multiline mode changes arrangement, not typography.
@@ -203,11 +225,11 @@ impl AppModel {
                 panel_items.push((
                     "power-consumption",
                     panel_item(
-                        panel_power_source_label(
+                        tooltip_source(panel_power_source_label(
                             &self.readings,
                             &self.settings.input_ains,
                             false,
-                        ),
+                        ), power_cached),
                         Some(
                             widget::svg(widget::svg::Handle::from_memory(
                                 br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v5M16 3v5"/><path d="M6 8h12v3a6 6 0 0 1-6 6h0a6 6 0 0 1-6-6V8Z"/><path d="M12 17v2a3 3 0 0 0 3 3h1"/></svg>"#.to_vec(),
@@ -231,11 +253,11 @@ impl AppModel {
                 panel_items.push((
                     "solar-power",
                     panel_item(
-                        panel_power_source_label(
+                        tooltip_source(panel_power_source_label(
                             &self.readings,
                             &self.settings.input_ains,
                             true,
-                        ),
+                        ), input_cached),
                         Some(
                             widget::svg(widget::svg::Handle::from_memory(
                                 br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 2-5h14l2 5H3Z"/><path d="M4 9h16l-2 11H6L4 9Z"/><path d="M8 9l1 11M16 9l-1 11M5 13h14M6 17h12"/><path d="M12 1v2M2 5l2 1M22 5l-2 1"/></svg>"#.to_vec(),
@@ -256,22 +278,21 @@ impl AppModel {
             }
 
             if panel_item_is_enabled(&self.settings, "internet-bandwidth") {
-                let (download, upload) = self
-                    .internet_bandwidth
-                    .as_ref()
-                    .map(|bandwidth| {
-                        (
-                            format_bandwidth(bandwidth.download_bits_per_second),
-                            format_bandwidth(bandwidth.upload_bits_per_second),
-                        )
-                    })
-                    .unwrap_or_else(|| ("-- Mb/s".to_string(), "-- Mb/s".to_string()));
+                let live_bandwidth = self.internet_bandwidth.as_ref()
+                    .map(|v| (v.download_bits_per_second, v.upload_bits_per_second));
+                let cached_bandwidth = power_cache.and_then(|s| s.bandwidth);
+                let bandwidth_cached = live_bandwidth.is_none() && cached_bandwidth.is_some();
+                let (download, upload) = live_bandwidth.or(cached_bandwidth)
+                    .map(|(down, up)| {
+                        let prefix = if bandwidth_cached { "*" } else { "" };
+                        (format!("{prefix}{}", format_bandwidth(down)), format!("{prefix}{}", format_bandwidth(up)))
+                    }).unwrap_or_else(|| ("-- Mb/s".to_string(), "-- Mb/s".to_string()));
                 // Render download and upload through the same panel-item
                 // layout used by every other reading.
                 let bandwidth_pair_width = pair_width(&download, &upload);
                 let bandwidth_row = |label: &'static str, icon: &'static str, value: String| {
                     panel_item(
-                        label.to_string(),
+                        tooltip_source(label.to_string(), bandwidth_cached),
                         Some(widget::icon::from_name(icon).size(10).into()),
                         panel_value_with_width(keep_value_unit_together(value), bandwidth_pair_width),
                         false,
@@ -297,21 +318,21 @@ impl AppModel {
             }
         }
         let tr = |key| crate::i18n::tr(&self.settings.language, key);
-        for (id, label, average, exclude_outdoor, first, second, name) in [
+        for (id, label, average, exclude_outdoor, first, first_cached, second, second_cached, name) in [
             ("temperature", "Temperature", self.settings.panel_average_temperature,
-                self.settings.panel_exclude_outdoor_temperature, temperature,
-                self.live.outdoor_temperature.map(|v| format_temperature(v, &self.settings.temperature_unit)), self.live.primary_name.as_ref()),
+                self.settings.panel_exclude_outdoor_temperature, temperature, temperature_cached,
+                outdoor_temperature, outdoor_temperature_cached, self.live.primary_name.as_ref()),
             ("humidity", "Humidity", self.settings.panel_average_humidity,
-                self.settings.panel_exclude_outdoor_humidity, self.live.humidity.map(|v| format!("{v:.0}%")),
-                self.live.outdoor_humidity.map(|v| format!("{v:.0}%")), self.live.humidity_name.as_ref()),
+                self.settings.panel_exclude_outdoor_humidity, humidity, humidity_cached,
+                outdoor_humidity, outdoor_humidity_cached, self.live.humidity_name.as_ref()),
         ] {
             if !panel_item_is_enabled(&self.settings, id) {
                 continue;
             }
             let split = average && exclude_outdoor;
             let width = pair_width(first.as_deref().unwrap_or_default(), second.as_deref().unwrap_or_default());
-            let mut rows = [("Indoor", "go-home-symbolic", first), ("Outdoor", "weather-clear-symbolic", second)]
-                .into_iter().filter_map(|(location, location_icon, value)| {
+            let mut rows = [("Indoor", "go-home-symbolic", first, first_cached), ("Outdoor", "weather-clear-symbolic", second, second_cached)]
+                .into_iter().filter_map(|(location, location_icon, value, cached)| {
                     let value = value?;
                     let tooltip = if split {
                         format!("{} · {} · {}", tr(label), tr(location), tr("Average sensor readings"))
@@ -332,7 +353,7 @@ impl AppModel {
                     } else {
                         widget::icon::from_name("weather-showers-symbolic").size(10).into()
                     };
-                    Some(panel_item(tooltip, Some(icon), panel_value_with_width(value, width), false))
+                    Some(panel_item(tooltip_source(tooltip, cached), Some(icon), panel_value_with_width(value, width), false))
                 });
             if let Some(first) = rows.next() {
                 let item = match rows.next() {
