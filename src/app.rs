@@ -531,6 +531,14 @@ fn settings_section_title(section: &str) -> &'static str {
 }
 
 impl AppModel {
+    fn room_temperature_history(&self, name: &str) -> temperature_graph::History {
+        let now = chrono::Utc::now().timestamp();
+        temperature_graph::History {
+            first: now.div_euclid(300) - 287,
+            samples: self.energy_ledger.room_temperatures(name, &self.settings, now),
+        }
+    }
+
     /// Evaluate one provider-independent temperature observation.
     fn observe_temperature(&mut self, raw_id: &str, name: &str, temperature: Option<f64>) {
         let id = DeviceId::parse(raw_id);
