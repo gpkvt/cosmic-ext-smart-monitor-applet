@@ -225,12 +225,12 @@ pub(super) fn daily_energy_history_section(
         .width(cosmic::iced::Length::Fill)
         .push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
             .width(cosmic::iced::Length::Fill)
+            .push(graph_button)
             .push(popup_section_heading(
                 heading_content,
                 collapsed,
                 Message::ToggleMenuSection("daily-energy-history".into()),
-            ))
-            .push(graph_button));
+            )));
     if !collapsed {
         let value_width = cosmic::iced::Length::FillPortion(2);
         let mut header = widget::Row::new()
