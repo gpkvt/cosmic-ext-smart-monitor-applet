@@ -222,20 +222,20 @@ impl EnergyLedger {
     pub(crate) fn observe_device_values(&mut self, id: &str, values: crate::device_graph::Values, now: i64) -> bool {
         let bucket = now.div_euclid(300);
         let mut changed = false;
+        let key = crate::fritz::canonical_device_key(id);
         for (metric, value) in values {
             if matches!(metric, Metric::Temperature | Metric::PositivePower | Metric::NegativePower | Metric::Energy) { continue; }
             let Some(value) = value.filter(|v| v.is_finite()) else { continue; };
-            let samples = self.device_samples.entry(crate::fritz::canonical_device_key(id)).or_default().entry(metric).or_default();
+            let samples = self.device_samples.entry(key.clone()).or_default().entry(metric).or_default();
             if let std::collections::btree_map::Entry::Vacant(entry) = samples.entry(bucket) {
                 entry.insert(value);
                 changed = true;
             }
         }
-        if changed { self.prune_device_samples(now); }
         changed
     }
 
-    fn prune_device_samples(&mut self, now: i64) {
+    pub(crate) fn prune_device_samples(&mut self, now: i64) {
         let last = now.div_euclid(300);
         self.device_samples.retain(|_, metrics| {
             metrics.retain(|_, samples| {
