@@ -722,14 +722,14 @@ pub async fn refresh_addresses_for_recovery(
 }
 
 /// Run a periodic scan even when every selected device is reachable.
-pub async fn refresh_subnet_if_due(username: String, password: String, fritzbox_url: String) -> Result<(), String> {
+pub async fn refresh_subnet_if_due(username: String, password: String, fritzbox_url: String) -> Result<bool, String> {
     if LAST_SUBNET_SCAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
         .is_some_and(|time| time.elapsed() < PERIODIC_SUBNET_SCAN_INTERVAL)
     {
-        return Ok(());
+        return Ok(false);
     }
     discover_devices_with_options(username, password, fritzbox_url, true, Duration::from_secs(2)).await?;
-    Ok(())
+    Ok(true)
 }
 
 pub async fn set_power(
