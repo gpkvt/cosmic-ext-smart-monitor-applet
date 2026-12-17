@@ -1103,7 +1103,11 @@ impl AppModel {
                                         .padding([spacing.space_xxs, 0])
                                         .class(cosmic::theme::Button::Text)
                                         .on_press(Message::ToggleGroup(group.name.clone())))
-                                    .push(toggle);
+                                    .push(widget::tooltip(
+                                        toggle,
+                                        widget::text::caption(crate::i18n::tr(&self.settings.language, "Light power")),
+                                        widget::tooltip::Position::Bottom,
+                                    ));
                                 for value in values {
                                     row = row.push(metric(value));
                                 }
