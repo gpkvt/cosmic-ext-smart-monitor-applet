@@ -331,6 +331,9 @@ pub fn render(data: LiveData<'_>) -> String {
             &labels,
             sensor.is_outdoor,
         );
+        if !data.netatmo_error {
+            e.optional("fritz_monitor_netatmo_battery_percent", &labels, sensor.battery_percent);
+        }
         if sensor.reachable {
             e.optional(
                 "fritz_monitor_netatmo_temperature_celsius",

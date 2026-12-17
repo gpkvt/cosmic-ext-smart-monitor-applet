@@ -104,6 +104,8 @@ pub struct AppModel {
     notification_times: HashMap<String, Instant>,
     /// Tracks safe/over-limit CO₂ states independently from temperature alarms.
     netatmo_co2_alert_state: HashMap<String, bool>,
+    /// Modules already notified during their current low-battery episode.
+    netatmo_battery_alerted: HashSet<String>,
     missing_device_ains: HashSet<String>,
     next_refresh_at: Option<Instant>,
     refresh_started_at: Option<Instant>,

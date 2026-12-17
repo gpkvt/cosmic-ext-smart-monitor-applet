@@ -4,7 +4,7 @@ Popup scrolling eases between positions on every page, with magnetic snap points
 
 ## Measurements
 
-Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate production meters as input devices in Settings → Devices. Consumption and solar generation remain separate. Only supported FRITZ!Box and Tasmota meters supply electricity measurements. Hue and Netatmo readings do not contribute to energy totals.
+Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate production meters as input devices in Settings → Devices. Consumption and solar generation remain separate. Only supported FRITZ!Box and Tasmota meters supply electricity measurements. Hue and Netatmo readings do not contribute to energy totals. Netatmo battery-powered modules show their reported battery percentage when recent data is available. The applet sends a low-battery notification at 10% or less, once per module per running session until its reported charge recovers above 10%. The global notification mute applies. Missing or stale battery values do not trigger alerts.
 
 The live energy-flow diagram animates solar supplied to the home (green), grid import (orange) and surplus exported directly from solar to the grid (purple). Inactive connections are dimmed. The percentages refer to current monitored household demand. Export animation reflects the estimated physical flow regardless of the compensation setting.
 

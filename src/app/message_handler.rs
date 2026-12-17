@@ -1365,6 +1365,20 @@ impl AppModel {
                         match snapshot.stations {
                             Ok(sensors) => {
                                 for sensor in &sensors {
+                                    if let Some(percent) = sensor.battery_percent {
+                                        if percent > crate::netatmo::LOW_BATTERY_PERCENT {
+                                            self.netatmo_battery_alerted.remove(&sensor.id);
+                                        } else if !self.netatmo_battery_alerted.contains(&sensor.id)
+                                            && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("netatmo-battery:{}", sensor.id), Instant::now())
+                                        {
+                                            let tr = |key| crate::i18n::tr(&self.settings.language, key);
+                                            let _ = notify_rust::Notification::new()
+                                                .summary(&format!("{}: {}", tr("Low battery"), sensor.name))
+                                                .body(&format!("Netatmo · {}: {percent:.0}% · {}", tr("Battery"), tr("Replace batteries")))
+                                                .show();
+                                            self.netatmo_battery_alerted.insert(sensor.id.clone());
+                                        }
+                                    }
                                     if let Some(threshold) =
                                         self.settings.netatmo_co2_alerts.get(&sensor.id).copied()
                                     {
@@ -1410,6 +1424,7 @@ impl AppModel {
                                     sensor.noise_db = None;
                                     sensor.rain_mm = None;
                                     sensor.wind_kmh = None;
+                                    sensor.battery_percent = None;
                                 }
                                 self.netatmo_error = Some(error);
                             }
@@ -1425,6 +1440,7 @@ impl AppModel {
                             sensor.noise_db = None;
                             sensor.rain_mm = None;
                             sensor.wind_kmh = None;
+                            sensor.battery_percent = None;
                         }
                         self.netatmo_error = Some(error);
                     }

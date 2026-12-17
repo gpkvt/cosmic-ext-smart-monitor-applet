@@ -957,7 +957,11 @@ impl AppModel {
                                             .width(cosmic::iced::Length::Fill)
                                             .push(widget::text::body(sensor.name.clone()))
                                             .push(widget::text::caption(
-                                                format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station")),
+                                                if let Some(percent) = sensor.battery_percent {
+                                                    format!("Netatmo · {} · {} {percent:.0}%", crate::i18n::tr(&self.settings.language, "Weather Station"), crate::i18n::tr(&self.settings.language, "Battery"))
+                                                } else {
+                                                    format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station"))
+                                                },
                                             )),
                                     )
                                     .push(
