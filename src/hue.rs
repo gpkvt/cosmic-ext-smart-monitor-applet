@@ -627,6 +627,40 @@ pub async fn fetch_snapshot(address: String, key: String, manual: bool) -> Resul
     })
 }
 
+/// Cycle saved scenes for exactly this set of lights. Do not recall a scene
+/// whose actions would also affect lights belonging to another applet room.
+pub async fn cycle_room_scene(address: String, key: String, ids: Vec<String>, last_scene: Option<String>) -> Result<String, String> {
+    if key.trim().is_empty() { return Err("Pair the Hue Bridge first".into()); }
+    let origin = bridge_origin(&address)?;
+    let client = client()?;
+    let value = fetch_resource(&client, &origin, &key, "scene").await?;
+    let scenes = value.get("data").and_then(Value::as_array).ok_or("Hue Bridge returned no scene inventory")?;
+    let wanted: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+    let mut matching: Vec<_> = scenes.iter().filter_map(|scene| {
+        let id = scene.get("id")?.as_str().filter(|id| resource_id_valid(id))?;
+        let targets = scene.get("actions")?.as_array()?.iter().map(|action| {
+            let target = action.get("target")?;
+            if target.get("rtype")?.as_str()? != "light" { return None; }
+            target.get("rid")?.as_str()
+        }).collect::<Option<BTreeSet<_>>>()?;
+        if targets != wanted || targets.is_empty() { return None; }
+        let name = scene.pointer("/metadata/name").and_then(Value::as_str).unwrap_or_default();
+        let active = matches!(scene.pointer("/status/active").and_then(Value::as_str), Some("static" | "dynamic_palette" | "active"));
+        let last_recall = scene.pointer("/status/last_recall").and_then(Value::as_str).unwrap_or_default();
+        Some((id, name.to_lowercase(), active, last_recall))
+    }).collect();
+    if matching.is_empty() { return Err("No Hue scene matches this room's assigned lights".into()); }
+    matching.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(b.0)));
+    // Prefer the active scene; otherwise continue from the most recent recall.
+    let current = matching.iter().enumerate().filter(|(_, scene)| scene.2 || !scene.3.is_empty())
+        .max_by_key(|(_, scene)| (scene.2, scene.3)).map(|(index, _)| index)
+        .or_else(|| last_scene.as_deref().and_then(|id| matching.iter().position(|scene| scene.0 == id)));
+    let next = current.map_or(0, |index| (index + 1) % matching.len());
+    let id = matching[next].0.to_owned();
+    set_resource(address, key, "scene", id.clone(), json!({"recall": {"action": "active"}})).await?;
+    Ok(id)
+}
+
 pub async fn set_light_power(
     address: String,
     key: String,

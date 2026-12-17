@@ -208,7 +208,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Light", "light"),
     ("Light power", "light-power"),
     ("Lights unavailable", "lights-unavailable"),
-    ("Turn lights off", "turn-lights-off"),
+    ("Click: next scene · Hold: turn lights off", "room-light-scene-or-off"),
     ("Turn lights on", "turn-lights-on"),
     ("Live device data", "live-device-data"),
     ("Live power summary", "live-power-summary"),
