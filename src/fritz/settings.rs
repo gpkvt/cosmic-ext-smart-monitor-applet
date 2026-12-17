@@ -132,6 +132,8 @@ pub struct FritzSettings {
     pub device_groups: Vec<String>,
     pub daily_graph_order: Vec<GraphItem>,
     pub group_graph_orders: std::collections::BTreeMap<String, Vec<GraphItem>>,
+    pub daily_graph_widths: HashMap<GraphItem, bool>,
+    pub group_graph_widths: std::collections::BTreeMap<String, HashMap<GraphItem, bool>>,
     pub expanded_groups: std::collections::BTreeSet<String>,
     pub device_group_assignments: std::collections::BTreeMap<String, String>,
     /// Child meter identity → parent meter identity.
@@ -219,6 +221,8 @@ impl Default for FritzSettings {
             device_groups: Vec::new(),
             daily_graph_order: GraphItem::DAILY.to_vec(),
             group_graph_orders: Default::default(),
+            daily_graph_widths: Default::default(),
+            group_graph_widths: Default::default(),
             expanded_groups: Default::default(),
             device_group_assignments: Default::default(),
             device_parents: Default::default(),
@@ -516,6 +520,22 @@ impl FritzSettings {
         }
     }
 
+    /// An absent override retains the original automatic preview layout.
+    pub(crate) fn graph_width(&self, group: Option<&str>, item: GraphItem) -> Option<bool> {
+        match group {
+            Some(name) => self.group_graph_widths.get(name).and_then(|widths| widths.get(&item)).copied(),
+            None => self.daily_graph_widths.get(&item).copied(),
+        }
+    }
+
+    pub(crate) fn set_graph_width(&mut self, group: Option<&str>, item: GraphItem, full: bool) {
+        if matches!(item, GraphItem::Table | GraphItem::Heatmap) { return; }
+        match group {
+            Some(name) => { self.group_graph_widths.entry(name.to_owned()).or_default().insert(item, full); }
+            None => { self.daily_graph_widths.insert(item, full); }
+        }
+    }
+
     pub(crate) fn move_graph_item(&mut self, group: Option<&str>, item: GraphItem, up: bool) -> bool {
         let has_solar = crate::energy::has_input_device(self);
         let visible = |item: GraphItem| group.is_some() || item.visible_in_daily(has_solar);
@@ -717,6 +737,8 @@ impl FritzSettings {
             group_graph_orders: serde_json::from_str::<std::collections::BTreeMap<String, Vec<GraphItem>>>(&get("GROUP_GRAPH_ORDERS"))
                 .unwrap_or_default().into_iter()
                 .map(|(name, order)| (name, GraphItem::normalize_order(order, &GraphItem::GROUP))).collect(),
+            daily_graph_widths: serde_json::from_str(&get("DAILY_GRAPH_WIDTHS")).unwrap_or_default(),
+            group_graph_widths: serde_json::from_str(&get("GROUP_GRAPH_WIDTHS")).unwrap_or_default(),
             expanded_groups: serde_json::from_str(&get("EXPANDED_GROUPS")).unwrap_or_default(),
             device_group_assignments: serde_json::from_str(&get("DEVICE_GROUP_ASSIGNMENTS")).unwrap_or_default(),
             device_parents: parse_device_parents(&get("DEVICE_PARENTS")),
@@ -950,6 +972,9 @@ impl FritzSettings {
         contents.push_str(&format!("DAILY_GRAPH_ORDER={}\nGROUP_GRAPH_ORDERS={}\n",
             serde_json::to_string(&self.daily_graph_order).map_err(|error| error.to_string())?,
             serde_json::to_string(&self.group_graph_orders).map_err(|error| error.to_string())?));
+        contents.push_str(&format!("DAILY_GRAPH_WIDTHS={}\nGROUP_GRAPH_WIDTHS={}\n",
+            serde_json::to_string(&self.daily_graph_widths).map_err(|error| error.to_string())?,
+            serde_json::to_string(&self.group_graph_widths).map_err(|error| error.to_string())?));
         contents.push_str(&format!("DEVICE_PARENTS={}\n", serde_json::to_string(&self.device_parents).map_err(|error| error.to_string())?));
         contents.push_str(&format!("NOTIFICATIONS_MUTED={}\n", self.notifications_muted));
         contents.push_str(&format!(
