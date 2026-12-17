@@ -1075,19 +1075,18 @@ impl AppModel {
                                 .align_y(cosmic::iced::Alignment::Center)
                                 .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                 .push(widget::text::body(name).width(cosmic::iced::Length::Fill));
-                            let values = metrics(&group.totals, group.incomplete_power);
-                            let metric = |value: String| widget::text::body(value)
-                                .width(cosmic::iced::Length::Fixed(68.0))
-                                .align_x(cosmic::iced::Alignment::End);
+                            for value in metrics(&group.totals, group.incomplete_power) {
+                                heading = heading.push(widget::text::body(value)
+                                    .width(cosmic::iced::Length::Fixed(68.0))
+                                    .align_x(cosmic::iced::Alignment::End));
+                            }
+                            let disclosure = widget::button::custom(heading)
+                                .width(cosmic::iced::Length::Fill)
+                                .padding([spacing.space_xxs, 0])
+                                .class(cosmic::theme::Button::Text)
+                                .on_press(Message::ToggleGroup(group.name.clone()));
                             if group.hue_lights.is_empty() {
-                                for value in values {
-                                    heading = heading.push(metric(value));
-                                }
-                                rows = rows.section(widget::button::custom(heading)
-                                    .width(cosmic::iced::Length::Fill)
-                                    .padding([spacing.space_xxs, 0])
-                                    .class(cosmic::theme::Button::Text)
-                                    .on_press(Message::ToggleGroup(group.name.clone())));
+                                rows = rows.section(disclosure);
                             } else {
                                 let lights = group.hue_lights.iter()
                                     .filter_map(|&index| self.hue_lights.get(index))
@@ -1108,18 +1107,11 @@ impl AppModel {
                                     .name(label)
                                     .tooltip(label)
                                     .on_press_maybe(enabled.then(|| Message::SetGroupLightsPower(group.name.clone(), !on)));
-                                let mut row = widget::Row::new().spacing(spacing.space_xs)
+                                rows = rows.section(widget::Row::new().spacing(0)
                                     .align_y(cosmic::iced::Alignment::Center)
                                     .width(cosmic::iced::Length::Fill)
-                                    .push(widget::button::custom(heading)
-                                        .width(cosmic::iced::Length::Fill)
-                                        .padding([spacing.space_xxs, 0])
-                                        .class(cosmic::theme::Button::Text)
-                                        .on_press(Message::ToggleGroup(group.name.clone())));
-                                for value in values {
-                                    row = row.push(metric(value));
-                                }
-                                rows = rows.section(row.push(toggle));
+                                    .push(disclosure)
+                                    .push(toggle));
                             }
                             if expanded {
                                 for &index in &group.members {
