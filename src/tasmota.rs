@@ -545,6 +545,18 @@ async fn discover_devices_with_options(
     for (hostname, address, is_mdns, result) in probes {
         match result {
             Ok(status) => {
+                // A successful HTTP/JSON response is not enough to establish a
+                // device identity. Require Tasmota's Status 0 response structure.
+                if !status.get("Status").is_some_and(Value::is_object)
+                    || !status.get("StatusNET").is_some_and(Value::is_object)
+                    || !status.get("StatusFWR").is_some_and(Value::is_object)
+                {
+                    rejected += 1;
+                    if is_mdns {
+                        record_discovery_diagnostic(format!("Tasmota mDNS candidate at {address} returned no Tasmota status."));
+                    }
+                    continue;
+                }
                 ip_scan_responses += usize::from(!is_mdns);
                 record_discovery_diagnostic(format!(
                     "Tasmota status probe succeeded: {hostname} at {address} ({}).",
