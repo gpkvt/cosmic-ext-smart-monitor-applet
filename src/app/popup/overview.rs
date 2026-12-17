@@ -1065,29 +1065,50 @@ impl AppModel {
                                 .map(keep_value_unit_together).collect::<Vec<_>>()
                         };
                         let today = chrono::Local::now().date_naive();
+                        // Reserve one common name and light-control column when
+                        // any room has lights; keep the remaining width for readings.
+                        let show_light_column = self.live.groups.iter().any(|group| !group.hue_lights.is_empty());
+                        let label_width = cosmic::iced::Length::Fixed(144.0);
+                        let bulb_width = cosmic::iced::Length::Fixed(32.0);
                         for group in &self.live.groups {
                             let expanded = self.settings.expanded_groups.contains(&group.name);
                             let name = if group.name.is_empty() {
                                 crate::i18n::tr(&self.settings.language, "Unassigned").to_owned()
                             } else { group.name.clone() };
-                            let mut heading = widget::Row::new().spacing(spacing.space_xs)
+                            let heading = widget::Row::new().spacing(spacing.space_xs)
                                 .align_y(cosmic::iced::Alignment::Center)
+                                .width(if show_light_column { label_width } else { cosmic::iced::Length::Fill })
                                 .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                 .push(widget::text::body(name).width(cosmic::iced::Length::Fill));
+                            let mut values = widget::Row::new().spacing(spacing.space_xs)
+                                .width(if show_light_column { cosmic::iced::Length::Fill } else { cosmic::iced::Length::Shrink })
+                                .align_y(cosmic::iced::Alignment::Center);
+                            if show_light_column {
+                                values = values.push(widget::Space::new().width(cosmic::iced::Length::Fill));
+                            }
                             for value in metrics(&group.totals, group.incomplete_power) {
-                                heading = heading.push(widget::text::body(value)
+                                values = values.push(widget::text::body(value)
                                     .width(cosmic::iced::Length::Fixed(68.0))
                                     .align_x(cosmic::iced::Alignment::End));
                             }
-                            let disclosure = widget::button::custom(heading)
-                                .width(cosmic::iced::Length::Fill)
-                                .padding([spacing.space_xxs, 0])
-                                .class(cosmic::theme::Button::Text)
-                                .on_press(Message::ToggleGroup(group.name.clone()));
+                            let disclosure = |content: widget::Row<'static, Message, cosmic::Theme, cosmic::Renderer>, width| {
+                                widget::button::custom(content)
+                                    .width(width)
+                                    .padding([spacing.space_xxs, 0])
+                                    .class(cosmic::theme::Button::Text)
+                                    .on_press(Message::ToggleGroup(group.name.clone()))
+                            };
+                            let mut room_row = widget::Row::new().spacing(0)
+                                .align_y(cosmic::iced::Alignment::Center)
+                                .width(cosmic::iced::Length::Fill);
                             if group.hue_lights.is_empty() {
-                                rows = rows.section(widget::container(disclosure)
-                                    .width(cosmic::iced::Length::Fill)
-                                    .padding([0, spacing.space_s, 0, 0]));
+                                let mut content = widget::Row::new().spacing(0)
+                                    .align_y(cosmic::iced::Alignment::Center)
+                                    .width(cosmic::iced::Length::Fill).push(heading);
+                                if show_light_column {
+                                    content = content.push(widget::Space::new().width(bulb_width));
+                                }
+                                room_row = room_row.push(disclosure(content.push(values), cosmic::iced::Length::Fill));
                             } else {
                                 let lights = group.hue_lights.iter()
                                     .filter_map(|&index| self.hue_lights.get(index))
@@ -1108,6 +1129,7 @@ impl AppModel {
                                 let toggle = widget::button::custom(
                                     widget::icon(super::super::widgets::room_light_icon(on)).size(16)
                                 ).padding(spacing.space_xxs)
+                                    .width(bulb_width)
                                     .class(cosmic::theme::Button::Icon)
                                     .name(label)
                                     .on_press_maybe(enabled.then(|| Message::RoomLightReleased(group.name.clone())));
@@ -1116,15 +1138,14 @@ impl AppModel {
                                 } else { toggle };
                                 let toggle = widget::tooltip(toggle,
                                     widget::text::caption(label), widget::tooltip::Position::Top);
-                                rows = rows.section(widget::container(
-                                    widget::Row::new().spacing(0)
-                                        .align_y(cosmic::iced::Alignment::Center)
-                                        .width(cosmic::iced::Length::Fill)
-                                        .push(disclosure)
-                                        .push(toggle)
-                                ).width(cosmic::iced::Length::Fill)
-                                    .padding([0, spacing.space_xs, 0, 0]));
+                                room_row = room_row
+                                    .push(disclosure(heading, label_width))
+                                    .push(toggle)
+                                    .push(disclosure(values, cosmic::iced::Length::Fill));
                             }
+                            rows = rows.section(widget::container(room_row)
+                                .width(cosmic::iced::Length::Fill)
+                                .padding([0, spacing.space_s, 0, 0]));
                             if expanded {
                                 for &index in &group.members {
                                     let entry = &self.live.entries[index];
