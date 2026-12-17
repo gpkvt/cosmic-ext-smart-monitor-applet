@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_sort_header, device_toggle_column_width, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_sort_header, device_toggle_column_width, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -1555,14 +1555,16 @@ impl AppModel {
                 } else {
                     heading_row
                 };
-                let heading = popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into()));
                 let heading = if section.0 == "summary" {
                     widget::Row::new().align_y(cosmic::iced::Alignment::Center)
                         .width(cosmic::iced::Length::Fill)
                         .push(widget::container(self.device_graph_add_button(crate::device_graph::CURRENT_POWER_KEY))
                             .padding([0, 0, 0, spacing.space_xxxs]))
-                        .push(heading).into()
-                } else { heading };
+                        .push(compact_popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into())))
+                        .into()
+                } else {
+                    popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into()))
+                };
                 let mut section_column = widget::Column::new()
                     .spacing(0)
                     .width(cosmic::iced::Length::Fill)
