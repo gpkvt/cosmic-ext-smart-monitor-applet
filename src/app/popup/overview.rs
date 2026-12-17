@@ -1140,7 +1140,7 @@ impl AppModel {
                     room_sections = indices;
                     menu_cards.push(("temperatures".into(), rows.spacing(spacing.space_xxs)
                         .width(cosmic::iced::Length::Fill)
-                        .padding([spacing.space_xxs, spacing.space_s]).into()));
+                        .padding([spacing.space_xxs, spacing.space_xxs, spacing.space_xxs, spacing.space_s]).into()));
                 }
             }
             if show_overview {
