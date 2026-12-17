@@ -58,7 +58,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Alerts trigger only on threshold crossings, at most once per 15 minutes per device and alert type.", "alerts-trigger-only-on-threshold-crossings-at-most-once-per-15-minutes-per-device-and-alert-type"),
     ("Allow invalid TLS certificates", "allow-invalid-tls-certificates"),
     ("Allow invalid TLS certificates (FRITZ!Box only)", "allow-invalid-tls-certificates-fritz-box-only"),
-    ("Also probe the FRITZ!Box /24 network after mDNS discovery. Disable this for mDNS-only discovery or networks where subnet scans are undesirable.", "also-probe-the-fritz-box-24-network-after-mdns-discovery-disable-this-for-mdns-only-discovery-or-networks-where-subnet-scans-are-undesirable"),
+    ("Also scan the FRITZ!Box /24 network every 15 minutes while Tasmota devices are monitored, and during discovery and recovery.", "tasmota-periodic-subnet-scan"),
     ("Application", "application"),
     ("Application & updates", "application-updates"),
     ("Apply", "apply"),
