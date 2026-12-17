@@ -73,7 +73,7 @@ impl Data {
                 .map(|date| date.format(if short { "%d" } else { "%d.%m.%Y" }).to_string()).unwrap_or_default()
         } else {
             Local.timestamp_opt((self.first + index as i64) * 300, 0).single()
-                .map(|date| date.format(if short { "%H:%M" } else { "%d.%m. %H:%M" }).to_string()).unwrap_or_default()
+                .map(|date| date.format(if short && self.count() > 288 { "%d.%m." } else if short { "%H:%M" } else { "%d.%m. %H:%M" }).to_string()).unwrap_or_default()
         }
     }
 
@@ -246,7 +246,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
                 .push(widget::text::title3(label(series.metric, series.current, unit, language, series.estimated)));
             if config.kind == Kind::Gauge {
                 if let Some(value) = series.current {
-                    item = item.push(widget::determinate_circular(((value-low)/(high-low)).clamp(0.0, 1.0) as f32))
+                    item = item.push(widget::determinate_circular(((value-low)/(high-low)).clamp(0.0, 1.0) as f32).size(if large { 96.0 } else { 44.0 }))
                         .push(widget::text::caption(format!("{low:.1} – {high:.1}")));
                 }
             }
@@ -475,8 +475,11 @@ impl AppModel {
             let mut stats = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
             for (key, value) in [("Min", (n>0).then_some(min)), ("Average", (n>0).then(|| sum/n as f64)),
                 ("Max", (n>0).then_some(max)), ("Last", series.current)] {
+                let display = if key == "Average" && series.metric.unit().is_empty() {
+                    value.map(|v| format!("{:.0}%", v * 100.0)).unwrap_or_else(|| "—".into())
+                } else { label(series.metric, value, unit, language, series.estimated) };
                 stats = stats.push(widget::Column::new().width(Length::Fill)
-                    .push(widget::text::caption(tr(key))).push(widget::text::body(label(series.metric, value, unit, language, series.estimated))));
+                    .push(widget::text::caption(tr(key))).push(widget::text::body(display)));
             }
             content = content.push(stats);
         }
