@@ -1,0 +1,118 @@
+//! Device graph configuration and provider measurement extraction.
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Metric {
+    Power, PositivePower, NegativePower, Energy, Temperature, Humidity, Co2,
+    Pressure, Noise, Rain, Wind, Illuminance, Battery, BatteryVoltage,
+    On, Motion, MotionEnabled, Online, BatteryLow,
+}
+
+impl Metric {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Power => "Measured power", Self::PositivePower => "Positive power",
+            Self::NegativePower => "Negative power magnitude", Self::Energy => "Daily energy",
+            Self::Temperature => "Temperature", Self::Humidity => "Humidity", Self::Co2 => "CO₂",
+            Self::Pressure => "Pressure", Self::Noise => "Noise", Self::Rain => "Rain",
+            Self::Wind => "Wind", Self::Illuminance => "Illuminance", Self::Battery => "Battery",
+            Self::BatteryVoltage => "Battery voltage", Self::On => "Power state",
+            Self::Motion => "Motion", Self::MotionEnabled => "Motion detection",
+            Self::Online => "Connection", Self::BatteryLow => "Low battery",
+        }
+    }
+
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Power | Self::PositivePower | Self::NegativePower => "W",
+            Self::Energy => "Wh", Self::Temperature => "°C",
+            Self::Humidity | Self::Battery => "%", Self::Co2 => "ppm",
+            Self::Pressure => "hPa", Self::Noise => "dB", Self::Rain => "mm",
+            Self::Wind => "km/h", Self::Illuminance => "lx", Self::BatteryVoltage => "V",
+            _ => "",
+        }
+    }
+
+    pub fn compatible(self, other: Self) -> bool {
+        self == other || (self.unit() == other.unit() && self != Self::Energy && other != Self::Energy)
+    }
+
+    pub fn stackable(metrics: &[Self]) -> bool {
+        metrics.len() == 2 && metrics.contains(&Self::PositivePower) && metrics.contains(&Self::NegativePower)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind { #[default] Line, Bar, Area, Gauge, Number }
+
+impl Kind {
+    pub const ALL: [Self; 5] = [Self::Line, Self::Bar, Self::Area, Self::Gauge, Self::Number];
+    pub fn label(self) -> &'static str {
+        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number" }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DeviceGraph {
+    pub metrics: Vec<Metric>,
+    pub kind: Kind,
+    #[serde(default)]
+    pub stacked: bool,
+    #[serde(default)]
+    pub long_range: bool,
+    #[serde(default)]
+    pub full_width: bool,
+}
+
+impl DeviceGraph {
+    pub fn new(metric: Metric) -> Self {
+        Self { metrics: vec![metric], kind: Kind::Line, stacked: false, long_range: false, full_width: false }
+    }
+
+    pub fn normalize(&mut self) -> bool {
+        let Some(first) = self.metrics.first().copied() else { return false; };
+        let mut seen = std::collections::HashSet::new();
+        self.metrics.retain(|metric| first.compatible(*metric) && seen.insert(*metric));
+        self.stacked &= Metric::stackable(&self.metrics) && matches!(self.kind, Kind::Area | Kind::Bar);
+        true
+    }
+}
+
+pub type Values = Vec<(Metric, Option<f64>)>;
+
+fn state(value: Option<bool>) -> Option<f64> { value.map(|on| if on { 1.0 } else { 0.0 }) }
+
+pub fn meter(r: &crate::fritz::FritzReading) -> Values {
+    let power = r.has_power_meter.then_some(r.power_w as f64);
+    vec![(Metric::Power, power), (Metric::PositivePower, power.map(|v| v.max(0.0))),
+        (Metric::NegativePower, power.map(|v| (-v).max(0.0))),
+        (Metric::Temperature, r.temperature_c.is_finite().then_some(r.temperature_c)),
+        (Metric::On, state(r.power_state))]
+}
+
+pub fn hue_light(r: &crate::hue::HueLight) -> Values {
+    vec![(Metric::On, state(r.on.filter(|_| r.reachable)))]
+}
+
+pub fn hue_sensor(r: &crate::hue::HueSensor) -> Values {
+    vec![(Metric::Temperature, r.temperature_c.filter(|_| r.reachable)),
+        (Metric::Illuminance, r.illuminance_lux.filter(|_| r.reachable)),
+        (Metric::Motion, state(r.motion.filter(|_| r.reachable && r.motion_enabled != Some(false)))),
+        (Metric::MotionEnabled, state(r.motion_enabled.filter(|_| r.reachable)))]
+}
+
+pub fn netatmo(r: &crate::netatmo::NetatmoSensor) -> Values {
+    [(Metric::Temperature, r.temperature_c), (Metric::Humidity, r.humidity_percent),
+        (Metric::Co2, r.co2_ppm), (Metric::Pressure, r.pressure_hpa), (Metric::Noise, r.noise_db),
+        (Metric::Rain, r.rain_mm), (Metric::Wind, r.wind_kmh)]
+        .into_iter().map(|(metric, value)| (metric, value.filter(|_| r.reachable)))
+        .chain([(Metric::Battery, r.battery_percent)]).collect()
+}
+
+pub fn blink(r: &crate::blink::BlinkCamera) -> Values {
+    vec![(Metric::Online, state(r.online)), (Metric::Temperature, r.temperature_c),
+        (Metric::BatteryLow, state(r.battery_low)), (Metric::BatteryVoltage, r.battery_voltage),
+        (Metric::MotionEnabled, state(r.motion_enabled))]
+}
