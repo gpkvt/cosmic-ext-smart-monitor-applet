@@ -286,7 +286,7 @@ impl AppModel {
                         self.error.is_some()
                     ));
                 }
-                if self.devices_loading {
+                if self.devices_loading || self.tasmota_discovering {
                     for diagnostic in crate::tasmota::take_discovery_diagnostics() {
                         let progress = diagnostic.contains("IP scan: scanning ")
                             || diagnostic.contains("IP scan prepared ")
@@ -294,7 +294,11 @@ impl AppModel {
                             || diagnostic.contains("scan progress: completed ")
                             || diagnostic.contains("discovery complete:");
                         if progress {
-                            self.settings_status = Some(diagnostic.clone());
+                            if self.tasmota_discovering {
+                                self.tasmota_discovery_status = Some(diagnostic.clone());
+                            } else {
+                                self.settings_status = Some(diagnostic.clone());
+                            }
                         }
                         record_diagnostic_event(
                             &mut self.diagnostic_events,
@@ -403,7 +407,7 @@ impl AppModel {
             }
             Message::SetDevicePower(ain, on) => {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
-                if key.is_empty() || self.pending_power_targets.contains_key(&key) {
+                if key.is_empty() || self.tasmota_discovering || self.pending_power_targets.contains_key(&key) {
                     return Task::none();
                 }
                 if !self.readings.iter().any(|reading| {
@@ -2037,8 +2041,74 @@ impl AppModel {
                 }
                 self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
             }
+            Message::DiscoverTasmota => {
+                if self.tasmota_discovering || self.devices_loading || self.refresh_started_at.is_some()
+                    || !self.pending_power_targets.is_empty()
+                {
+                    return Task::none();
+                }
+                self.tasmota_discovering = true;
+                self.tasmota_discovery_status = Some(crate::i18n::tr(&self.settings.language, "Searching Tasmota devices…").to_owned());
+                self.refresh_started_at = Some(Instant::now());
+                self.next_refresh_at = None;
+                // This explicit action always searches the local /24 as well
+                // as mDNS, without changing the automatic discovery setting.
+                let _ = crate::tasmota::take_discovery_diagnostics();
+                record_diagnostic_event(&mut self.diagnostic_events, "Manual Tasmota discovery: mDNS and configured router subnet.");
+                return Task::perform(crate::tasmota::discover_devices(
+                    self.settings.tasmota_username.clone(),
+                    self.settings.tasmota_password.clone(),
+                    self.settings.url.clone(),
+                    true,
+                ), |result| cosmic::Action::App(Message::TasmotaDiscovered(result)));
+            }
+            Message::TasmotaDiscovered(result) => {
+                self.tasmota_discovering = false;
+                for diagnostic in crate::tasmota::take_discovery_diagnostics() {
+                    record_diagnostic_event(&mut self.diagnostic_events, format!("Tasmota discovery: {diagnostic}"));
+                }
+                match result {
+                    Ok(devices) => {
+                        let selected: HashSet<_> = self.settings.ains.iter()
+                            .filter(|id| crate::device::is_tasmota(id))
+                            .map(|id| DeviceId::parse(id)).collect();
+                        let matched = devices.iter().filter(|device| selected.contains(&DeviceId::parse(&device.id))).count();
+                        let tr = |key| crate::i18n::tr(&self.settings.language, key);
+                        let summary = format!("{}: {} · {}: {matched}/{}", tr("Discovered Tasmota devices"), devices.len(),
+                            tr("Configured devices found"), selected.len());
+                        self.tasmota_discovery_status = Some(summary.clone());
+                        record_diagnostic_event(&mut self.diagnostic_events, summary);
+                        let mut inventory_changed = false;
+                        for device in devices {
+                            if !self.settings.known_devices.iter().any(|known| DeviceId::parse(&known.ain) == DeviceId::parse(&device.id)) {
+                                self.settings.known_devices.push(FritzDevice {
+                                    name: device.name,
+                                    ain: device.id,
+                                    power_meter_capability: Some(true),
+                                });
+                                inventory_changed = true;
+                            }
+                        }
+                        if inventory_changed || self.settings_save_at.is_some() {
+                            self.persist_settings();
+                        }
+                    }
+                    Err(error) => {
+                        self.tasmota_discovery_status = Some(error.clone());
+                        record_diagnostic_event(&mut self.diagnostic_events, format!("Manual Tasmota discovery failed: {error}"));
+                    }
+                }
+                if self.settings.ains.is_empty() {
+                    self.refresh_started_at = None;
+                    self.next_refresh_at = None;
+                    return Task::none();
+                }
+                return Task::perform(crate::fritz::fetch_after_tasmota_discovery(), |result| {
+                    cosmic::Action::App(Message::Updated(Box::new(result)))
+                });
+            }
             Message::DiscoverDevices => {
-                if self.devices_loading {
+                if self.devices_loading || self.tasmota_discovering {
                     return Task::none();
                 }
                 crate::diagnostics::info("manual device discovery started");
