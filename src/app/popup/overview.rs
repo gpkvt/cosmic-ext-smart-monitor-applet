@@ -1169,6 +1169,8 @@ impl AppModel {
                                     .push(toggle)
                                     .push(disclosure(values, cosmic::iced::Length::Fill));
                             }
+                            let graph_key = crate::device_graph::group_key(&group.name);
+                            room_row = room_row.push(self.device_graph_add_button(&graph_key));
                             rows = rows.section(widget::container(room_row)
                                 .width(cosmic::iced::Length::Fill)
                                 .padding([0, spacing.space_s, 0, 0]));
@@ -1196,6 +1198,9 @@ impl AppModel {
                                     rows = rows.section(widget::container(previews)
                                         .width(cosmic::iced::Length::Fill)
                                         .padding([0, spacing.space_s, 0, 0]));
+                                }
+                                if let Some(previews) = self.device_graph_previews(&graph_key) {
+                                    rows = rows.section(previews);
                                 }
                             }
                         }
@@ -1230,6 +1235,9 @@ impl AppModel {
                         &if has_input_device && !self.settings.collapsed_menu_sections.contains("daily-energy-history") {
                             cache.older_solar.read("all").unwrap_or_default()
                         } else { Default::default() },
+                        self.device_graph_add_button(crate::device_graph::DAILY_KEY),
+                        if self.settings.collapsed_menu_sections.contains("daily-energy-history") { None }
+                        else { self.device_graph_previews(crate::device_graph::DAILY_KEY) },
                     ),
                 ));
             }

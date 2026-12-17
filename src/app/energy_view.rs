@@ -185,6 +185,8 @@ pub(super) fn daily_energy_history_section(
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
     solar_surplus: Option<&BTreeMap<chrono::NaiveDate, f64>>,
     older_solar: &BTreeMap<chrono::NaiveDate, f64>,
+    graph_button: cosmic::Element<'static, Message>,
+    custom_graphs: Option<cosmic::Element<'static, Message>>,
 ) -> cosmic::Element<'static, Message> {
     let language = &settings.language;
     let today = chrono::Local::now().date_naive();
@@ -221,11 +223,14 @@ pub(super) fn daily_energy_history_section(
     let mut section = widget::Column::new()
         .spacing(0)
         .width(cosmic::iced::Length::Fill)
-        .push(popup_section_heading(
-            heading_content,
-            collapsed,
-            Message::ToggleMenuSection("daily-energy-history".into()),
-        ));
+        .push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
+            .width(cosmic::iced::Length::Fill)
+            .push(popup_section_heading(
+                heading_content,
+                collapsed,
+                Message::ToggleMenuSection("daily-energy-history".into()),
+            ))
+            .push(graph_button));
     if !collapsed {
         let value_width = cosmic::iced::Length::FillPortion(2);
         let mut header = widget::Row::new()
@@ -288,6 +293,7 @@ pub(super) fn daily_energy_history_section(
         section = section.push(super::daily_graphs::daily_items(
             settings, &history, grid_import, solar_surplus, has_input_device, today, older_solar, rows.into(),
         ));
+        if let Some(graphs) = custom_graphs { section = section.push(graphs); }
     }
     section.into()
 }

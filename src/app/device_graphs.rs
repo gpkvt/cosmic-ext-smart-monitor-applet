@@ -1,6 +1,7 @@
 //! Configurable device chart previews and their full-size editor.
 use super::{AppModel, Message, device_list::hue_device_id, environment::{temperature_in_unit, temperature_unit_label}};
-use crate::device_graph::{DeviceGraph, Kind, Metric, Values};
+use crate::device_graph::{self, DeviceGraph, Kind, Metric, Values};
+use super::daily_graphs::{self, DailyMetric};
 use chrono::{Local, TimeZone};
 use cosmic::{iced::{Alignment, Color, Length, Pixels, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
 use std::hash::{Hash, Hasher};
@@ -286,6 +287,15 @@ fn arrow(language: &str, id: &str, index: usize, up: bool) -> cosmic::Element<'s
 
 impl AppModel {
     fn graph_device(&self, id: &str) -> (String, Values) {
+        if id == device_graph::DAILY_KEY {
+            return (crate::i18n::tr(&self.settings.language, "DAILY ENERGY · LAST 7 DAYS").to_owned(), Vec::new());
+        }
+        if let Some(name) = device_graph::group_name(id) {
+            let temperature = self.live.groups.iter().find(|group| group.name == name)
+                .map(|group| group.totals.temperature_c).filter(|value| value.is_finite());
+            let title = if name.is_empty() { crate::i18n::tr(&self.settings.language, "Unassigned") } else { name };
+            return (title.to_owned(), vec![(Metric::Temperature, temperature)]);
+        }
         let matches = |raw: &str| crate::fritz::canonical_device_key(raw) == id;
         for r in &self.readings {
             if matches(&r.ain) { return (r.name.clone(), crate::device_graph::meter(r)); }
@@ -307,6 +317,32 @@ impl AppModel {
     }
 
     fn graph_metrics(&self, id: &str) -> Vec<Metric> {
+        if id == device_graph::DAILY_KEY {
+            let mut metrics = vec![Metric::HomeEnergy];
+            if crate::energy::has_input_device(&self.settings) {
+                metrics.extend([Metric::SolarEnergy, Metric::GridEnergy, Metric::SolarShare, Metric::SelfConsumption, Metric::Independence]);
+            }
+            return metrics;
+        }
+        if let Some(name) = device_graph::group_name(id) {
+            let mut metrics = Vec::new();
+            if self.graph_device(id).1.iter().any(|(_, value)| value.is_some()) || self.room_temperature_history(name).available() {
+                metrics.push(Metric::Temperature);
+            }
+            // Only configured rooms have daily energy history.
+            if !name.is_empty() {
+                for raw in &self.settings.ains {
+                    let key = crate::fritz::canonical_device_key(raw);
+                    if self.settings.device_group_assignments.get(&key).is_some_and(|group| group == name) {
+                        let metric = if self.settings.input_ains.contains(&crate::device::DeviceId::parse(raw)) {
+                            Metric::SolarEnergy
+                        } else { Metric::HomeEnergy };
+                        if !metrics.contains(&metric) { metrics.push(metric); }
+                    }
+                }
+            }
+            return metrics;
+        }
         let (_, values) = self.graph_device(id);
         let mut metrics = self.energy_ledger.device_metrics(id);
         for (metric, value) in values {
@@ -321,18 +357,47 @@ impl AppModel {
     fn graph_data(&self, id: &str, config: &DeviceGraph) -> Data {
         use chrono::Datelike;
         let (_, live) = self.graph_device(id);
-        let daily = config.metrics.first() == Some(&Metric::Energy);
+        let daily = config.metrics.first().is_some_and(|metric| metric.daily());
         let today = Local::now().date_naive();
         let count = crate::energy_ledger::TEMPERATURE_BUCKETS_PER_DAY * if config.long_range { 3 } else { 1 };
         let first = if daily { i64::from(today.num_days_from_ce()) - 6 } else { chrono::Utc::now().timestamp().div_euclid(300) - count as i64 + 1 };
         let convert = |metric, value: f64| if metric == Metric::Temperature { temperature_in_unit(value, &self.settings.temperature_unit) } else { value };
+        let group = device_graph::group_name(id);
+        let section = id == device_graph::DAILY_KEY || group.is_some();
+        let history = if daily && section {
+            if let Some(name) = group { self.menu_energy_cache.groups.read(name).unwrap_or_default() }
+            else { self.menu_energy_cache.daily.read("all").unwrap_or_default() }
+        } else { Vec::new() };
+        let (imports, exports) = if daily && id == device_graph::DAILY_KEY {
+            self.menu_energy_cache.flows.read("all").unwrap_or_default()
+        } else { Default::default() };
         let series = config.metrics.iter().map(|&metric| {
+            if daily && section {
+                let daily_metric = match metric {
+                    Metric::SolarEnergy => DailyMetric::Solar,
+                    Metric::HomeEnergy => DailyMetric::Home,
+                    Metric::GridEnergy => DailyMetric::Grid,
+                    Metric::SolarShare => DailyMetric::Ratio,
+                    Metric::SelfConsumption => DailyMetric::SelfConsumption,
+                    Metric::Independence => DailyMetric::Independence,
+                    _ => return Series { metric, samples: vec![None; 7], current: None, estimated: false },
+                };
+                let (samples, estimated) = daily_graphs::configurable_series(daily_metric, &history,
+                    Some(&imports), Some(&exports), today);
+                let current = samples.last().copied().flatten();
+                return Series { metric, samples, current, estimated };
+            }
             if daily {
                 let (samples, estimated) = self.energy_ledger.device_energy_series(id, today, self.settings.input_ains.contains(&crate::device::DeviceId::parse(id)));
                 let current = samples.last().copied().flatten();
                 return Series { metric, samples, current, estimated };
             }
-            let samples = self.energy_ledger.device_series(id, metric, first, count).into_iter().map(|value| value.map(|v| convert(metric, v))).collect();
+            let raw = if let Some(name) = group {
+                if metric == Metric::Temperature {
+                    self.energy_ledger.room_temperatures(name, &self.settings, chrono::Utc::now().timestamp(), count)
+                } else { vec![None; count] }
+            } else { self.energy_ledger.device_series(id, metric, first, count) };
+            let samples = raw.into_iter().map(|value| value.map(|v| convert(metric, v))).collect();
             let current = live.iter().find(|(m, _)| *m == metric).and_then(|(_, value)| *value).filter(|v| v.is_finite()).map(|v| convert(metric, v));
             Series { metric, samples, current, estimated: false }
         }).collect();
@@ -340,13 +405,20 @@ impl AppModel {
     }
 
     pub(super) fn open_device_graph(&mut self, raw_id: &str, index: Option<usize>) {
-        let id = crate::fritz::canonical_device_key(raw_id);
+        let id = device_graph::graph_key(raw_id);
         let config = if let Some(index) = index {
             self.settings.device_graphs.get(&id).and_then(|graphs| graphs.get(index)).cloned()
         } else { self.graph_metrics(&id).first().copied().map(DeviceGraph::new) };
         if let Some(config) = config {
             self.daily_graph = None;
-            self.settings.expanded_devices.insert(id.clone());
+            if id == device_graph::DAILY_KEY {
+                self.settings.collapsed_menu_sections.remove("daily-energy-history");
+            } else if let Some(name) = device_graph::group_name(&id) {
+                self.settings.collapsed_menu_sections.remove("temperatures");
+                self.settings.expanded_groups.insert(name.to_owned());
+            } else {
+                self.settings.expanded_devices.insert(id.clone());
+            }
             self.device_graph_editor = Some(Editor { id, index, config });
         }
     }
@@ -373,9 +445,9 @@ impl AppModel {
     }
 
     pub(super) fn device_graph_add_button(&self, id: &str) -> cosmic::Element<'static, Message> {
-        let id = crate::fritz::canonical_device_key(id);
+        let id = device_graph::graph_key(id);
         let label = crate::i18n::tr(&self.settings.language, "Add graph");
-        if self.energy_ledger.device_metrics(&id).is_empty() && self.graph_metrics(&id).is_empty() {
+        if self.graph_metrics(&id).is_empty() {
             return widget::Space::new().width(24).into();
         }
         widget::button::icon(widget::icon::from_name("list-add-symbolic").size(16))
@@ -384,7 +456,7 @@ impl AppModel {
     }
 
     pub(super) fn device_graph_previews(&self, raw_id: &str) -> Option<cosmic::Element<'static, Message>> {
-        let id = crate::fritz::canonical_device_key(raw_id);
+        let id = device_graph::graph_key(raw_id);
         let graphs = self.settings.device_graphs.get(&id)?;
         if graphs.is_empty() { return None; }
         let spacing = cosmic::theme::spacing();
