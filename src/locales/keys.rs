@@ -388,6 +388,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Tasmota password", "tasmota-password"),
     ("Tasmota username", "tasmota-username"),
     ("Temperature", "temperature"),
+    ("TEMPERATURE · LAST 24 HOURS", "temperature-last-24-hours"),
+    ("The line shows the average of available sensor readings in each five-minute interval over the last 24 hours, using current room assignments. Missing intervals remain gaps. History starts when temperature monitoring is updated.", "room-temperature-graph-explanation"),
     ("Temperature alerts", "temperature-alerts"),
     ("This is normal when no errors or configuration changes need reporting. The endpoint states above show whether each service has been checked.", "this-is-normal-when-no-errors-or-configuration-changes-need-reporting-the-endpoint-states-above-show-whether-each-service-has-been-checked"),
     ("This short setup will connect to your FRITZ!Box, discover compatible smart-home devices and optionally configure local weather. You can change everything later in Settings.", "this-short-setup-will-connect-to-your-fritz-box-discover-compatible-smart-home-devices-and-optionally-configure-local-weather-you-can-change-everything-later-in-settings"),
