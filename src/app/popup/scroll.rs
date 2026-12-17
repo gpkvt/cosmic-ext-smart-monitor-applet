@@ -15,24 +15,57 @@ const SNAP_DISTANCE: f32 = 48.0;
 const WHEEL_EASE_SECONDS: f32 = 0.09;
 const PIXEL_EASE_SECONDS: f32 = 0.035;
 const GESTURE_IDLE: Duration = Duration::from_millis(120);
+const WHEEL_SNAP_HOLD: Duration = Duration::from_millis(110);
 
-pub(super) fn smooth_wheel<'a>(content: impl Into<Element<'a, Message>>, section_indices: Vec<usize>, page: &'static str) -> Element<'a, Message> {
-    Element::new(SmoothWheel { content: content.into(), section_indices, page })
+// Paths are relative to the native scrollable's content layout. Only real
+// section boundaries are registered, never arbitrary rows of controls.
+pub(super) enum SnapPoint {
+    At(Vec<usize>),
+    Children(Vec<usize>),
+}
+
+/// Collect native column children and record section starts as they are built.
+#[derive(Default)]
+pub(super) struct SectionColumn<'a> {
+    children: Vec<Element<'a, Message>>,
+    sections: Vec<usize>,
+}
+
+impl<'a> SectionColumn<'a> {
+    pub(super) fn push(mut self, child: impl Into<Element<'a, Message>>) -> Self {
+        self.children.push(child.into());
+        self
+    }
+
+    pub(super) fn section(mut self, child: impl Into<Element<'a, Message>>) -> Self {
+        self.sections.push(self.children.len());
+        self.push(child)
+    }
+
+    pub(super) fn finish(self) -> (cosmic::widget::Column<'a, Message>, Vec<usize>) {
+        (cosmic::widget::Column::from_vec(self.children), self.sections)
+    }
+}
+
+pub(super) fn smooth_wheel<'a>(content: impl Into<Element<'a, Message>>, sections: Vec<SnapPoint>, page: String) -> Element<'a, Message> {
+    Element::new(SmoothWheel { content: content.into(), sections, page })
 }
 
 struct SmoothWheel<'a> {
     content: Element<'a, Message>,
-    section_indices: Vec<usize>,
-    page: &'static str,
+    sections: Vec<SnapPoint>,
+    page: String,
 }
 
 #[derive(Default)]
 struct Motion {
-    page: &'static str,
+    page: String,
     target: Option<f32>,
     last_frame: Option<Instant>,
-    // Pixel input is a continuous gesture, so snap only once it settles.
-    pixel_gesture: Option<(Instant, f32)>,
+    wheel_snap: Option<(Instant, f32)>,
+    // Keep unsnapped input separate so continuous gestures can escape a
+    // magnetic section boundary without accumulating against the snap point.
+    pixel_gesture: Option<(Instant, f32, f32)>,
 }
 
 // Query or change only the outer native scrollable. No descendant traversal
@@ -66,30 +99,40 @@ impl SmoothWheel<'_> {
     }
 
     fn snap_target(&self, layout: Layout<'_>, origin: f32, target: f32, maximum: f32, crossed: bool) -> f32 {
-        if self.section_indices.is_empty() || (target - origin).abs() < 1.0 {
+        if self.sections.is_empty() || (target - origin).abs() < 1.0 {
             return target;
         }
-        // Scrollable -> overview column -> list container -> section column.
-        // Indices are recorded when the visible overview is built, so they
-        // follow its actual order and current collapsed/expanded heights.
         let Some(content) = layout.children().next() else { return target; };
-        let Some(list) = content.children().next() else { return target; };
-        let Some(sections) = list.children().next() else { return target; };
         let direction = (target - origin).signum();
-        self.section_indices.iter().filter_map(|&index| sections.children().nth(index))
-            .map(|section| section.bounds().y - content.bounds().y)
-            .filter(|&anchor| anchor >= 0.0 && anchor <= maximum
+        let reference = if crossed { origin } else { target };
+        let mut nearest: Option<f32> = None;
+        let mut consider = |section: Layout<'_>| {
+            let anchor = section.bounds().y - content.bounds().y;
+            if anchor >= 0.0 && anchor <= maximum
                 && (anchor - origin) * direction > 2.0
                 && if crossed {
                     (anchor - target) * direction <= SNAP_DISTANCE
                 } else {
                     (anchor - target).abs() <= SNAP_DISTANCE
-                })
-            .min_by(|a, b| {
-                let reference = if crossed { origin } else { target };
-                (a - reference).abs().total_cmp(&(b - reference).abs())
-            })
-            .unwrap_or(target)
+                }
+                && nearest.is_none_or(|old| (anchor - reference).abs() < (old - reference).abs())
+            {
+                nearest = Some(anchor);
+            }
+        };
+        for point in &self.sections {
+            let path = match point {
+                SnapPoint::At(path) | SnapPoint::Children(path) => path,
+            };
+            let Some(section) = path.iter().try_fold(content, |node, &index| node.children().nth(index)) else {
+                continue;
+            };
+            match point {
+                SnapPoint::At(_) => consider(section),
+                SnapPoint::Children(_) => section.children().for_each(&mut consider),
+            }
+        }
+        nearest.unwrap_or(target)
     }
 }
 
@@ -98,7 +141,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
     fn size(&self) -> Size<Length> { self.content.as_widget().size() }
     fn size_hint(&self) -> Size<Length> { self.content.as_widget().size_hint() }
     fn tag(&self) -> widget::tree::Tag { widget::tree::Tag::of::<Motion>() }
-    fn state(&self) -> widget::tree::State { widget::tree::State::new(Motion { page: self.page, ..Default::default() }) }
+    fn state(&self) -> widget::tree::State { widget::tree::State::new(Motion { page: self.page.clone(), ..Default::default() }) }
     fn children(&self) -> Vec<Tree> { vec![Tree::new(self.content.as_widget())] }
     fn diff(&mut self, tree: &mut Tree) {
         // Iced's scrollable ID includes a freshly generated scrollbar ID.
@@ -106,7 +149,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         // across normal data and animation updates.
         let motion = tree.state.downcast_mut::<Motion>();
         if motion.page != self.page {
-            *motion = Motion { page: self.page, ..Default::default() };
+            *motion = Motion { page: self.page.clone(), ..Default::default() };
         }
         tree.children[0].diff(self.content.as_widget_mut());
     }
@@ -131,15 +174,15 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         // Direct manipulation must immediately stop any pending easing.
         if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(_) | Event::Keyboard(_)) {
-            *motion = Motion { page: self.page, ..Default::default() };
+            *motion = Motion { page: self.page.clone(), ..Default::default() };
         }
 
         if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
             && (motion.target.is_some() || motion.pixel_gesture.is_some()) {
             let position = self.position(native, layout, renderer, None);
-            if let Some((last_input, origin)) = motion.pixel_gesture {
+            if let Some((last_input, origin, raw_target)) = motion.pixel_gesture {
                 if now.saturating_duration_since(last_input) >= GESTURE_IDLE {
-                    let target = motion.target.unwrap_or(position.offset).clamp(0.0, position.maximum);
+                    let target = raw_target.clamp(0.0, position.maximum);
                     motion.target = Some(self.snap_target(layout, origin, target, position.maximum, false));
                     motion.pixel_gesture = None;
                 }
@@ -160,7 +203,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
             self.content.as_widget_mut().update(native, event, layout, cursor, renderer, clipboard, shell, viewport);
             if motion.target.is_some() {
                 shell.request_redraw();
-            } else if let Some((last_input, _)) = motion.pixel_gesture {
+            } else if let Some((last_input, _, _)) = motion.pixel_gesture {
                 shell.request_redraw_at(last_input + GESTURE_IDLE);
             }
             return;
@@ -180,16 +223,30 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                 if (after.offset - before.offset) * delta > 0.0 {
                     let origin = motion.target.filter(|target| (*target - before.offset) * delta > 0.0)
                         .unwrap_or(before.offset);
-                    let target = (origin + delta).clamp(0.0, after.maximum);
                     let target = if pixels {
-                        let gesture_origin = motion.pixel_gesture
-                            .filter(|(last, _)| now.saturating_duration_since(*last) < GESTURE_IDLE)
-                            .map_or(before.offset, |(_, origin)| origin);
-                        motion.pixel_gesture = Some((now, gesture_origin));
-                        target
+                        motion.wheel_snap = None;
+                        let (gesture_origin, raw_origin) = motion.pixel_gesture
+                            .filter(|(last, start, raw)| now.saturating_duration_since(*last) < GESTURE_IDLE
+                                && (*raw - *start) * delta >= 0.0)
+                            .map_or((before.offset, before.offset), |(_, start, raw)| (start, raw));
+                        let raw_target = (raw_origin + delta).clamp(0.0, after.maximum);
+                        motion.pixel_gesture = Some((now, gesture_origin, raw_target));
+                        self.snap_target(layout, gesture_origin, raw_target, after.maximum, false)
                     } else {
                         motion.pixel_gesture = None;
-                        self.snap_target(layout, origin, target, after.maximum, true)
+                        let held = motion.wheel_snap.is_some_and(|(started, direction)| {
+                            now.saturating_duration_since(started) < WHEEL_SNAP_HOLD
+                                && direction * delta > 0.0
+                        });
+                        if held {
+                            origin
+                        } else {
+                            let raw_target = (origin + delta).clamp(0.0, after.maximum);
+                            let snapped = self.snap_target(layout, origin, raw_target, after.maximum, true);
+                            motion.wheel_snap = ((snapped - raw_target).abs() > 0.5)
+                                .then_some((now, delta.signum()));
+                            snapped
+                        }
                     };
                     // A small immediate response avoids lag; ease the rest.
                     let initial = before.offset + (after.offset - before.offset) * if pixels { 0.65 } else { 0.2 };
