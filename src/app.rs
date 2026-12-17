@@ -1160,12 +1160,17 @@ impl cosmic::Application for AppModel {
                 retention_task = Some(self.handle_message(Message::CommitDailyEnergyRetention));
             }
         }
+        let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok());
         let task = self.handle_message(message);
+        if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
+        if fresh_power && !self.readings.is_empty() && self.error.is_none() {
+            self.observe_device_graph_values(crate::device_graph::CURRENT_POWER_KEY,
+                crate::device_graph::power_values(self.live.power));
+        }
         if std::mem::take(&mut self.temperature_history_dirty) {
             self.energy_ledger.prune_device_samples(chrono::Utc::now().timestamp());
             self.energy_ledger.queue_save();
         }
-        if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
         if publish_metrics { self.publish_metrics(); }
         if let Some(retention_task) = retention_task {
             Task::batch([retention_task, task])

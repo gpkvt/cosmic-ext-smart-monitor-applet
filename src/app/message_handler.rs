@@ -548,8 +548,8 @@ impl AppModel {
                             }
                             self.readings = readings;
                             self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes, &self.settings.input_ains);
-                            self.energy_ledger.queue_save();
-                            self.temperature_history_dirty = false;
+                            // Persist once after the derived power sample has been recorded.
+                            self.temperature_history_dirty = true;
                             // Recalculate from this new ledger snapshot, not from
                             // the previous polling cycle. Discard in-flight older
                             // results without clearing the last visible totals.

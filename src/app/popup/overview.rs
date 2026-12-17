@@ -387,7 +387,12 @@ impl AppModel {
 
                 );
 
-                menu_cards.push(("0-summary".to_string(), summary_card));
+                let mut summary = widget::Column::new().width(cosmic::iced::Length::Fill)
+                    .push(summary_card);
+                if let Some(graphs) = self.device_graph_previews(crate::device_graph::CURRENT_POWER_KEY) {
+                    summary = summary.push(graphs);
+                }
+                menu_cards.push(("0-summary".to_string(), summary.into()));
             }
             if let Some(weather_card) = weather_menu_card.take() {
                 menu_cards.push(("1-weather".to_string(), weather_card));
@@ -1228,6 +1233,9 @@ impl AppModel {
                     &self.settings.collapsed_menu_sections,
                     grid_import.as_ref().filter(|_| self.settings.solar_uncompensated_export),
                     cache,
+                    self.device_graph_add_button(crate::device_graph::POWER_OVERVIEW_KEY),
+                    if self.settings.collapsed_menu_sections.contains("total-power-overview") { None }
+                    else { self.device_graph_previews(crate::device_graph::POWER_OVERVIEW_KEY) },
                 ));
             }
             if show_history {
@@ -1547,14 +1555,18 @@ impl AppModel {
                 } else {
                     heading_row
                 };
+                let heading = popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into()));
+                let heading = if section.0 == "summary" {
+                    widget::Row::new().align_y(cosmic::iced::Alignment::Center)
+                        .width(cosmic::iced::Length::Fill)
+                        .push(widget::container(self.device_graph_add_button(crate::device_graph::CURRENT_POWER_KEY))
+                            .padding([0, 0, 0, spacing.space_xxxs]))
+                        .push(heading).into()
+                } else { heading };
                 let mut section_column = widget::Column::new()
                     .spacing(0)
                     .width(cosmic::iced::Length::Fill)
-                    .push(popup_section_heading(
-                        heading_row,
-                        collapsed,
-                        Message::ToggleMenuSection(section.0.into()),
-                    ));
+                    .push(heading);
                 if !collapsed {
                     section_column = section_column.push(card);
                 }

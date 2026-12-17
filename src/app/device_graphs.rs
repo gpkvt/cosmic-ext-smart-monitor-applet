@@ -290,6 +290,13 @@ impl AppModel {
         if id == device_graph::DAILY_KEY {
             return (crate::i18n::tr(&self.settings.language, "DAILY ENERGY · LAST 7 DAYS").to_owned(), Vec::new());
         }
+        if device_graph::power_section(id) {
+            let title = if id == device_graph::CURRENT_POWER_KEY { "CURRENT POWER" }
+                else if crate::energy::has_input_device(&self.settings) { "HOUSEHOLD CONSUMPTION & SOLAR" }
+                else { "HOUSEHOLD CONSUMPTION" };
+            return (crate::i18n::tr(&self.settings.language, title).to_owned(),
+                device_graph::power_values(self.live.power));
+        }
         if let Some(name) = device_graph::group_name(id) {
             let temperature = self.live.groups.iter().find(|group| group.name == name)
                 .map(|group| group.totals.temperature_c).filter(|value| value.is_finite());
@@ -317,6 +324,15 @@ impl AppModel {
     }
 
     fn graph_metrics(&self, id: &str) -> Vec<Metric> {
+        if device_graph::power_section(id) {
+            let mut metrics = vec![Metric::HomePower, Metric::HomeEnergy];
+            if crate::energy::has_input_device(&self.settings) {
+                metrics.extend([Metric::SolarPower, Metric::GridImportPower, Metric::GridExportPower,
+                    Metric::SelfConsumedPower, Metric::SolarEnergy, Metric::GridEnergy,
+                    Metric::SelfConsumption, Metric::Independence]);
+            }
+            return metrics;
+        }
         if id == device_graph::DAILY_KEY {
             let mut metrics = vec![Metric::HomeEnergy];
             if crate::energy::has_input_device(&self.settings) {
@@ -367,12 +383,12 @@ impl AppModel {
         let first = if daily { i64::from(today.num_days_from_ce()) - 6 } else { chrono::Utc::now().timestamp().div_euclid(300) - count as i64 + 1 };
         let convert = |metric, value: f64| if metric == Metric::Temperature { temperature_in_unit(value, &self.settings.temperature_unit) } else { value };
         let group = device_graph::group_name(id);
-        let section = id == device_graph::DAILY_KEY || group.is_some();
+        let section = id == device_graph::DAILY_KEY || device_graph::power_section(id) || group.is_some();
         let history = if daily && section {
             if let Some(name) = group { self.menu_energy_cache.groups.read(name).unwrap_or_default() }
             else { self.menu_energy_cache.daily.read("all").unwrap_or_default() }
         } else { Vec::new() };
-        let (imports, exports) = if daily && id == device_graph::DAILY_KEY {
+        let (imports, exports) = if daily && (id == device_graph::DAILY_KEY || device_graph::power_section(id)) {
             self.menu_energy_cache.flows.read("all").unwrap_or_default()
         } else { Default::default() };
         let series = config.metrics.iter().map(|&metric| {
@@ -400,7 +416,10 @@ impl AppModel {
                 if metric == Metric::Temperature {
                     self.energy_ledger.room_temperatures(name, &self.settings, chrono::Utc::now().timestamp(), count)
                 } else { vec![None; count] }
-            } else { self.energy_ledger.device_series(id, metric, first, count) };
+            } else {
+                let history_id = if device_graph::power_section(id) { device_graph::CURRENT_POWER_KEY } else { id };
+                self.energy_ledger.device_series(history_id, metric, first, count)
+            };
             let samples = raw.into_iter().map(|value| value.map(|v| convert(metric, v))).collect();
             let current = live.iter().find(|(m, _)| *m == metric).and_then(|(_, value)| *value).filter(|v| v.is_finite()).map(|v| convert(metric, v));
             Series { metric, samples, current, estimated: false }
@@ -417,6 +436,10 @@ impl AppModel {
             self.daily_graph = None;
             if id == device_graph::DAILY_KEY {
                 self.settings.collapsed_menu_sections.remove("daily-energy-history");
+            } else if id == device_graph::CURRENT_POWER_KEY {
+                self.settings.collapsed_menu_sections.remove("summary");
+            } else if id == device_graph::POWER_OVERVIEW_KEY {
+                self.settings.collapsed_menu_sections.remove("total-power-overview");
             } else if let Some(name) = device_graph::group_name(&id) {
                 self.settings.collapsed_menu_sections.remove("temperatures");
                 self.settings.expanded_groups.insert(name.to_owned());
