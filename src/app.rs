@@ -135,6 +135,8 @@ pub struct AppModel {
     device_diagnostics: HashMap<String, String>,
     fritz_diagnostic_error: Option<String>,
     tasmota_diagnostic_error: Option<String>,
+    tasmota_discovering: bool,
+    tasmota_discovery_status: Option<String>,
 }
 
 /// Settings sliders share keyboard adjustment without replacing the native widget.
@@ -245,6 +247,8 @@ pub enum Message {
     ForecastRefreshIntervalChanged(u16),
     RouterInfoRefreshIntervalChanged(u16),
     DiscoverDevices,
+    DiscoverTasmota,
+    TasmotaDiscovered(Result<Vec<crate::tasmota::TasmotaDevice>, String>),
     DevicesLoaded(Result<Vec<FritzDevice>, String>),
     RemoveDevice(String),
     RemoveInactiveDevices,

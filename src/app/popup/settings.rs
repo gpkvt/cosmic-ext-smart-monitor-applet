@@ -777,7 +777,7 @@ impl AppModel {
                     .toggler(self.settings.solar_uncompensated_export, Message::SolarUncompensatedExportChanged));
             }
             content = content.section(preferences.add(widget::settings::item::builder(tr("Scan the local subnet"))
-                .description(tr("Also probe the FRITZ!Box /24 network after mDNS discovery. Disable this for mDNS-only discovery or networks where subnet scans are undesirable."))
+                .description(tr("Also scan the FRITZ!Box /24 network every 15 minutes while Tasmota devices are monitored, and during discovery and recovery."))
                 .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged)));
             content = content.push(action_button(
                 "view-refresh-symbolic",
@@ -1241,9 +1241,21 @@ impl AppModel {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.fritz_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0 || self.fritzbox_system_info.is_some());
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
-                if provider == "Tasmota" && selected > 0 {
-                    let (detail, ok) = status(self.refresh_started_at.is_some(), self.tasmota_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0);
-                    content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                if provider == "Tasmota" {
+                    if selected > 0 {
+                        let (detail, ok) = status(self.refresh_started_at.is_some(), self.tasmota_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0);
+                        content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                    }
+                    let available = !self.tasmota_discovering && !self.devices_loading
+                        && self.refresh_started_at.is_none() && self.pending_power_targets.is_empty();
+                    content = content.push(widget::settings::item::builder(tr("Scan the local subnet"))
+                        .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged));
+                    content = content.push(widget::button::standard(tr("Find Tasmota devices"))
+                        .leading_icon(widget::icon::from_name("view-refresh-symbolic"))
+                        .on_press_maybe(available.then_some(Message::DiscoverTasmota)));
+                    if let Some(detail) = &self.tasmota_discovery_status {
+                        content = content.push(widget::text::caption(detail.clone()));
+                    }
                 }
                 if selected > 0 {
                     content = content.push(readings_button(provider));

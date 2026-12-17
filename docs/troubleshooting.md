@@ -5,6 +5,7 @@
 | Applet missing from panel settings | Confirm the desktop entry is in `/usr/share/applications`; reopen COSMIC Settings or relog |
 | Applet disappears after loading | Reinstall **both** the binary and desktop entry; an old `X-CosmicHoverPopup` entry can cause unexpected synthetic hover clicks |
 | FRITZ!Box connection error | Check URL, authorized Smart Home account, certificate hostname and configured CA |
+| Tasmota devices missing | Open Settings → Diagnostics → Tasmota → Find Tasmota devices. This enables subnet scanning, refreshes cached addresses and reloads readings without changing device selections. With subnet scanning enabled, monitored Tasmota devices are rediscovered on startup and approximately every 15 minutes during normal refreshes; missing devices trigger faster recovery attempts. The scan covers the private /24 of the configured FRITZ!Box address. |
 | Missing wattage or temperature | Check whether the physical device exposes that measurement; missing is not zero |
 | Hue bridge not found | Rescan via mDNS or enter its private IP; press the bridge link button during pairing |
 | Netatmo readings missing | Verify Internet connectivity and OAuth `read_station` scope |
