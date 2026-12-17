@@ -26,6 +26,8 @@ The heatmap uses retained daily energy records, including native counters where 
 
 Create named groups in Settings → Groups / Rooms and assign devices. The popup shows summed available power and average environmental measurements. Expand a group to view its members. A `~` marks a potentially incomplete power total. Groups do not change the global energy calculations.
 
+Groups containing Hue lights have a light switch beside the room name, whether expanded or collapsed. If any reachable light is on, the switch turns the reachable lights off; otherwise it turns them on. Unavailable lights and other device types are not switched. The same control is available for the Unassigned group. Individual light controls remain in Devices.
+
 Expand a room to see its available seven-day consumption and solar generation graphs below its members. Click a preview for a detailed view. Where both graphs are available, use the arrows to reorder them independently for each room or group. Historical energy uses current group assignments and meter relationships; unavailable metrics are omitted. Environmental readings are live values, not historical graphs.
 
 ## Device relationships
