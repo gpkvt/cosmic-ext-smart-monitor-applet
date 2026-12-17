@@ -503,8 +503,8 @@ impl AppModel {
                         .spacing(spacing.space_xs)
                         .width(cosmic::iced::Length::Fill)
                         .align_y(cosmic::iced::Alignment::Center)
-                        .push(device_heading_button)
                         .push(self.device_graph_add_button(&reading.ain))
+                        .push(device_heading_button)
                         .push(
                             widget::text::body(keep_value_unit_together(
                                 watts.map(|value| format!("{value} W")).unwrap_or_else(|| "— W".to_string()),
@@ -608,6 +608,7 @@ impl AppModel {
                                 .spacing(spacing.space_xs)
                                 .width(cosmic::iced::Length::Fill)
                                 .align_y(cosmic::iced::Alignment::Center)
+                                .push(self.device_graph_add_button(&device.ain))
                                 .push(
                                     widget::button::custom(
                             widget::Row::new()
@@ -627,7 +628,6 @@ impl AppModel {
                                         .on_press(Message::ToggleDeviceDetails(device.ain.clone()))
                                         .width(cosmic::iced::Length::Fill),
                                 )
-                                .push(self.device_graph_add_button(&device.ain))
                                 .push(
                                     widget::text::body("— W")
                                         .width(cosmic::iced::Length::Fixed(76.0))
@@ -701,6 +701,7 @@ impl AppModel {
                         .spacing(spacing.space_xs)
                         .width(cosmic::iced::Length::Fill)
                         .align_y(cosmic::iced::Alignment::Center)
+                        .push(self.device_graph_add_button(&device_key))
                         .push(
                             widget::button::custom(
                                 widget::Row::new()
@@ -727,7 +728,6 @@ impl AppModel {
                             .width(cosmic::iced::Length::Fill)
                             .class(cosmic::theme::Button::Text),
                         )
-                        .push(self.device_graph_add_button(&device_key))
                         .push(
                             widget::text::body("—")
                                 .width(cosmic::iced::Length::Fixed(76.0))
@@ -819,6 +819,7 @@ impl AppModel {
                         .spacing(spacing.space_xs)
                         .width(cosmic::iced::Length::Fill)
                         .align_y(cosmic::iced::Alignment::Center)
+                        .push(self.device_graph_add_button(&device_key))
                         .push(
                             widget::button::custom(
                                 widget::Row::new()
@@ -845,7 +846,6 @@ impl AppModel {
                             .width(cosmic::iced::Length::Fill)
                             .class(cosmic::theme::Button::Text),
                         )
-                        .push(self.device_graph_add_button(&device_key))
                         .push(
                             widget::text::body("—")
                                 .width(cosmic::iced::Length::Fixed(76.0))
@@ -909,6 +909,7 @@ impl AppModel {
                         .spacing(spacing.space_xs)
                         .width(cosmic::iced::Length::Fill)
                         .align_y(cosmic::iced::Alignment::Center)
+                        .push(self.device_graph_add_button(&id))
                         .push(widget::button::custom(widget::Row::new()
                             .spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
                             .push(widget::Column::new().spacing(spacing.space_xxxs).width(cosmic::iced::Length::Fill)
@@ -918,7 +919,6 @@ impl AppModel {
                             .on_press(Message::ToggleDeviceDetails(id.clone()))
                             .padding([spacing.space_xs, spacing.space_s])
                             .width(cosmic::iced::Length::Fill).class(cosmic::theme::Button::Text))
-                        .push(self.device_graph_add_button(&id))
                         .push(widget::text::body("—").width(cosmic::iced::Length::Fixed(76.0)).align_x(cosmic::iced::Alignment::End))
                         .push(widget::text::body(keep_value_unit_together(temperature)).width(cosmic::iced::Length::Fixed(90.0)).align_x(cosmic::iced::Alignment::End))
                         .push(widget::Space::new().width(device_toggle_column_width()));
@@ -968,6 +968,7 @@ impl AppModel {
                         .spacing(spacing.space_xs)
                         .width(cosmic::iced::Length::Fill)
                         .align_y(cosmic::iced::Alignment::Center)
+                        .push(self.device_graph_add_button(&id))
                         .push(
                             widget::button::custom(
                                 widget::Row::new()
@@ -996,7 +997,6 @@ impl AppModel {
                             .width(cosmic::iced::Length::Fill)
                             .class(cosmic::theme::Button::Text),
                         )
-                        .push(self.device_graph_add_button(&id))
                         .push(
                             widget::text::body("—")
                                 .width(cosmic::iced::Length::Fixed(76.0))
@@ -1124,9 +1124,11 @@ impl AppModel {
                                     .class(cosmic::theme::Button::Text)
                                     .on_press(Message::ToggleGroup(group.name.clone()))
                             };
+                            let graph_key = crate::device_graph::group_key(&group.name);
                             let mut room_row = widget::Row::new().spacing(0)
                                 .align_y(cosmic::iced::Alignment::Center)
-                                .width(cosmic::iced::Length::Fill);
+                                .width(cosmic::iced::Length::Fill)
+                                .push(self.device_graph_add_button(&graph_key));
                             if group.hue_lights.is_empty() {
                                 let mut content = widget::Row::new().spacing(0)
                                     .align_y(cosmic::iced::Alignment::Center)
@@ -1169,8 +1171,6 @@ impl AppModel {
                                     .push(toggle)
                                     .push(disclosure(values, cosmic::iced::Length::Fill));
                             }
-                            let graph_key = crate::device_graph::group_key(&group.name);
-                            room_row = room_row.push(self.device_graph_add_button(&graph_key));
                             rows = rows.section(widget::container(room_row)
                                 .width(cosmic::iced::Length::Fill)
                                 .padding([0, spacing.space_s, 0, 0]));
@@ -1179,7 +1179,7 @@ impl AppModel {
                                     let entry = &self.live.entries[index];
                                     let mut row = widget::Row::new().spacing(spacing.space_xs)
                                         .align_y(cosmic::iced::Alignment::Center)
-                                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(22.0)))
+                                        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(46.0)))
                                         .push(widget::text::body(entry.name.clone()).width(cosmic::iced::Length::Fill));
                                     for value in metrics(entry, false) {
                                         row = row.push(widget::text::body(value)
