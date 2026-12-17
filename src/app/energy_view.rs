@@ -1,5 +1,5 @@
 use super::{Message, keep_value_unit_together};
-use super::widgets::{popup_section_heading, compact_popup_section_heading};
+use super::widgets::{popup_section_heading, compact_popup_section_heading, device_detail_grid};
 use super::cache::{DailyEnergy, MenuEnergyCache};
 use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
@@ -28,28 +28,18 @@ pub(super) fn menu_energy_values(
     yesterday_wh: Option<f64>,
     today_wh: Option<f64>,
 ) -> cosmic::Element<'static, Message> {
-    let value_row = |label: &'static str, value: Option<f64>, unit: &'static str| {
+    let metric = |label: &'static str, value: Option<f64>, unit: &'static str| {
         let display = value
             .filter(|value| value.is_finite())
             .map(|value| format!("{value:.0} {unit}"))
             .unwrap_or_else(|| format!("— {unit}"));
-        widget::Row::new()
-            .spacing(8)
-            .align_y(cosmic::iced::Alignment::Center)
-            .push(widget::text::caption(crate::i18n::tr(language, label)).width(cosmic::iced::Length::Fill))
-            .push(
-                widget::text::title3(keep_value_unit_together(display))
-                    .width(cosmic::iced::Length::Fixed(92.0))
-                    .align_x(cosmic::iced::Alignment::End),
-            )
+        (crate::i18n::tr(language, label).to_string(), keep_value_unit_together(display))
     };
-    widget::Column::new()
-        .spacing(4)
-        .width(cosmic::iced::Length::Fill)
-        .push(value_row("CURRENT", current_power_w, "W"))
-        .push(value_row("Y'DAY", yesterday_wh, "Wh"))
-        .push(value_row("TODAY", today_wh, "Wh"))
-        .into()
+    device_detail_grid(vec![
+        metric("CURRENT", current_power_w, "W"),
+        metric("Y'DAY", yesterday_wh, "Wh"),
+        metric("TODAY", today_wh, "Wh"),
+    ])
 }
 
 fn menu_power_flow_summary(
