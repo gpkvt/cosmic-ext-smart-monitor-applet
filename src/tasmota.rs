@@ -436,6 +436,11 @@ pub async fn discover_devices(
     .await
 }
 
+const PERIODIC_SUBNET_SCAN_INTERVAL: Duration = Duration::from_secs(15 * 60);
+static LAST_DISCOVERY: Mutex<Option<Instant>> = Mutex::new(None);
+static LAST_SUBNET_SCAN: Mutex<Option<Instant>> = Mutex::new(None);
+static DISCOVERY_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn discover_devices_with_options(
     username: String,
     password: String,
@@ -443,6 +448,11 @@ async fn discover_devices_with_options(
     scan_subnet: bool,
     mdns_duration: Duration,
 ) -> Result<Vec<TasmotaDevice>, String> {
+    let _guard = DISCOVERY_GATE.lock().await;
+    *LAST_DISCOVERY.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+    if scan_subnet {
+        *LAST_SUBNET_SCAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+    }
     crate::diagnostics::info(format!(
         "Tasmota discovery started (mDNS seconds: {}, subnet scan: {})",
         mdns_duration.as_secs(),
@@ -666,20 +676,25 @@ pub async fn refresh_addresses_for_recovery(
     scan_subnet: bool,
     manual: bool,
 ) -> Result<Vec<TasmotaDevice>, String> {
-    static LAST_RECOVERY_SCAN: LazyLock<Mutex<Option<Instant>>> =
-        LazyLock::new(|| Mutex::new(None));
+    if !manual && LAST_DISCOVERY.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some_and(|time| time.elapsed() < Duration::from_secs(60))
     {
-        let mut last = LAST_RECOVERY_SCAN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !manual && last.is_some_and(|time| time.elapsed() < Duration::from_secs(60)) {
-            return Ok(Vec::new());
-        }
-        *last = Some(Instant::now());
+        return Ok(Vec::new());
     }
     discover_devices_with_options(
         username, password, fritzbox_url, scan_subnet, Duration::from_secs(2),
     ).await
+}
+
+/// Run a periodic scan even when every selected device is reachable.
+pub async fn refresh_subnet_if_due(username: String, password: String, fritzbox_url: String) -> Result<(), String> {
+    if LAST_SUBNET_SCAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some_and(|time| time.elapsed() < PERIODIC_SUBNET_SCAN_INTERVAL)
+    {
+        return Ok(());
+    }
+    discover_devices_with_options(username, password, fritzbox_url, true, Duration::from_secs(2)).await?;
+    Ok(())
 }
 
 pub async fn set_power(
