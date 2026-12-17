@@ -1085,7 +1085,9 @@ impl AppModel {
                                 .class(cosmic::theme::Button::Text)
                                 .on_press(Message::ToggleGroup(group.name.clone()));
                             if group.hue_lights.is_empty() {
-                                rows = rows.section(disclosure);
+                                rows = rows.section(widget::container(disclosure)
+                                    .width(cosmic::iced::Length::Fill)
+                                    .padding([0, spacing.space_s, 0, 0]));
                             } else {
                                 let lights = group.hue_lights.iter()
                                     .filter_map(|&index| self.hue_lights.get(index))
@@ -1103,6 +1105,7 @@ impl AppModel {
                                 });
                                 let toggle = widget::button::icon(super::super::widgets::room_light_icon(on))
                                     .extra_small()
+                                    .padding([spacing.space_xxs, 0, spacing.space_xxs, spacing.space_xxs])
                                     .name(label)
                                     .tooltip(label)
                                     .on_press_maybe(enabled.then(|| Message::SetGroupLightsPower(group.name.clone(), !on)));
@@ -1124,13 +1127,17 @@ impl AppModel {
                                             .width(cosmic::iced::Length::Fixed(68.0))
                                             .align_x(cosmic::iced::Alignment::End));
                                     }
-                                    rows = rows.push(row);
+                                    rows = rows.push(widget::container(row)
+                                        .width(cosmic::iced::Length::Fill)
+                                        .padding([0, spacing.space_s, 0, 0]));
                                 }
                                 if let Some(history) = cache.groups.read(&group.name) {
                                     if let Some(previews) = super::super::daily_graphs::group_previews(
                                         &self.settings, &group.name, &history, today,
                                     ) {
-                                        rows = rows.section(previews);
+                                        rows = rows.section(widget::container(previews)
+                                            .width(cosmic::iced::Length::Fill)
+                                            .padding([0, spacing.space_s, 0, 0]));
                                     }
                                 }
                             }
@@ -1140,7 +1147,7 @@ impl AppModel {
                     room_sections = indices;
                     menu_cards.push(("temperatures".into(), rows.spacing(spacing.space_xxs)
                         .width(cosmic::iced::Length::Fill)
-                        .padding([spacing.space_xxs, spacing.space_xxs, spacing.space_xxs, spacing.space_s]).into()));
+                        .padding([spacing.space_xxs, 0, spacing.space_xxs, spacing.space_s]).into()));
                 }
             }
             if show_overview {
