@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_sort_header, device_toggle_column_width, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_toggle_column_width, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -867,15 +867,18 @@ impl AppModel {
                         .list_item_padding([0, 0])
                         .add(heading);
                     if expanded {
+                        let tr = |key| crate::i18n::tr(&self.settings.language, key);
+                        let mut metrics = vec![(tr("Motion").to_string(), motion.to_string())];
+                        if sensor.reachable && sensor.illuminance_lux.is_some() {
+                            metrics.push((tr("Illuminance").to_string(), lux));
+                        }
                         let details = widget::Column::new()
-                            .spacing(spacing.space_s)
+                            .spacing(spacing.space_xs)
                             .width(cosmic::iced::Length::Fill)
-                            .push(widget::text::caption(format!("{} · {motion}", crate::i18n::tr(&self.settings.language, "Motion"))))
-                            .push(widget::text::caption(format!("{} · {lux}", crate::i18n::tr(&self.settings.language, "Illuminance"))))
+                            .push(device_detail_grid(metrics))
                             .push(widget::text::caption(
-                                format!("Hue Bridge · {} · {}", crate::i18n::tr(&self.settings.language, "Sensor"), crate::i18n::tr(&self.settings.language, "No measured W or power history")),
-                            ))
-                            ;
+                                format!("Hue Bridge · {} · {}", tr("Sensor"), tr("No measured W or power history")),
+                            ));
                         card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
                     }
                     if expanded {
@@ -930,20 +933,24 @@ impl AppModel {
                     let mut card = widget::list::list_column().style(cosmic::theme::Container::Transparent)
                         .list_item_padding([0, 0]).add(heading);
                     if expanded {
+                        let mut metrics = Vec::new();
+                        if let Some(online) = camera.online {
+                            metrics.push((tr("Connection").to_string(), tr(if online { "Online" } else { "Offline" }).to_string()));
+                        }
+                        if let Some(low) = camera.battery_low {
+                            metrics.push((tr("Battery").to_string(), tr(if low { "Low" } else { "OK" }).to_string()));
+                        }
+                        if let Some(voltage) = camera.battery_voltage {
+                            metrics.push((tr("Battery voltage").to_string(), format!("{voltage:.2} V")));
+                        }
+                        if let Some(enabled) = camera.motion_enabled {
+                            metrics.push((tr("Motion detection").to_string(), tr(if enabled { "Enabled" } else { "Disabled" }).to_string()));
+                        }
                         let mut details = widget::Column::new().spacing(spacing.space_xs)
                             .width(cosmic::iced::Length::Fill)
                             .push(widget::text::caption(tr("Last reported cloud readings")));
-                        if let Some(online) = camera.online {
-                            details = details.push(widget::text::caption(format!("{}: {}", tr("Connection"), tr(if online { "Online" } else { "Offline" }))));
-                        }
-                        if let Some(low) = camera.battery_low {
-                            details = details.push(widget::text::caption(format!("{}: {}", tr("Battery"), tr(if low { "Low" } else { "OK" }))));
-                        }
-                        if let Some(voltage) = camera.battery_voltage {
-                            details = details.push(widget::text::caption(format!("{}: {voltage:.2} V", tr("Battery voltage"))));
-                        }
-                        if let Some(enabled) = camera.motion_enabled {
-                            details = details.push(widget::text::caption(format!("{}: {}", tr("Motion detection"), tr(if enabled { "Enabled" } else { "Disabled" }))));
+                        if !metrics.is_empty() {
+                            details = details.push(device_detail_grid(metrics));
                         }
                         card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
                     }
@@ -1018,28 +1025,32 @@ impl AppModel {
                         .list_item_padding([0, 0])
                         .add(heading);
                     if expanded {
-                        let fmt = |v: Option<f64>, unit: &str| -> String {
-                            v.map(|value| format!("{value:.1} {unit}"))
-                                .unwrap_or_else(|| "—".into())
-                        };
+                        let tr = |key| crate::i18n::tr(&self.settings.language, key);
+                        let mut metrics: Vec<_> = [
+                            (tr("Humidity"), sensor.humidity_percent, "%"),
+                            ("CO₂", sensor.co2_ppm, "ppm"),
+                            (tr("Pressure"), sensor.pressure_hpa, "hPa"),
+                            (tr("Noise"), sensor.noise_db, "dB"),
+                            (tr("Rain"), sensor.rain_mm, "mm"),
+                            (tr("Wind"), sensor.wind_kmh, "km/h"),
+                        ].into_iter().filter_map(|(label, value, unit)| {
+                            value.map(|value| (label.to_string(), format!("{value:.1} {unit}")))
+                        }).collect();
+                        if let Some(percent) = sensor.battery_percent {
+                            metrics.push((tr("Battery").to_string(), format!("{percent:.0}%")));
+                        }
                         let mut details = widget::Column::new()
                             .spacing(spacing.space_xs)
                             .width(cosmic::iced::Length::Fill)
                             .push(widget::text::caption(if sensor.reachable {
-                                format!("Netatmo · {} · {}", crate::i18n::tr(&self.settings.language, "Weather Station"), crate::i18n::tr(&self.settings.language, "Live read-only measurements"))
+                                format!("Netatmo · {} · {}", tr("Weather Station"), tr("Live read-only measurements"))
                             } else {
-                                format!("Netatmo · {} · {}", crate::i18n::tr(&self.settings.language, "Weather Station"), crate::i18n::tr(&self.settings.language, "Offline or stale data"))
-                            }))
-                            .push(widget::text::caption(format!("{} · {}", crate::i18n::tr(&self.settings.language, "Humidity"), fmt(sensor.humidity_percent, "%"))))
-                            .push(widget::text::caption(format!("CO₂ · {}", fmt(sensor.co2_ppm, "ppm"))))
-                            .push(widget::text::caption(format!("{} · {}", crate::i18n::tr(&self.settings.language, "Pressure"), fmt(sensor.pressure_hpa, "hPa"))))
-                            .push(widget::text::caption(format!("{} · {}", crate::i18n::tr(&self.settings.language, "Noise"), fmt(sensor.noise_db, "dB"))))
-                            .push(widget::text::caption(format!("{} · {}", crate::i18n::tr(&self.settings.language, "Rain"), fmt(sensor.rain_mm, "mm"))))
-                            .push(widget::text::caption(format!("{} · {}", crate::i18n::tr(&self.settings.language, "Wind"), fmt(sensor.wind_kmh, "km/h"))))
-                            .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "No measured W or power history")));
-                        if let Some(percent) = sensor.battery_percent {
-                            details = details.push(widget::text::caption(format!("{}: {percent:.0}%", crate::i18n::tr(&self.settings.language, "Battery"))));
+                                format!("Netatmo · {} · {}", tr("Weather Station"), tr("Offline or stale data"))
+                            }));
+                        if !metrics.is_empty() {
+                            details = details.push(device_detail_grid(metrics));
                         }
+                        details = details.push(widget::text::caption(tr("No measured W or power history")));
                         card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
                     }
                     if expanded {
