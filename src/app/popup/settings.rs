@@ -1241,9 +1241,19 @@ impl AppModel {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.fritz_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0 || self.fritzbox_system_info.is_some());
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
-                if provider == "Tasmota" && selected > 0 {
-                    let (detail, ok) = status(self.refresh_started_at.is_some(), self.tasmota_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0);
-                    content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                if provider == "Tasmota" {
+                    if selected > 0 {
+                        let (detail, ok) = status(self.refresh_started_at.is_some(), self.tasmota_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0);
+                        content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                    }
+                    let available = !self.tasmota_discovering && !self.devices_loading
+                        && self.refresh_started_at.is_none() && self.pending_power_targets.is_empty();
+                    content = content.push(widget::button::standard(tr("Find Tasmota devices"))
+                        .leading_icon(widget::icon::from_name("view-refresh-symbolic"))
+                        .on_press_maybe(available.then_some(Message::DiscoverTasmota)));
+                    if let Some(detail) = &self.tasmota_discovery_status {
+                        content = content.push(widget::text::caption(detail.clone()));
+                    }
                 }
                 if selected > 0 {
                     content = content.push(readings_button(provider));
