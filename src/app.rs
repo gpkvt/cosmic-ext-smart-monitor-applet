@@ -69,6 +69,7 @@ pub struct AppModel {
     hue_discovery_note: Option<String>,
     hue_pending: HashSet<String>,
     hue_room_press: Option<(String, Instant)>,
+    hue_last_room_scene: HashMap<String, String>,
     hue_next_refresh_at: Option<Instant>,
     forecast_next_refresh_at: Option<Instant>,
     blink_cameras: Vec<crate::blink::BlinkCamera>,
@@ -201,6 +202,7 @@ pub enum Message {
     RoomLightReleased(String),
     SetGroupLightsPower(String, bool),
     CycleGroupLightScene(String),
+    HueSceneCycleFinished(String, Vec<String>, Result<String, String>, Result<HueSnapshot, String>),
     HueGroupSwitchFinished(Vec<String>, Option<String>, Result<HueSnapshot, String>),
     SetHueMotionEnabled(String, bool),
     HueSwitchFinished(String, Result<(), String>),
@@ -1090,7 +1092,7 @@ impl cosmic::Application for AppModel {
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
         let refresh_live = matches!(&message,
             Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
-            | Message::HueSnapshotLoaded(_) | Message::HueGroupSwitchFinished(..) | Message::NetatmoLoaded(..)
+            | Message::HueSnapshotLoaded(_) | Message::HueGroupSwitchFinished(..) | Message::HueSceneCycleFinished(..) | Message::NetatmoLoaded(..)
             | Message::BlinkLoaded(..) | Message::BlinkEnabledChanged(_) | Message::ToggleBlinkVisible(..)
             | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_)
             | Message::WeatherLocationChanged(_) | Message::NetatmoClientIdChanged(_)
