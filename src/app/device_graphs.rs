@@ -272,6 +272,70 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(image).push(times)).into()
 }
 
+fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str) -> cosmic::Element<'static, Message> {
+    let tr = |key| crate::i18n::tr(language, key);
+    let mut notes = widget::Column::new().spacing(cosmic::theme::spacing().space_xs).width(Length::Fill);
+    for &metric in &config.metrics {
+        let description = match metric {
+            Metric::Temperature if device_graph::group_name(id).is_some() => "Room temperature is the average of available sensor readings. Historical samples use current room assignments, so past and current values may differ in sensor coverage.",
+            Metric::Power => "Instantaneous power reported by the selected device, in watts (W). Negative readings retain their original sign; they may indicate power flowing in the opposite direction.",
+            Metric::PositivePower => "Positive portion of measured power in watts. Negative readings contribute zero.",
+            Metric::NegativePower => "Magnitude of negative measured power in watts. Positive readings contribute zero.",
+            Metric::Energy => "Daily energy of the selected device in watt-hours (Wh). Native meter totals are preferred; otherwise energy is estimated from sampled power.",
+            Metric::Temperature => "Temperature reported by the sensor, in the configured temperature unit.",
+            Metric::Humidity => "Relative humidity in percent. It describes how much water vapor the air contains relative to saturation at its current temperature.",
+            Metric::Co2 => "Carbon dioxide concentration in parts per million (ppm). Rising indoor values can indicate a need for ventilation.",
+            Metric::Pressure => "Atmospheric pressure in hectopascals (hPa), as reported by the sensor.",
+            Metric::Noise => "Sound level reported by the sensor in decibels (dB). Decibels use a logarithmic scale.",
+            Metric::Rain => "Rainfall reported by the device in millimeters (mm). The accumulation period depends on the provider.",
+            Metric::Wind => "Wind speed reported by the sensor in kilometers per hour (km/h).",
+            Metric::Illuminance => "Illuminance in lux (lx), describing the light reaching the sensor.",
+            Metric::Battery => "Battery charge level reported by the device, in percent.",
+            Metric::BatteryVoltage => "Battery voltage reported by the device in volts (V). Voltage is not necessarily proportional to the remaining charge.",
+            Metric::On => "Reported power or switch state, represented as 1 for on and 0 for off.",
+            Metric::Motion => "Reported motion state, represented as 1 when motion is detected and 0 otherwise. Samples do not count individual motion events.",
+            Metric::MotionEnabled => "Whether motion detection is enabled (1) or disabled (0), not whether motion was detected.",
+            Metric::Online => "Reported connection state: 1 for online and 0 for offline. Missing data does not establish that the device is offline.",
+            Metric::BatteryLow => "Reported low-battery warning: 1 means low battery and 0 means no warning.",
+            Metric::SolarEnergy => "Daily solar generation from the configured input devices in watt-hours (Wh), including self-consumed and exported energy.",
+            Metric::HomeEnergy => "Daily energy consumption of monitored devices in watt-hours (Wh), regardless of whether the energy came from solar or the grid. Unmonitored devices are not included.",
+            Metric::GridEnergy => "Daily estimated grid import in watt-hours (Wh), accounting for simultaneous solar self-consumption. Days with only a lower bound are omitted.",
+            Metric::SolarShare => "Solar generation as a percentage of the sum of generation and monitored consumption. This is not the percentage of consumption covered by solar.",
+            Metric::SelfConsumption => "Percentage of generated solar energy used at home instead of exported. A value of 100% means all generated solar energy was used at home.",
+            Metric::Independence => "Percentage of monitored household energy consumption covered by simultaneous solar generation. A value of 100% means the monitored consumption was fully covered by solar.",
+            Metric::HomePower => "Total instantaneous power of monitored household devices in watts (W), before deducting solar generation. Unmonitored devices are not included.",
+            Metric::SolarPower => "Instantaneous generation of configured solar input devices in watts (W), including power used at home and surplus.",
+            Metric::GridImportPower => "Estimated instantaneous grid import in watts (W): monitored consumption minus solar generation, with a minimum of zero. This is not a direct utility-meter reading.",
+            Metric::GridExportPower => "Estimated instantaneous solar surplus in watts (W): generation minus monitored consumption, with a minimum of zero.",
+            Metric::SelfConsumedPower => "Estimated instantaneous solar power used at home in watts (W), limited to the smaller of generation and monitored consumption.",
+        };
+        notes = notes.push(widget::text::caption(format!("{}: {}", tr(metric.label()), tr(description))));
+    }
+    if data.daily && device_graph::group_name(id).is_some() {
+        notes = notes.push(widget::text::caption(tr("Room energy totals use current group assignments and count parent and child devices only once. Missing measurements can make totals incomplete.")));
+    }
+    let kind = match config.kind {
+        Kind::Line => "The line connects available historical samples to show changes over time.",
+        Kind::Bar => "Each bar represents the value of one time interval. Multiple selected measurements are displayed side by side unless stacking is enabled.",
+        Kind::Area => "The area below the plotted values emphasizes their development over time.",
+        Kind::Gauge => "The gauge displays the current available value relative to its shown scale. The scale may depend on the recorded range; it is not a safety threshold or rated maximum.",
+        Kind::Number => "The single-number display shows the current available value of each selected measurement.",
+    };
+    notes = notes.push(widget::text::caption(tr(kind)));
+    if config.stacked {
+        notes = notes.push(widget::text::caption(tr("Stacked values are added together at each time interval. The total height represents their sum, not a percentage.")));
+    }
+    notes = notes.push(widget::text::caption(tr(if data.daily { "History covers seven calendar days including today. Today's value is the total or ratio so far, not a forecast. Last is today's available value." } else { "History covers the selected 24 or 72 hours in five-minute intervals. Device history uses recorded samples rather than continuous measurements. Last is the current available reading, which may differ from the last recorded interval." })))
+        .push(widget::text::caption(tr("Min and Max are the smallest and largest available historical values; Average is their arithmetic mean. A dash means unavailable, not zero. Missing values are excluded from statistics.")));
+    if config.metrics.iter().any(|metric| metric.unit().is_empty()) {
+        notes = notes.push(widget::text::caption(tr("For on/off measurements, Average is the percentage of available samples in state 1, not the percentage of elapsed time.")));
+    }
+    if data.series.iter().any(|series| series.estimated) {
+        notes = notes.push(widget::text::caption(tr("The ≈ symbol indicates estimated values or statistics based on a series containing estimates.")));
+    }
+    notes.into()
+}
+
 fn title(config: &DeviceGraph, language: &str) -> String {
     config.metrics.iter().map(|metric| crate::i18n::tr(language, metric.label())).collect::<Vec<_>>().join(" / ")
 }
@@ -588,6 +652,8 @@ impl AppModel {
             actions = actions.push(widget::button::destructive(tr("Delete graph")).on_press(Message::DeleteDeviceGraph));
         }
         content.push(widget::divider::horizontal::default()).push(controls).push(actions)
+            .push(widget::divider::horizontal::default())
+            .push(graph_explanation(&editor.id, config, &data, language))
             .padding(spacing.space_s).into()
     }
 }
