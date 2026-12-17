@@ -13,6 +13,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Online", "blink-online"),
     ("Offline", "blink-offline"),
     ("Battery", "blink-battery"),
+    ("Low battery", "low-battery"),
+    ("Replace batteries", "replace-batteries"),
     ("Battery voltage", "blink-battery-voltage"),
     ("Low", "blink-battery-low"),
     ("OK", "blink-battery-ok"),
