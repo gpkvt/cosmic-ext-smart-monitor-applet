@@ -957,11 +957,7 @@ impl AppModel {
                                             .width(cosmic::iced::Length::Fill)
                                             .push(widget::text::body(sensor.name.clone()))
                                             .push(widget::text::caption(
-                                                if let Some(percent) = sensor.battery_percent {
-                                                    format!("Netatmo · {} · {} {percent:.0}%", crate::i18n::tr(&self.settings.language, "Weather Station"), crate::i18n::tr(&self.settings.language, "Battery"))
-                                                } else {
-                                                    format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station"))
-                                                },
+                                                format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station")),
                                             )),
                                     )
                                     .push(
@@ -998,7 +994,7 @@ impl AppModel {
                             v.map(|value| format!("{value:.1} {unit}"))
                                 .unwrap_or_else(|| "—".into())
                         };
-                        let details = widget::Column::new()
+                        let mut details = widget::Column::new()
                             .spacing(spacing.space_xs)
                             .width(cosmic::iced::Length::Fill)
                             .push(widget::text::caption(if sensor.reachable {
@@ -1013,6 +1009,9 @@ impl AppModel {
                             .push(widget::text::caption(format!("{} · {}", crate::i18n::tr(&self.settings.language, "Rain"), fmt(sensor.rain_mm, "mm"))))
                             .push(widget::text::caption(format!("{} · {}", crate::i18n::tr(&self.settings.language, "Wind"), fmt(sensor.wind_kmh, "km/h"))))
                             .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "No measured W or power history")));
+                        if let Some(percent) = sensor.battery_percent {
+                            details = details.push(widget::text::caption(format!("{}: {percent:.0}%", crate::i18n::tr(&self.settings.language, "Battery"))));
+                        }
                         card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
                     }
                     device_sort_metadata.insert(
