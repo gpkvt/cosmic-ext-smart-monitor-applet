@@ -1106,7 +1106,7 @@ impl AppModel {
                                 .column_spacing(spacing.space_xs)
                                 .row_spacing(spacing.space_xxxs)
                                 .align_items(cosmic::iced::Alignment::Center)
-                                .justify_content(cosmic::widget::JustifyContent::End)
+                                .justify_content(cosmic::widget::JustifyContent::END)
                         };
                         let today = chrono::Local::now().date_naive();
                         // Reserve a name column and, when needed, a light-control
