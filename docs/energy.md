@@ -30,6 +30,14 @@ Groups containing Hue lights have a compact lightbulb button in a shared column 
 
 Expand a room to see its available seven-day consumption and solar generation graphs below its members. Click a preview for a detailed view. Use the arrows to reorder available graphs and hold either arrow to switch their width independently for each room or group. Historical energy uses current group assignments and meter relationships; unavailable metrics are omitted. Temperature history is shown when available; other environmental readings are live values.
 
+## Configurable device graphs
+
+Use the + button beside a device header to add a graph. Choose a reported value and a line, bar, area, gauge or single-number visualization. Open any custom graph preview to edit its values, visualization and range, save changes, or delete the graph without deleting its measurement history. The arrows reorder previews; hold either arrow for at least 600 ms to switch between half and full width. Graph settings are saved per device.
+
+Compatible measurements with the same unit can be displayed together. Bar and area charts can stack the positive and negative magnitudes of measured power; unrelated measurements are not added together. Gauges use a scale derived from available values, and gauges and single-number cards show the latest available reading. Power charts display the raw meter reading rather than attributed consumption after child-meter subtraction. Daily energy uses the existing seven-day meter ledger and marks estimated data with ≈.
+
+The graphical applet retains one available observation per five-minute interval for 72 hours using existing provider refreshes. Select 24h or 72h for time-series graphs. Missing samples remain gaps; older measurements cannot be reconstructed. Existing temperature and daily energy history can be reused immediately. The other histories start accumulating after the update. Built-in aggregate graphs remain separate from the configurable device graphs.
+
 ## Device relationships
 
 Under **Settings → Device relationships**, assign an upstream power meter to each child meter. The child's gross measurement is subtracted from the parent's attributed consumption; nested meters are handled without double counting. Only meters with the same input/output role can be linked. Raw measurements and history are preserved. Daily totals use the current relationships; previously recorded grid-flow and range data are only reused for matching relationships. Prometheus retains raw device power and exposes `fritz_monitor_device_attributed_power_watts` separately.

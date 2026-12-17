@@ -2,6 +2,7 @@ mod app;
 mod blink;
 mod diagnostics;
 mod device;
+mod device_graph;
 mod energy;
 mod energy_ledger;
 mod fritz;

@@ -2,6 +2,7 @@ mod panel_layout;
 mod widgets;
 mod environment;
 mod device_list;
+mod device_graphs;
 mod energy_view;
 mod daily_graphs;
 mod temperature_graph;
@@ -55,6 +56,8 @@ pub struct AppModel {
     popup: Option<Id>,
     daily_graph: Option<daily_graphs::DailyGraph>,
     graph_position_press: Option<(Option<String>, crate::fritz::GraphItem, bool, Instant)>,
+    device_graph_editor: Option<device_graphs::Editor>,
+    device_graph_press: Option<(String, usize, bool, Instant)>,
     temperature_graph_72h: bool,
     daily_summary_copy: Option<(Instant, Option<bool>)>,
     flow_animation_frame: u8,
@@ -297,6 +300,13 @@ pub enum Message {
     WeatherForecastUpdated(u8, Result<WeatherForecast, String>),
 
     ToggleDeviceDetails(String),
+    OpenDeviceGraph(String, Option<usize>),
+    EditDeviceGraph(device_graphs::Edit),
+    SaveDeviceGraph,
+    DeleteDeviceGraph,
+    CloseDeviceGraph,
+    DeviceGraphPressed(String, usize, bool),
+    DeviceGraphReleased(String, usize, bool),
     ToggleMenuSection(String),
     ShowDailyGraph(Option<daily_graphs::DailyGraph>),
     TemperatureGraphRangeChanged(bool),
@@ -550,6 +560,10 @@ impl AppModel {
     }
 
     /// Evaluate one provider-independent temperature observation.
+    fn observe_device_graph_values(&mut self, id: &str, values: crate::device_graph::Values) {
+        self.temperature_history_dirty |= self.energy_ledger.observe_device_values(id, values, chrono::Utc::now().timestamp());
+    }
+
     fn observe_temperature(&mut self, raw_id: &str, name: &str, temperature: Option<f64>) {
         let id = DeviceId::parse(raw_id);
         if let Some(value) = temperature.filter(|value| value.is_finite()) {
@@ -594,6 +608,7 @@ impl AppModel {
             .retain(|id, _| !same_device(id.as_str()));
         self.pending_power_targets.retain(|id, _| !same_device(id));
         self.settings.expanded_devices.remove(&canonical);
+        self.settings.device_graphs.remove(&canonical);
         if same_device(&self.settings.weather_temperature_ain) {
             self.settings.weather_temperature_ain.clear();
             self.settings.weather_temperature_source_initialized = true;
@@ -1147,6 +1162,7 @@ impl cosmic::Application for AppModel {
         }
         let task = self.handle_message(message);
         if std::mem::take(&mut self.temperature_history_dirty) {
+            self.energy_ledger.prune_device_samples(chrono::Utc::now().timestamp());
             self.energy_ledger.queue_save();
         }
         if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }

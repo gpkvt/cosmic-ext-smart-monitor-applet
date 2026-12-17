@@ -504,6 +504,7 @@ impl AppModel {
                         .width(cosmic::iced::Length::Fill)
                         .align_y(cosmic::iced::Alignment::Center)
                         .push(device_heading_button)
+                        .push(self.device_graph_add_button(&reading.ain))
                         .push(
                             widget::text::body(keep_value_unit_together(
                                 watts.map(|value| format!("{value} W")).unwrap_or_else(|| "— W".to_string()),
@@ -540,6 +541,9 @@ impl AppModel {
                                 .padding([spacing.space_s, 0])
                                 .width(cosmic::iced::Length::Fill),
                         );
+                        if let Some(graphs) = self.device_graph_previews(&reading.ain) {
+                            card_column = card_column.add(graphs);
+                        }
                     }
                     let device_card = widget::container(card_column)
                         .width(cosmic::iced::Length::Fill);
@@ -623,6 +627,7 @@ impl AppModel {
                                         .on_press(Message::ToggleDeviceDetails(device.ain.clone()))
                                         .width(cosmic::iced::Length::Fill),
                                 )
+                                .push(self.device_graph_add_button(&device.ain))
                                 .push(
                                     widget::text::body("— W")
                                         .width(cosmic::iced::Length::Fixed(76.0))
@@ -652,6 +657,11 @@ impl AppModel {
                     } else {
                         device_row
                     };
+                    let device_row = if is_expanded {
+                        if let Some(graphs) = self.device_graph_previews(&device.ain) {
+                            device_row.add(graphs)
+                        } else { device_row }
+                    } else { device_row };
                     let device_card = widget::container(device_row)
                         .width(cosmic::iced::Length::Fill);
                     let row_key = if self.missing_device_ains.contains(&crate::fritz::canonical_device_key(&device.ain)) {
@@ -712,11 +722,12 @@ impl AppModel {
                                         .size(16),
                                     ),
                             )
-                            .on_press(Message::ToggleDeviceDetails(device_key))
+                            .on_press(Message::ToggleDeviceDetails(device_key.clone()))
                             .padding([spacing.space_xs, spacing.space_s])
                             .width(cosmic::iced::Length::Fill)
                             .class(cosmic::theme::Button::Text),
                         )
+                        .push(self.device_graph_add_button(&device_key))
                         .push(
                             widget::text::body("—")
                                 .width(cosmic::iced::Length::Fixed(76.0))
@@ -745,6 +756,9 @@ impl AppModel {
                             ))
                             .padding([spacing.space_xs, spacing.space_s]),
                         );
+                    }
+                    if expanded {
+                        if let Some(graphs) = self.device_graph_previews(&device_key) { card = card.add(graphs); }
                     }
                     device_sort_metadata
                         .insert(row_key.clone(), (light.name.to_lowercase(), None, None));
@@ -826,11 +840,12 @@ impl AppModel {
                                         .size(16),
                                     ),
                             )
-                            .on_press(Message::ToggleDeviceDetails(device_key))
+                            .on_press(Message::ToggleDeviceDetails(device_key.clone()))
                             .padding([spacing.space_xs, spacing.space_s])
                             .width(cosmic::iced::Length::Fill)
                             .class(cosmic::theme::Button::Text),
                         )
+                        .push(self.device_graph_add_button(&device_key))
                         .push(
                             widget::text::body("—")
                                 .width(cosmic::iced::Length::Fixed(76.0))
@@ -857,6 +872,9 @@ impl AppModel {
                             ))
                             ;
                         card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
+                    }
+                    if expanded {
+                        if let Some(graphs) = self.device_graph_previews(&device_key) { card = card.add(graphs); }
                     }
                     device_sort_metadata.insert(
                         row_key.clone(),
@@ -897,9 +915,10 @@ impl AppModel {
                                 .push(widget::text::body(camera.name.clone()))
                                 .push(widget::text::caption(subtitle)))
                             .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16)))
-                            .on_press(Message::ToggleDeviceDetails(id))
+                            .on_press(Message::ToggleDeviceDetails(id.clone()))
                             .padding([spacing.space_xs, spacing.space_s])
                             .width(cosmic::iced::Length::Fill).class(cosmic::theme::Button::Text))
+                        .push(self.device_graph_add_button(&id))
                         .push(widget::text::body("—").width(cosmic::iced::Length::Fixed(76.0)).align_x(cosmic::iced::Alignment::End))
                         .push(widget::text::body(keep_value_unit_together(temperature)).width(cosmic::iced::Length::Fixed(90.0)).align_x(cosmic::iced::Alignment::End))
                         .push(widget::Space::new().width(device_toggle_column_width()));
@@ -922,6 +941,9 @@ impl AppModel {
                             details = details.push(widget::text::caption(format!("{}: {}", tr("Motion detection"), tr(if enabled { "Enabled" } else { "Disabled" }))));
                         }
                         card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
+                    }
+                    if expanded {
+                        if let Some(graphs) = self.device_graph_previews(&id) { card = card.add(graphs); }
                     }
                     device_sort_metadata.insert(row_key.clone(), (camera.name.to_lowercase(), None, camera.temperature_c));
                     menu_cards.push((row_key, widget::container(card).width(cosmic::iced::Length::Fill).into()));
@@ -969,11 +991,12 @@ impl AppModel {
                                         .size(16),
                                     ),
                             )
-                            .on_press(Message::ToggleDeviceDetails(id))
+                            .on_press(Message::ToggleDeviceDetails(id.clone()))
                             .padding([spacing.space_xs, spacing.space_s])
                             .width(cosmic::iced::Length::Fill)
                             .class(cosmic::theme::Button::Text),
                         )
+                        .push(self.device_graph_add_button(&id))
                         .push(
                             widget::text::body("—")
                                 .width(cosmic::iced::Length::Fixed(76.0))
@@ -1013,6 +1036,9 @@ impl AppModel {
                             details = details.push(widget::text::caption(format!("{}: {percent:.0}%", crate::i18n::tr(&self.settings.language, "Battery"))));
                         }
                         card = card.add(widget::container(details).padding([spacing.space_xs, spacing.space_s]));
+                    }
+                    if expanded {
+                        if let Some(graphs) = self.device_graph_previews(&id) { card = card.add(graphs); }
                     }
                     device_sort_metadata.insert(
                         row_key.clone(),

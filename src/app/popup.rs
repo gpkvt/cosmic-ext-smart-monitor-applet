@@ -227,6 +227,8 @@ impl AppModel {
 
         let (content, sections) = if self.settings_open {
             self.settings_content()
+        } else if let Some(editor) = &self.device_graph_editor {
+            (self.device_graph_detail(editor), vec![scroll::SnapPoint::Children(vec![0])])
         } else if let Some(graph) = &self.daily_graph {
             let has_solar = crate::energy::has_input_device(&self.settings);
             if graph.metric == super::daily_graphs::DailyMetric::GroupTemperature {
@@ -255,13 +257,15 @@ impl AppModel {
             } else {
                 format!("setup:{}", self.setup_step)
             }
+        } else if let Some(editor) = &self.device_graph_editor {
+            format!("device-graph:{}:{:?}", editor.id, editor.index)
         } else if let Some(graph) = &self.daily_graph {
             format!("graph:{graph:?}")
         } else {
             "overview".to_owned()
         };
         let scrollable_content = scroll::smooth_wheel(widget::scrollable(content)
-            .id(cosmic::iced::widget::Id::new(if self.daily_graph.is_some() {
+            .id(cosmic::iced::widget::Id::new(if self.daily_graph.is_some() || self.device_graph_editor.is_some() {
                 "daily-energy-graph-scroll"
             } else {
                 "popup-overview-scroll"
@@ -284,6 +288,15 @@ impl AppModel {
                 .width(cosmic::iced::Length::Fill)
                 .height(cosmic::iced::Length::Fill)
                 .push(widget::container(sticky_header).padding([cosmic::theme::spacing().space_xs, cosmic::theme::spacing().space_s]))
+                .push(widget::divider::horizontal::default())
+                .push(scrollable_content)
+        } else if let Some(editor) = &self.device_graph_editor {
+            let spacing = cosmic::theme::spacing();
+            let header = widget::Row::new().spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
+                .push(icon_action_button("go-previous-symbolic", crate::i18n::tr(&self.settings.language, "Back"), Message::CloseDeviceGraph))
+                .push(widget::text::title3(self.device_graph_title(editor)));
+            widget::Column::new().width(cosmic::iced::Length::Fill).height(cosmic::iced::Length::Fill)
+                .push(widget::container(header).padding([spacing.space_xs, spacing.space_s]))
                 .push(widget::divider::horizontal::default())
                 .push(scrollable_content)
         } else if let Some(graph) = &self.daily_graph {

@@ -562,3 +562,21 @@ graph-self-consumption = SELF-CONSUMPTION
 graph-independence = ENERGY INDEPENDENCE
 graph-explanation-self-consumption = Solar self-consumption is the percentage of generated solar energy used at home instead of exported. A value of 100% means all generated energy was used at home. Values use reconciled daily flow estimates and are marked ≈ when estimated. Days with no generation or an unknown energy split are unavailable.
 graph-explanation-independence = Energy independence is the percentage of monitored household consumption supplied by solar energy used at the same time. A value of 100% means all monitored consumption was covered by solar. Values use reconciled daily flow estimates and are marked ≈ when estimated. Days with no consumption or an unknown energy split are unavailable.
+
+# Device graphs
+device-graph-measured-power = Measured power
+device-graph-positive-power = Positive power
+device-graph-negative-power = Negative power magnitude
+device-graph-daily-energy = Daily energy
+device-graph-co2 = CO₂
+device-graph-power-state = Power state
+device-graph-line = Line
+device-graph-bar = Bar
+device-graph-area = Area
+device-graph-gauge = Gauge
+device-graph-number = Single number
+device-graph-add = Add graph
+device-graph-value = Graph value
+device-graph-kind = Graph type
+device-graph-stack = Stack values
+device-graph-delete = Delete graph

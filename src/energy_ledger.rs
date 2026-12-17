@@ -1,4 +1,5 @@
-//! Compact calendar-day energy accounting and bounded 72-hour temperature history.
+//! Compact calendar-day energy accounting and bounded 72-hour sensor history.
+use crate::device_graph::Metric;
 use crate::device::DeviceId;
 use crate::fritz::{FritzNativeHistory, FritzReading, FritzSettings, Watts};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -53,6 +54,8 @@ pub(crate) struct EnergyLedger {
     flows: BTreeMap<String, FlowDay>,
     #[serde(default)]
     temperatures: HashMap<String, BTreeMap<i64, f64>>,
+    #[serde(default)]
+    device_samples: HashMap<String, HashMap<Metric, BTreeMap<i64, f64>>>,
     #[serde(skip)]
     previous: Option<Observation>,
 }
@@ -152,6 +155,7 @@ impl EnergyLedger {
             signed_meters: self.signed_meters.clone(),
             flows: self.flows.clone(),
             temperatures: self.temperatures.clone(),
+            device_samples: self.device_samples.clone(),
             previous: None,
         }
     }
@@ -212,6 +216,74 @@ impl EnergyLedger {
         samples.insert(bucket, value);
         self.prune_temperatures(now);
         true
+    }
+
+    /// Reuse temperature history and derive directional power from raw watts.
+    pub(crate) fn observe_device_values(&mut self, id: &str, values: crate::device_graph::Values, now: i64) -> bool {
+        let bucket = now.div_euclid(300);
+        let mut changed = false;
+        let key = crate::fritz::canonical_device_key(id);
+        for (metric, value) in values {
+            if matches!(metric, Metric::Temperature | Metric::PositivePower | Metric::NegativePower | Metric::Energy) { continue; }
+            let Some(value) = value.filter(|v| v.is_finite()) else { continue; };
+            let samples = self.device_samples.entry(key.clone()).or_default().entry(metric).or_default();
+            if let std::collections::btree_map::Entry::Vacant(entry) = samples.entry(bucket) {
+                entry.insert(value);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    pub(crate) fn prune_device_samples(&mut self, now: i64) {
+        let last = now.div_euclid(300);
+        self.device_samples.retain(|_, metrics| {
+            metrics.retain(|_, samples| {
+                samples.retain(|bucket, _| (last - TEMPERATURE_RETENTION_BUCKETS as i64 + 1..=last).contains(bucket));
+                !samples.is_empty()
+            });
+            !metrics.is_empty()
+        });
+    }
+
+    pub(crate) fn device_series(&self, id: &str, metric: Metric, first: i64, count: usize) -> Vec<Option<f64>> {
+        let key = crate::fritz::canonical_device_key(id);
+        let source = match metric { Metric::PositivePower | Metric::NegativePower => Metric::Power, other => other };
+        let samples = if source == Metric::Temperature { self.temperatures.get(&key) }
+            else { self.device_samples.get(&key).and_then(|metrics| metrics.get(&source)) };
+        let mut values = vec![None; count];
+        if let Some(samples) = samples {
+            for (&bucket, &value) in samples.range(first..first + count as i64) {
+                values[(bucket - first) as usize] = value.is_finite().then(|| match metric {
+                    Metric::PositivePower => value.max(0.0), Metric::NegativePower => (-value).max(0.0), _ => value,
+                });
+            }
+        }
+        values
+    }
+
+    pub(crate) fn device_metrics(&self, id: &str) -> Vec<Metric> {
+        let key = crate::fritz::canonical_device_key(id);
+        let mut metrics: Vec<_> = self.device_samples.get(&key).into_iter().flat_map(|metrics| metrics.keys().copied()).collect();
+        if self.temperatures.contains_key(&key) { metrics.push(Metric::Temperature); }
+        if metrics.contains(&Metric::Power) { metrics.extend([Metric::PositivePower, Metric::NegativePower, Metric::Energy]); }
+        if self.meters.contains_key(&key) && !metrics.contains(&Metric::Energy) { metrics.push(Metric::Energy); }
+        metrics
+    }
+
+    /// The existing raw meter ledger supplies native daily totals where available.
+    pub(crate) fn device_energy_series(&self, id: &str, today: NaiveDate, input: bool) -> (Vec<Option<f64>>, bool) {
+        let key = crate::fritz::canonical_device_key(id);
+        let mut estimated = false;
+        let values = (0..7).map(|offset| {
+            let date = today - chrono::Duration::days(6 - offset);
+            let day = self.meters.get(&key)?.get(&date.to_string())?;
+            if let Some(wh) = day.native_wh { Some(wh) } else {
+                estimated = true;
+                Some(if input && self.signed_meters.contains(&key) { day.export_wh } else { day.absolute_wh })
+            }
+        }).collect();
+        (values, estimated)
     }
 
     pub(crate) fn prune_temperatures(&mut self, now: i64) {
@@ -484,7 +556,9 @@ impl EnergyLedger {
     /// Keep a full solar heatmap independently of the configurable retention period.
     pub(crate) fn prune_to_retention(&mut self, today: NaiveDate, minutes: u32, inputs: &HashSet<DeviceId>) {
         self.prune(today, i64::from(clamp_retention_minutes(minutes).div_ceil(1440)), inputs);
-        self.prune_temperatures(chrono::Utc::now().timestamp());
+        let now = chrono::Utc::now().timestamp();
+        self.prune_temperatures(now);
+        self.prune_device_samples(now);
     }
 
     fn prune(&mut self, today: NaiveDate, days: i64, inputs: &HashSet<DeviceId>) {
