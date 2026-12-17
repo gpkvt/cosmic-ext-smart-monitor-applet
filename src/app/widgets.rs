@@ -56,7 +56,26 @@ pub(super) fn popup_section_heading<'a>(
     collapsed: bool,
     message: Message,
 ) -> cosmic::Element<'a, Message> {
+    popup_section_heading_with_padding(heading, collapsed, message, false)
+}
+
+/// Graph-enabled power headers need less horizontal padding beside the controls.
+pub(super) fn compact_popup_section_heading<'a>(
+    heading: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
+    collapsed: bool,
+    message: Message,
+) -> cosmic::Element<'a, Message> {
+    popup_section_heading_with_padding(heading, collapsed, message, true)
+}
+
+fn popup_section_heading_with_padding<'a>(
+    heading: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
+    collapsed: bool,
+    message: Message,
+    compact: bool,
+) -> cosmic::Element<'a, Message> {
     let spacing = cosmic::theme::spacing();
+    let horizontal = if compact { spacing.space_xxs } else { spacing.space_s };
     widget::button::custom(
         heading
             .spacing(spacing.space_xs)
@@ -71,7 +90,7 @@ pub(super) fn popup_section_heading<'a>(
     .on_press(message)
     .width(cosmic::iced::Length::Fill)
     .height(cosmic::iced::Length::Shrink)
-    .padding([spacing.space_xxs, spacing.space_s])
+    .padding([spacing.space_xxs, horizontal])
     .class(cosmic::theme::Button::Text)
     .into()
 }

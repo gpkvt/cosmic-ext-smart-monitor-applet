@@ -1,5 +1,5 @@
 use super::{Message, keep_value_unit_together};
-use super::widgets::popup_section_heading;
+use super::widgets::{popup_section_heading, compact_popup_section_heading};
 use super::cache::{DailyEnergy, MenuEnergyCache};
 use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
@@ -547,7 +547,7 @@ pub(super) fn total_power_overview(
         .push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
             .width(cosmic::iced::Length::Fill)
             .push(widget::container(graph_button).padding([0, 0, 0, cosmic::theme::spacing().space_xxxs]))
-            .push(popup_section_heading(
+            .push(compact_popup_section_heading(
                 heading_content,
                 collapsed,
                 Message::ToggleMenuSection("total-power-overview".into()),
