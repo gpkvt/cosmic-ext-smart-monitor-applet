@@ -786,12 +786,13 @@ fn statistics(language: &str, metric: DailyMetric, values: Series) -> cosmic::El
 fn build_flow_detail(language: &str, today: NaiveDate, flows: FlowSeries) -> cosmic::Element<'static, Message> {
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
-    let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
+    let chart = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
         .push(widget::text::caption(format!("{} · Wh", tr("DAILY ENERGY · LAST 7 DAYS"))))
         .push(graph(DailyMetric::Flow, ChartData::Flow(flows), language, today, true, true))
         .push(flow_legends(language));
+    let mut stats = widget::Column::new().spacing(spacing.space_s).width(Length::Fill);
     for (i, values) in flows.iter().copied().enumerate() {
-        content = content.push(flow_legend(language, i))
+        stats = stats.push(flow_legend(language, i))
             .push(statistics(language, DailyMetric::Flow, values));
     }
     let mut header = widget::Row::new().spacing(6).width(Length::Fill)
@@ -799,7 +800,8 @@ fn build_flow_detail(language: &str, today: NaiveDate, flows: FlowSeries) -> cos
     for key in FLOW_LABELS {
         header = header.push(widget::text::caption(tr(key)).width(Length::FillPortion(2)).align_x(Alignment::End));
     }
-    content = content.push(widget::divider::horizontal::default()).push(header);
+    let mut table = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
+        .push(widget::divider::horizontal::default()).push(header);
     for (i, date) in dates(today).into_iter().enumerate().rev() {
         let label = if date == today { tr("Today").to_owned() } else { crate::i18n::system_date(date) };
         let mut row = widget::Row::new().spacing(6).width(Length::Fill)
@@ -808,9 +810,10 @@ fn build_flow_detail(language: &str, today: NaiveDate, flows: FlowSeries) -> cos
             row = row.push(widget::text::body(DailyMetric::Flow.label(series[i]))
                 .width(Length::FillPortion(2)).align_x(Alignment::End));
         }
-        content = content.push(row);
+        table = table.push(row);
     }
-    content.padding(spacing.space_s).into()
+    widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
+        .push(chart).push(stats).push(table).padding(spacing.space_s).into()
 }
 
 fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_solar: bool, values: Series) -> cosmic::Element<'static, Message> {
@@ -818,7 +821,7 @@ fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_so
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
     let stats = statistics(language, metric, values);
-    let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
+    let chart = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
         .push(widget::text::caption(format!("{} · {}", tr("DAILY ENERGY · LAST 7 DAYS"), metric.unit())))
         .push(graph(metric, ChartData::Single(values), language, today, has_solar, true))
         .push(if metric == DailyMetric::Ratio {
@@ -827,12 +830,13 @@ fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_so
                 .push(legend(DailyMetric::Home, language, has_solar))
                 .into()
         } else { legend(metric, language, has_solar) });
+    let mut statistics_section = widget::Column::new().spacing(spacing.space_s).width(Length::Fill);
     if metric == DailyMetric::Ratio {
-        content = content.push(widget::text::caption(DailyMetric::Solar.title(language, has_solar)));
+        statistics_section = statistics_section.push(widget::text::caption(DailyMetric::Solar.title(language, has_solar)));
     }
-    content = content.push(stats);
+    statistics_section = statistics_section.push(stats);
     if values.iter().flatten().any(|v| v.estimated || v.minimum) {
-        content = content.push(widget::text::caption(tr("≈ Estimated · ≥ Minimum only (excluded from statistics)")));
+        statistics_section = statistics_section.push(widget::text::caption(tr("≈ Estimated · ≥ Minimum only (excluded from statistics)")));
     }
     let mut rows = widget::Column::new().spacing(6).width(Length::Fill)
         .push(widget::divider::horizontal::default());
@@ -843,5 +847,6 @@ fn build_detail(language: &str, selection: &DailyGraph, today: NaiveDate, has_so
             .push(widget::text::body(if metric == DailyMetric::Ratio { ratio_label(value) }
                 else { metric.label(value) }).align_x(Alignment::End)));
     }
-    content.push(rows).padding(spacing.space_s).into()
+    widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
+        .push(chart).push(statistics_section).push(rows).padding(spacing.space_s).into()
 }
