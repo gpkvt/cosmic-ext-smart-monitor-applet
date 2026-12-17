@@ -42,7 +42,7 @@ impl<'a> SectionColumn<'a> {
         self.push(child)
     }
 
-    pub(super) fn finish(self) -> (cosmic::widget::Column<'a, Message>, Vec<usize>) {
+    pub(super) fn finish(self) -> (cosmic::widget::Column<'a, Message, Theme, Renderer>, Vec<usize>) {
         (cosmic::widget::Column::from_vec(self.children), self.sections)
     }
 }
