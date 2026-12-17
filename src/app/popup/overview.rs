@@ -1105,15 +1105,17 @@ impl AppModel {
                                 });
                                 let toggle = widget::button::icon(super::super::widgets::room_light_icon(on))
                                     .extra_small()
-                                    .padding([spacing.space_xxs, 0, spacing.space_xxs, spacing.space_xxs])
                                     .name(label)
                                     .tooltip(label)
                                     .on_press_maybe(enabled.then(|| Message::SetGroupLightsPower(group.name.clone(), !on)));
-                                rows = rows.section(widget::Row::new().spacing(0)
-                                    .align_y(cosmic::iced::Alignment::Center)
-                                    .width(cosmic::iced::Length::Fill)
-                                    .push(disclosure)
-                                    .push(toggle));
+                                rows = rows.section(widget::container(
+                                    widget::Row::new().spacing(0)
+                                        .align_y(cosmic::iced::Alignment::Center)
+                                        .width(cosmic::iced::Length::Fill)
+                                        .push(disclosure)
+                                        .push(toggle)
+                                ).width(cosmic::iced::Length::Fill)
+                                    .padding([0, spacing.space_xs, 0, 0]));
                             }
                             if expanded {
                                 for &index in &group.members {
