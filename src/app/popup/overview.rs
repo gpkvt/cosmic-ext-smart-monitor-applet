@@ -1103,16 +1103,15 @@ impl AppModel {
                                         .width(cosmic::iced::Length::Fill)
                                         .padding([spacing.space_xxs, 0])
                                         .class(cosmic::theme::Button::Text)
-                                        .on_press(Message::ToggleGroup(group.name.clone())))
-                                    .push(widget::tooltip(
-                                        toggle,
-                                        widget::text::caption(crate::i18n::tr(&self.settings.language, "Light power")),
-                                        widget::tooltip::Position::Bottom,
-                                    ));
+                                        .on_press(Message::ToggleGroup(group.name.clone())));
                                 for value in values {
                                     row = row.push(metric(value));
                                 }
-                                rows = rows.section(row);
+                                rows = rows.section(row.push(widget::tooltip(
+                                    toggle,
+                                    widget::text::caption(crate::i18n::tr(&self.settings.language, "Light power")),
+                                    widget::tooltip::Position::Bottom,
+                                )));
                             }
                             if expanded {
                                 for &index in &group.members {
