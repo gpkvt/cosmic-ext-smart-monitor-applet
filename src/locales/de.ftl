@@ -563,3 +563,21 @@ graph-self-consumption = EIGENVERBRAUCH
 graph-independence = AUTARKIE
 graph-explanation-self-consumption = Der Eigenverbrauchsanteil gibt an, wie viel Prozent der erzeugten Solarenergie im Haushalt verbraucht statt eingespeist wurden. 100 % bedeutet, dass die gesamte erzeugte Energie selbst verbraucht wurde. Die Werte beruhen auf abgeglichenen täglichen Energieflussschätzungen und werden bei Schätzungen mit ≈ gekennzeichnet. Bei fehlender Erzeugung oder unbekannter Aufteilung ist kein Wert verfügbar.
 graph-explanation-independence = Der Autarkiegrad gibt an, wie viel Prozent des erfassten Hausverbrauchs durch zeitgleich selbst verbrauchte Solarenergie gedeckt wurden. 100 % bedeutet, dass der gesamte erfasste Verbrauch durch Solarenergie gedeckt wurde. Die Werte beruhen auf abgeglichenen täglichen Energieflussschätzungen und werden bei Schätzungen mit ≈ gekennzeichnet. Bei fehlendem Verbrauch oder unbekannter Aufteilung ist kein Wert verfügbar.
+
+# Device graphs
+device-graph-measured-power = Gemessene Leistung
+device-graph-positive-power = Positive Leistung
+device-graph-negative-power = Betrag negativer Leistung
+device-graph-daily-energy = Tagesenergie
+device-graph-co2 = CO₂
+device-graph-power-state = Schaltzustand
+device-graph-line = Linie
+device-graph-bar = Balken
+device-graph-area = Fläche
+device-graph-gauge = Messanzeige
+device-graph-number = Einzelwert
+device-graph-add = Diagramm hinzufügen
+device-graph-value = Diagrammwert
+device-graph-kind = Diagrammtyp
+device-graph-stack = Werte stapeln
+device-graph-delete = Diagramm löschen
