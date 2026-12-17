@@ -719,107 +719,95 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
     }
 
     if !selected_tasmota.is_empty() {
-        match crate::tasmota::known_devices(
-            settings.tasmota_username.clone(),
-            settings.tasmota_password.clone(),
-            settings.url.clone(),
-        )
-        .await
-        {
-            Ok(devices) => {
-                let wanted: HashSet<String> = selected_tasmota
-                    .iter()
-                    .map(|id| normalize_ain_for_selection(id))
-                    .collect();
-                let devices: Vec<_> = devices
-                    .into_iter()
-                    .filter(|device| wanted.contains(&normalize_ain_for_selection(&device.id)))
-                    .collect();
-                // The persisted selection can contain devices that are missing
-                // from the current Tasmota address cache. Preserve their identity
-                // so the UI can display each device as inactive individually.
-                let available_ids: HashSet<String> = devices
-                    .iter()
-                    .map(|device| normalize_ain_for_selection(&device.id))
-                    .collect();
-                for ain in &selected_tasmota {
-                    if !available_ids.contains(&normalize_ain_for_selection(ain)) {
-                        let name = settings
-                            .known_devices
-                            .iter()
-                            .find(|device| {
-                                normalize_ain_for_selection(&device.ain)
-                                    == normalize_ain_for_selection(ain)
-                            })
-                            .map(|device| device.name.clone())
-                            .unwrap_or_else(|| ain.clone());
-                        result.device_diagnostics.insert(normalize_ain_for_selection(ain), "Device absent from Tasmota address cache".into());
-                        result.missing_devices.push((ain.clone(), name));
+        let wanted: HashSet<_> = selected_tasmota.iter()
+            .map(|id| crate::device::DeviceId::parse(id)).collect();
+        let devices: Vec<_> = crate::tasmota::known_devices().into_iter()
+            .filter(|device| wanted.contains(&crate::device::DeviceId::parse(&device.id)))
+            .collect();
+        let (mut readings, errors) = crate::tasmota::fetch_readings(
+            &devices, &settings.tasmota_username, &settings.tasmota_password,
+        ).await;
+        let mut errors: HashMap<_, _> = errors.into_iter()
+            .map(|(id, name, error)| (crate::device::DeviceId::parse(&id), (name, error)))
+            .collect();
+        let mut unresolved = wanted.clone();
+        for reading in &readings {
+            unresolved.remove(&crate::device::DeviceId::parse(&reading.id));
+        }
+        if !unresolved.is_empty() {
+            match crate::tasmota::refresh_addresses_for_recovery(
+                settings.tasmota_username.clone(),
+                settings.tasmota_password.clone(),
+                settings.url.clone(),
+                settings.tasmota_subnet_scan,
+                manual,
+            ).await {
+                Ok(discovered) => {
+                    let retry: Vec<_> = discovered.into_iter().filter(|device| {
+                        unresolved.contains(&crate::device::DeviceId::parse(&device.id))
+                    }).collect();
+                    if !retry.is_empty() {
+                        let (recovered, failures) = crate::tasmota::fetch_readings(
+                            &retry, &settings.tasmota_username, &settings.tasmota_password,
+                        ).await;
+                        for reading in &recovered {
+                            let id = crate::device::DeviceId::parse(&reading.id);
+                            unresolved.remove(&id);
+                            errors.remove(&id);
+                        }
+                        readings.extend(recovered);
+                        errors.extend(failures.into_iter().map(|(id, name, error)| {
+                            (crate::device::DeviceId::parse(&id), (name, error))
+                        }));
                     }
                 }
-                let (readings, errors) = crate::tasmota::fetch_readings(
-                    &devices,
-                    &settings.tasmota_username,
-                    &settings.tasmota_password,
-                )
-                .await;
-                for reading in readings {
-                    if let Some(date) = reading.energy_date {
-                        let mut daily_wh = Vec::new();
-                        if let Some(value) = reading.energy_today_wh {
-                            daily_wh.push((date, value));
-                        }
-                        if let Some(previous) = date.pred_opt()
-                            && let Some(value) = reading.energy_yesterday_wh
-                        {
-                            daily_wh.push((previous, value));
-                        }
-                        if !daily_wh.is_empty() {
-                            result.native_history.push(FritzNativeHistory {
-                                ain: normalize_ain_for_selection(&reading.id),
-                                daily_wh,
-                                power_history: Vec::new(),
-                            });
-                        }
-                    }
-                    result.readings.push(FritzReading {
-                        ain: reading.id,
-                        name: reading.name,
-                        power_w: reading.power_w,
-                        has_power_meter: true,
-                        temperature_c: f64::NAN,
-                        power_state: reading.power_state,
-                        power_controllable: true,
-                        power_toggle_allowed: true,
-                    });
-                }
-                for (id, name, error) in errors {
-                    result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
-                    result.missing_devices.push((id, name));
-                }
-                if result.missing_devices.iter().any(|(ain, _)| {
-                    wanted.contains(&normalize_ain_for_selection(ain))
-                }) {
-                    // Refresh mDNS addresses for the next minute's retry, while
-                    // retaining cached identities for currently unreachable plugs.
-                    crate::tasmota::refresh_addresses_for_recovery(
-                        settings.tasmota_username.clone(),
-                        settings.tasmota_password.clone(),
-                        settings.url.clone(),
-                    )
-                    .await;
+                Err(error) => {
+                    result.tasmota_error = Some(error);
                 }
             }
-            Err(error) => {
-                result.tasmota_error = Some(error.clone());
-                if selected_fritz.is_empty() {
-                    // No usable Tasmota inventory at all: surface a connection error,
-                    // rather than declaring all devices inactive without probing.
-                    fritz_error = Some(error);
-                } else {
-                    // The FRITZ!Box readings are independent of Tasmota discovery.
-                    // A cache/discovery error does not establish which plug is offline.
-                    crate::diagnostics::warn(format!("Could not resolve cached Tasmota devices: {error}"));
+        }
+        for reading in readings {
+            if let Some(date) = reading.energy_date {
+                let mut daily_wh = Vec::new();
+                if let Some(value) = reading.energy_today_wh {
+                    daily_wh.push((date, value));
+                }
+                if let Some(previous) = date.pred_opt()
+                    && let Some(value) = reading.energy_yesterday_wh
+                {
+                    daily_wh.push((previous, value));
+                }
+                if !daily_wh.is_empty() {
+                    result.native_history.push(FritzNativeHistory {
+                        ain: normalize_ain_for_selection(&reading.id),
+                        daily_wh,
+                        power_history: Vec::new(),
+                    });
+                }
+            }
+            result.readings.push(FritzReading {
+                ain: reading.id,
+                name: reading.name,
+                power_w: reading.power_w,
+                has_power_meter: true,
+                temperature_c: f64::NAN,
+                power_state: reading.power_state,
+                power_controllable: true,
+                power_toggle_allowed: true,
+            });
+        }
+        for ain in &selected_tasmota {
+            let id = crate::device::DeviceId::parse(ain);
+            if !unresolved.contains(&id) { continue; }
+            if let Some((name, error)) = errors.remove(&id) {
+                result.device_diagnostics.insert(normalize_ain_for_selection(ain), error);
+                result.missing_devices.push((ain.clone(), name));
+            } else {
+                // A missing address is not proof of an offline device.
+                result.device_diagnostics.insert(normalize_ain_for_selection(ain),
+                    "Device absent from Tasmota address cache".into());
+                if result.tasmota_error.is_none() {
+                    result.tasmota_error = Some("Could not resolve all selected Tasmota device addresses".into());
                 }
             }
         }
@@ -857,6 +845,7 @@ pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> 
     }
 
     if result.readings.is_empty()
+        && result.tasmota_error.is_none()
         && !result.missing_devices.iter().any(|(ain, _)| {
             selected_positions.contains_key(&normalize_ain_for_selection(ain))
         })
@@ -886,16 +875,11 @@ pub async fn set_device_power(ain: String, on: bool) -> Result<(), String> {
     }
     if crate::device::is_tasmota(&ain) {
         let settings = FritzSettings::load()?;
-        let devices = crate::tasmota::known_devices(
-            settings.tasmota_username.clone(),
-            settings.tasmota_password.clone(),
-            settings.url.clone(),
-        )
-        .await?;
-        let wanted = normalize_ain_for_selection(&ain);
+        let devices = crate::tasmota::known_devices();
+        let wanted = crate::device::DeviceId::parse(&ain);
         let device = devices
             .into_iter()
-            .find(|device| normalize_ain_for_selection(&device.id) == wanted)
+            .find(|device| crate::device::DeviceId::parse(&device.id) == wanted)
             .ok_or_else(|| {
                 "Tasmota device is no longer discoverable on the local network".to_string()
             })?;
