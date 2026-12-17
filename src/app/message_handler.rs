@@ -532,6 +532,7 @@ impl AppModel {
                             self.energy_ledger.observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             for reading in &readings {
                                 self.observe_temperature(&reading.ain, &reading.name, Some(reading.temperature_c));
+                                self.observe_device_graph_values(&reading.ain, crate::device_graph::meter(reading));
                             }
                             // Refresh authoritative energy for each device.
                             // Keep previously retrieved days if a device is
@@ -1067,6 +1068,43 @@ impl AppModel {
                     self.schedule_settings_save();
                 }
             }
+            Message::OpenDeviceGraph(id, index) => {
+                self.open_device_graph(&id, index);
+                return Task::none();
+            }
+            Message::EditDeviceGraph(edit) => {
+                if let Some(editor) = &mut self.device_graph_editor { editor.apply(edit); }
+                return Task::none();
+            }
+            Message::SaveDeviceGraph => {
+                self.save_device_graph();
+            }
+            Message::DeleteDeviceGraph => {
+                self.delete_device_graph();
+            }
+            Message::CloseDeviceGraph => {
+                self.device_graph_editor = None;
+            }
+            Message::DeviceGraphPressed(id, index, up) => {
+                self.device_graph_press = Some((id, index, up, Instant::now()));
+                return Task::none();
+            }
+            Message::DeviceGraphReleased(id, index, up) => {
+                let long = self.device_graph_press.take().is_some_and(|(pressed, i, direction, at)| {
+                    pressed == id && i == index && direction == up && at.elapsed() >= Duration::from_millis(600)
+                });
+                if let Some(graphs) = self.settings.device_graphs.get_mut(&id) {
+                    if index < graphs.len() {
+                        if long {
+                            graphs[index].full_width = !graphs[index].full_width;
+                            self.schedule_settings_save();
+                        } else if let Some(target) = if up { index.checked_sub(1) } else { (index + 1 < graphs.len()).then_some(index + 1) } {
+                            graphs.swap(index, target);
+                            self.schedule_settings_save();
+                        }
+                    }
+                }
+            }
             Message::ToggleDeviceDetails(ain) => {
                 toggle_collapsible_state(
                     &mut self.settings.expanded_devices,
@@ -1207,6 +1245,7 @@ impl AppModel {
                 self.persist_settings();
             }
             Message::ToggleSettings => {
+                self.device_graph_editor = None;
                 self.daily_graph = None;
                 self.expanded_device_settings.clear();
                 self.settings_open = !self.settings_open;
@@ -1309,6 +1348,7 @@ impl AppModel {
                     Ok(cameras) => {
                         for camera in &cameras {
                             self.observe_temperature(&camera.id, &camera.name, camera.temperature_c);
+                            self.observe_device_graph_values(&camera.id, crate::device_graph::blink(camera));
                         }
                         self.blink_cameras = cameras;
                         self.blink_up = true;
@@ -1443,6 +1483,7 @@ impl AppModel {
                                     } else {
                                         self.netatmo_co2_alert_state.remove(&sensor.id);
                                     }
+                                    self.observe_device_graph_values(&format!("NETATMO:{}", sensor.id), crate::device_graph::netatmo(sensor));
                                     self.observe_temperature(
                                         &format!("NETATMO:{}", sensor.id),
                                         &sensor.name,
@@ -1743,7 +1784,11 @@ impl AppModel {
                 self.hue_next_refresh_at = Some(Instant::now() + crate::monitoring::hue_refresh_delay(self.settings.hue_refresh_interval_seconds));
                 match result {
                     Ok(snapshot) => {
+                        for light in &snapshot.lights {
+                            self.observe_device_graph_values(&hue_device_id("light", &light.id), crate::device_graph::hue_light(light));
+                        }
                         for sensor in &snapshot.sensors {
+                            self.observe_device_graph_values(&hue_device_id("sensor", &sensor.id), crate::device_graph::hue_sensor(sensor));
                             self.observe_temperature(
                                 &hue_device_id("sensor", &sensor.id),
                                 &sensor.name,
@@ -2459,6 +2504,8 @@ impl AppModel {
                 self.schedule_settings_save();
             }
             Message::TogglePopup => {
+                self.device_graph_editor = None;
+                self.device_graph_press = None;
                 self.graph_position_press = None;
                 self.hue_room_press = None;
                 self.daily_graph = None;
@@ -2524,6 +2571,8 @@ impl AppModel {
                 self.graph_position_press = None;
                 self.hue_room_press = None;
                 if self.popup == Some(id) {
+                    self.device_graph_editor = None;
+                    self.device_graph_press = None;
                     self.daily_graph = None;
                     self.expanded_device_settings.clear();
                     self.popup = None;
