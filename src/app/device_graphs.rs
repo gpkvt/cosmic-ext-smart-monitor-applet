@@ -1,0 +1,489 @@
+//! Configurable device chart previews and their full-size editor.
+use super::{AppModel, Message, device_list::hue_device_id, environment::{temperature_in_unit, temperature_unit_label}};
+use crate::device_graph::{DeviceGraph, Kind, Metric, Values};
+use chrono::{Local, TimeZone};
+use cosmic::{iced::{Alignment, Color, Length, Pixels, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
+use std::hash::{Hash, Hasher};
+
+#[derive(Debug, Clone)]
+pub(super) struct Editor {
+    pub(super) id: String,
+    pub(super) index: Option<usize>,
+    config: DeviceGraph,
+}
+
+#[derive(Debug, Clone)]
+pub enum Edit {
+    Primary(Metric), Value(Metric, bool), Kind(Kind), Stacked(bool), Range(bool),
+}
+
+impl Editor {
+    pub(super) fn apply(&mut self, edit: Edit) {
+        match edit {
+            Edit::Primary(metric) => {
+                if self.config.metrics.first() != Some(&metric) {
+                    self.config.metrics = vec![metric];
+                }
+            }
+            Edit::Value(metric, true) => {
+                if !self.config.metrics.contains(&metric) { self.config.metrics.push(metric); }
+            }
+            Edit::Value(metric, false) => {
+                if self.config.metrics.len() > 1 { self.config.metrics.retain(|&m| m != metric); }
+            }
+            Edit::Kind(kind) => self.config.kind = kind,
+            Edit::Stacked(value) => self.config.stacked = value,
+            Edit::Range(value) => self.config.long_range = value,
+        }
+        self.config.normalize();
+    }
+}
+
+#[derive(Clone)]
+struct Series {
+    metric: Metric,
+    samples: Vec<Option<f64>>,
+    current: Option<f64>,
+    estimated: bool,
+}
+
+impl Hash for Series {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.metric.hash(state);
+        self.estimated.hash(state);
+        self.current.map(f64::to_bits).hash(state);
+        self.samples.len().hash(state);
+        for value in &self.samples { value.map(f64::to_bits).hash(state); }
+    }
+}
+
+#[derive(Clone, Hash)]
+struct Data {
+    first: i64,
+    daily: bool,
+    series: Vec<Series>,
+}
+
+impl Data {
+    fn count(&self) -> usize { self.series.first().map_or(0, |s| s.samples.len()) }
+
+    fn timestamp(&self, index: usize, short: bool) -> String {
+        if self.daily {
+            chrono::NaiveDate::from_num_days_from_ce_opt((self.first + index as i64) as i32)
+                .map(|date| date.format(if short { "%d" } else { "%d.%m.%Y" }).to_string()).unwrap_or_default()
+        } else {
+            Local.timestamp_opt((self.first + index as i64) * 300, 0).single()
+                .map(|date| date.format(if short { "%H:%M" } else { "%d.%m. %H:%M" }).to_string()).unwrap_or_default()
+        }
+    }
+
+    fn bounds(&self, config: &DeviceGraph) -> (f64, f64) {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        for series in &self.series {
+            for value in series.samples.iter().flatten().copied().chain(series.current) {
+                min = min.min(value);
+                max = max.max(value);
+            }
+        }
+        if config.stacked {
+            for i in 0..self.count() {
+                if let Some(sum) = self.series.iter().map(|s| s.samples[i]).sum::<Option<f64>>() {
+                    max = max.max(sum);
+                }
+            }
+        }
+        if !min.is_finite() { return (0.0, 1.0); }
+        if self.series.iter().all(|s| s.metric.unit().is_empty()) { return (0.0, 1.0); }
+        if self.series.iter().all(|s| s.metric.unit() == "%") { return (0.0, 100.0); }
+        if matches!(config.kind, Kind::Area | Kind::Bar | Kind::Gauge) { min = min.min(0.0); max = max.max(0.0); }
+        let step = ((max - min) / 4.0).max(if max.abs() < 5.0 { 0.1 } else { 1.0 });
+        let magnitude = 10.0_f64.powf(step.log10().floor());
+        let step = (step / magnitude).ceil() * magnitude;
+        let low = (min / step).floor() * step;
+        (low, low + (4.0 * step).max(((max - low) / step).ceil() * step))
+    }
+}
+
+fn label(metric: Metric, value: Option<f64>, unit: &str, language: &str, estimated: bool) -> String {
+    let Some(value) = value else { return "—".into(); };
+    let tr = |key| crate::i18n::tr(language, key);
+    if metric.unit().is_empty() {
+        let key = match metric {
+            Metric::Online => if value > 0.0 { "Online" } else { "Offline" },
+            Metric::BatteryLow => if value > 0.0 { "Low" } else { "OK" },
+            Metric::MotionEnabled => if value > 0.0 { "Enabled" } else { "Disabled" },
+            _ => if value > 0.0 { "On" } else { "Off" },
+        };
+        return tr(key).to_owned();
+    }
+    let unit = if metric == Metric::Temperature { temperature_unit_label(unit) } else { metric.unit() };
+    let prefix = if estimated { "≈" } else { "" };
+    if matches!(metric, Metric::Power | Metric::PositivePower | Metric::NegativePower | Metric::Energy | Metric::Co2 | Metric::Battery) {
+        format!("{prefix}{value:.0} {unit}")
+    } else if metric == Metric::BatteryVoltage { format!("{value:.2} {unit}") }
+    else { format!("{value:.1} {unit}") }
+}
+
+fn color(index: usize) -> Color {
+    let (r, g, b) = [(89, 167, 224), (232, 153, 69), (99, 185, 138), (180, 131, 224), (221, 100, 125)][index % 5];
+    Color::from_rgb8(r, g, b)
+}
+
+struct Plot {
+    data: Data,
+    config: DeviceGraph,
+    language: String,
+    unit: String,
+    bounds: (f64, f64),
+    cache: canvas::Cache<cosmic::Renderer>,
+}
+
+impl Plot {
+    fn index(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
+        if bounds.width <= 0.0 || self.data.count() == 0 { return None; }
+        let point = cursor.position_in(bounds)?;
+        Some(((point.x / bounds.width * self.data.count() as f32) as usize).min(self.data.count() - 1))
+    }
+
+    fn y(&self, value: f64, height: f32) -> f32 {
+        height - 2.0 - (height - 4.0).max(0.0) * ((value - self.bounds.0) / (self.bounds.1 - self.bounds.0)) as f32
+    }
+
+    fn base(&self, series: usize, index: usize) -> Option<f64> {
+        if !self.config.stacked { return Some(0.0); }
+        self.data.series[..series].iter().map(|s| s.samples[index]).sum::<Option<f64>>()
+    }
+}
+
+impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
+    type State = Option<usize>;
+
+    fn update(&self, state: &mut Self::State, _event: &canvas::Event, bounds: Rectangle, cursor: mouse::Cursor)
+        -> Option<canvas::Action<Message>> {
+        let index = self.index(bounds, cursor);
+        if *state == index { return None; }
+        *state = index;
+        Some(canvas::Action::request_redraw())
+    }
+
+    fn draw(&self, _state: &Self::State, renderer: &cosmic::Renderer, theme: &cosmic::Theme,
+        bounds: Rectangle, cursor: mouse::Cursor) -> Vec<canvas::Geometry<cosmic::Renderer>> {
+        let base = self.cache.draw(renderer, bounds.size(), |frame| {
+            let width = frame.width();
+            let height = frame.height();
+            let step = width / self.data.count().max(1) as f32;
+            let grid = Color { a: 0.25, ..Color::from_rgb8(140, 147, 158) };
+            for i in 0..=4 {
+                let y = 2.0 + (height - 4.0) * i as f32 / 4.0;
+                frame.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)), canvas::Stroke::default().with_color(grid));
+            }
+            for (s, series) in self.data.series.iter().enumerate() {
+                let tint = color(s);
+                let mut previous: Option<(Point, f32)> = None;
+                for (i, sample) in series.samples.iter().enumerate() {
+                    let Some((value, base)) = sample.zip(self.base(s, i)) else { previous = None; continue; };
+                    let x = step * (i as f32 + 0.5);
+                    let top = self.y(value + base, height);
+                    let bottom = self.y(base, height).clamp(2.0, (height - 2.0).max(2.0));
+                    let point = Point::new(x, top);
+                    if self.config.kind == Kind::Bar {
+                        let group = if self.config.stacked { 1.0 } else { self.data.series.len() as f32 };
+                        let bar = step * 0.85 / group;
+                        let offset = if self.config.stacked { 0.0 } else { bar * (s as f32 - (group - 1.0) / 2.0) };
+                        frame.fill_rectangle(Point::new(x + offset - bar / 2.0, top.min(bottom)), Size::new(bar.max(0.2), (top - bottom).abs().max(0.5)), tint);
+                    } else if let Some((last, last_bottom)) = previous {
+                        if self.config.kind == Kind::Area {
+                            let path = canvas::Path::new(|p| {
+                                p.move_to(Point::new(last.x, last_bottom)); p.line_to(last);
+                                p.line_to(point); p.line_to(Point::new(x, bottom)); p.close();
+                            });
+                            frame.fill(&path, Color { a: if self.config.stacked { 0.65 } else { 0.28 }, ..tint });
+                        }
+                        frame.stroke(&canvas::Path::line(last, point), canvas::Stroke::default().with_color(tint).with_width(1.5));
+                    } else {
+                        frame.fill(&canvas::Path::circle(point, 1.8), tint);
+                    }
+                    previous = Some((point, bottom));
+                }
+            }
+        });
+        let Some(index) = self.index(bounds, cursor) else { return vec![base]; };
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let fg: Color = theme.cosmic().on_bg_color().into();
+        let bg: Color = theme.cosmic().bg_color().into();
+        let x = bounds.width * (index as f32 + 0.5) / self.data.count() as f32;
+        frame.stroke(&canvas::Path::line(Point::new(x, 0.0), Point::new(x, bounds.height)), canvas::Stroke::default().with_color(Color { a: 0.6, ..fg }));
+        let width = 210.0_f32.min(bounds.width);
+        let height = (25.0 + 17.0 * self.data.series.len() as f32).min(bounds.height);
+        let left = if x + width + 6.0 <= bounds.width { x + 6.0 } else { (x - width - 6.0).max(0.0) };
+        let panel = canvas::Path::rounded_rectangle(Point::new(left, 0.0), Size::new(width, height), 4.0.into());
+        frame.fill(&panel, Color { a: 1.0, ..bg });
+        frame.stroke(&panel, canvas::Stroke::default().with_color(Color { a: 0.4, ..fg }));
+        frame.fill_text(canvas::Text { content: self.data.timestamp(index, false), position: Point::new(left + 6.0, 4.0),
+            size: Pixels(12.0), color: fg, max_width: (width - 12.0).max(1.0), ..Default::default() });
+        for (i, series) in self.data.series.iter().enumerate() {
+            let y = 21.0 + 17.0 * i as f32;
+            if y + 13.0 > height { break; }
+            frame.fill_rectangle(Point::new(left + 6.0, y + 3.0), Size::new(8.0, 8.0), color(i));
+            frame.fill_text(canvas::Text { content: format!("{}: {}", crate::i18n::tr(&self.language, series.metric.label()),
+                label(series.metric, series.samples[index], &self.unit, &self.language, series.estimated)),
+                position: Point::new(left + 19.0, y), size: Pixels(12.0), color: fg,
+                max_width: (width - 24.0).max(1.0), ..Default::default() });
+        }
+        vec![base, frame.into_geometry()]
+    }
+}
+
+fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+    let height = if large { 260 } else { 92 };
+    let (low, high) = data.bounds(config);
+    if matches!(config.kind, Kind::Gauge | Kind::Number) {
+        let mut row = widget::Row::new().spacing(8).width(Length::Fill);
+        for series in &data.series {
+            let mut item = widget::Column::new().spacing(4).width(Length::Fill)
+                .push(widget::text::caption(crate::i18n::tr(language, series.metric.label())))
+                .push(widget::text::title3(label(series.metric, series.current, unit, language, series.estimated)));
+            if config.kind == Kind::Gauge {
+                if let Some(value) = series.current {
+                    item = item.push(widget::progress_bar(0.0..=1.0, ((value-low)/(high-low)).clamp(0.0, 1.0) as f32))
+                        .push(widget::text::caption(format!("{low:.1} – {high:.1}")));
+                }
+            }
+            row = row.push(item);
+        }
+        return row.into();
+    }
+    let mut ticks = widget::Column::new().width(Length::Fixed(44.0)).height(height);
+    for i in (0..=4).rev() {
+        if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
+        let value = low + (high - low) * f64::from(i) / 4.0;
+        ticks = ticks.push(widget::text::caption(format!("{value:.1}")));
+    }
+    let image = widget::Canvas::new(Plot { data: data.clone(), config: config.clone(), language: language.to_owned(),
+        unit: unit.to_owned(), bounds: (low, high), cache: canvas::Cache::new() }).width(Length::Fill).height(height);
+    let mut times = widget::Row::new().width(Length::Fill);
+    for tick in 0..=if large { 4 } else { 2 } {
+        let index = tick * data.count().saturating_sub(1) / if large { 4 } else { 2 };
+        times = times.push(widget::text::caption(data.timestamp(index, !large)).width(Length::Fill).align_x(Alignment::Center));
+    }
+    widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
+        .push(widget::Column::new().spacing(4).width(Length::Fill).push(image).push(times)).into()
+}
+
+fn title(config: &DeviceGraph, language: &str) -> String {
+    config.metrics.iter().map(|metric| crate::i18n::tr(language, metric.label())).collect::<Vec<_>>().join(" / ")
+}
+
+fn arrow(language: &str, id: &str, index: usize, up: bool) -> cosmic::Element<'static, Message> {
+    let label = crate::i18n::tr(language, if up { "Move up · Hold: toggle graph width" } else { "Move down · Hold: toggle graph width" });
+    widget::tooltip(widget::button::custom(widget::icon::from_name(if up { "go-up-symbolic" } else { "go-down-symbolic" }).size(16))
+        .width(24).height(24).padding(4).class(cosmic::theme::Button::Icon).name(label)
+        .on_press_down(Message::DeviceGraphPressed(id.to_owned(), index, up))
+        .on_press(Message::DeviceGraphReleased(id.to_owned(), index, up)),
+        widget::text::caption(label), widget::tooltip::Position::Top).into()
+}
+
+impl AppModel {
+    fn graph_device(&self, id: &str) -> (String, Values) {
+        let matches = |raw: &str| crate::fritz::canonical_device_key(raw) == id;
+        for r in &self.readings {
+            if matches(&r.ain) { return (r.name.clone(), crate::device_graph::meter(r)); }
+        }
+        for r in &self.hue_lights {
+            if matches(&hue_device_id("light", &r.id)) { return (r.name.clone(), crate::device_graph::hue_light(r)); }
+        }
+        for r in &self.hue_sensors {
+            if matches(&hue_device_id("sensor", &r.id)) { return (r.name.clone(), crate::device_graph::hue_sensor(r)); }
+        }
+        for r in &self.netatmo_sensors {
+            if matches(&format!("NETATMO:{}", r.id)) { return (r.name.clone(), crate::device_graph::netatmo(r)); }
+        }
+        for r in &self.blink_cameras {
+            if matches(&r.id) { return (r.name.clone(), crate::device_graph::blink(r)); }
+        }
+        let name = self.settings.known_devices.iter().find(|r| matches(&r.ain)).map(|r| r.name.clone()).unwrap_or_else(|| id.to_owned());
+        (name, Vec::new())
+    }
+
+    fn graph_metrics(&self, id: &str) -> Vec<Metric> {
+        let (_, values) = self.graph_device(id);
+        let mut metrics = self.energy_ledger.device_metrics(id);
+        for (metric, value) in values {
+            if value.is_some_and(f64::is_finite) && !metrics.contains(&metric) { metrics.push(metric); }
+        }
+        if metrics.contains(&Metric::Power) && !metrics.contains(&Metric::Energy) { metrics.push(Metric::Energy); }
+        metrics.sort_by_key(|metric| metric.label());
+        metrics.dedup();
+        metrics
+    }
+
+    fn graph_data(&self, id: &str, config: &DeviceGraph) -> Data {
+        use chrono::Datelike;
+        let (_, live) = self.graph_device(id);
+        let daily = config.metrics.first() == Some(&Metric::Energy);
+        let today = Local::now().date_naive();
+        let count = crate::energy_ledger::TEMPERATURE_BUCKETS_PER_DAY * if config.long_range { 3 } else { 1 };
+        let first = if daily { i64::from(today.num_days_from_ce()) - 6 } else { chrono::Utc::now().timestamp().div_euclid(300) - count as i64 + 1 };
+        let convert = |metric, value: f64| if metric == Metric::Temperature { temperature_in_unit(value, &self.settings.temperature_unit) } else { value };
+        let series = config.metrics.iter().map(|&metric| {
+            if daily {
+                let (samples, estimated) = self.energy_ledger.device_energy_series(id, today, self.settings.input_ains.contains(&crate::device::DeviceId::parse(id)));
+                let current = samples.last().copied().flatten();
+                return Series { metric, samples, current, estimated };
+            }
+            let samples = self.energy_ledger.device_series(id, metric, first, count).into_iter().map(|value| value.map(|v| convert(metric, v))).collect();
+            let current = live.iter().find(|(m, _)| *m == metric).and_then(|(_, value)| *value).filter(|v| v.is_finite()).map(|v| convert(metric, v));
+            Series { metric, samples, current, estimated: false }
+        }).collect();
+        Data { first, daily, series }
+    }
+
+    pub(super) fn open_device_graph(&mut self, raw_id: &str, index: Option<usize>) {
+        let id = crate::fritz::canonical_device_key(raw_id);
+        let config = if let Some(index) = index {
+            self.settings.device_graphs.get(&id).and_then(|graphs| graphs.get(index)).cloned()
+        } else { self.graph_metrics(&id).first().copied().map(DeviceGraph::new) };
+        if let Some(config) = config {
+            self.daily_graph = None;
+            self.settings.expanded_devices.insert(id.clone());
+            self.device_graph_editor = Some(Editor { id, index, config });
+        }
+    }
+
+    pub(super) fn save_device_graph(&mut self) {
+        let Some(mut editor) = self.device_graph_editor.take() else { return; };
+        if !editor.config.normalize() { return; }
+        let graphs = self.settings.device_graphs.entry(editor.id).or_default();
+        if let Some(index) = editor.index {
+            if let Some(graph) = graphs.get_mut(index) { *graph = editor.config; }
+        } else { graphs.push(editor.config); }
+        self.schedule_settings_save();
+    }
+
+    pub(super) fn delete_device_graph(&mut self) {
+        let Some(editor) = self.device_graph_editor.take() else { return; };
+        if let Some(index) = editor.index {
+            if let Some(graphs) = self.settings.device_graphs.get_mut(&editor.id) {
+                if index < graphs.len() { graphs.remove(index); }
+                if graphs.is_empty() { self.settings.device_graphs.remove(&editor.id); }
+            }
+            self.schedule_settings_save();
+        }
+    }
+
+    pub(super) fn device_graph_add_button(&self, id: &str) -> cosmic::Element<'static, Message> {
+        let id = crate::fritz::canonical_device_key(id);
+        let label = crate::i18n::tr(&self.settings.language, "Add graph");
+        if self.graph_metrics(&id).is_empty() { return widget::Space::new().width(24).into(); }
+        widget::button::icon(widget::icon::from_name("list-add-symbolic").size(16))
+            .name(label).tooltip(label).width(24).height(24).padding(4)
+            .on_press(Message::OpenDeviceGraph(id, None)).into()
+    }
+
+    pub(super) fn device_graph_previews(&self, raw_id: &str) -> Option<cosmic::Element<'static, Message>> {
+        let id = crate::fritz::canonical_device_key(raw_id);
+        let graphs = self.settings.device_graphs.get(&id)?;
+        if graphs.is_empty() { return None; }
+        let spacing = cosmic::theme::spacing();
+        let mut rows = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
+        let mut index = 0;
+        let preview = |index: usize| {
+            let config = graphs[index].clone();
+            let data = self.graph_data(&id, &config);
+            let language = self.settings.language.clone();
+            let unit = self.settings.temperature_unit.clone();
+            widget::container(widget::lazy((id.clone(), index, config, data, language, unit),
+                |(id, index, config, data, language, unit)| -> cosmic::Element<'static, Message> {
+                    let card = widget::button::custom(widget::Column::new().spacing(4).width(Length::Fill)
+                        .push(widget::Row::new().align_y(Alignment::Center)
+                            .push(widget::text::caption(title(config, language)).width(Length::Fill))
+                            .push(widget::icon::from_name("view-fullscreen-symbolic").size(16)))
+                        .push(chart(data, config, language, unit, false)))
+                        .padding(cosmic::theme::spacing().space_xs).width(Length::Fill).class(cosmic::theme::Button::Text)
+                        .on_press(Message::OpenDeviceGraph(id.clone(), Some(*index)));
+                    widget::Row::new().width(Length::Fill).align_y(Alignment::Center).push(card)
+                        .push(widget::Column::new().push(arrow(language, id, *index, true)).push(arrow(language, id, *index, false))).into()
+                })).width(Length::Fill)
+        };
+        while index < graphs.len() {
+            if graphs[index].full_width {
+                rows = rows.push(preview(index));
+                index += 1;
+            } else if index + 1 < graphs.len() && !graphs[index + 1].full_width {
+                rows = rows.push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill).push(preview(index)).push(preview(index + 1)));
+                index += 2;
+            } else {
+                rows = rows.push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill).push(preview(index)).push(widget::Space::new().width(Length::Fill)));
+                index += 1;
+            }
+        }
+        Some(widget::container(rows).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into())
+    }
+
+    pub(super) fn device_graph_title(&self, editor: &Editor) -> String {
+        self.graph_device(&editor.id).0
+    }
+
+    pub(super) fn device_graph_detail(&self, editor: &Editor) -> cosmic::Element<'static, Message> {
+        let language = &self.settings.language;
+        let unit = &self.settings.temperature_unit;
+        let tr = |key| crate::i18n::tr(language, key);
+        let spacing = cosmic::theme::spacing();
+        let config = &editor.config;
+        let data = self.graph_data(&editor.id, config);
+        let mut metrics = self.graph_metrics(&editor.id);
+        for metric in &config.metrics { if !metrics.contains(metric) { metrics.push(*metric); } }
+        let primary = config.metrics[0];
+        let labels = metrics.iter().map(|m| tr(m.label()).to_owned()).collect::<Vec<_>>();
+        let selected = metrics.iter().position(|&m| m == primary);
+        let kinds = Kind::ALL;
+        let kind_labels = kinds.iter().map(|kind| tr(kind.label()).to_owned()).collect::<Vec<_>>();
+        let kind = kinds.iter().position(|&kind| kind == config.kind);
+        let mut controls = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill)
+            .push(widget::text::caption(tr("Graph value")))
+            .push(widget::dropdown::dropdown(labels, selected, { let metrics = metrics.clone(); move |i| Message::EditDeviceGraph(Edit::Primary(metrics[i])) }))
+            .push(widget::text::caption(tr("Graph type")))
+            .push(widget::dropdown::dropdown(kind_labels, kind, move |i| Message::EditDeviceGraph(Edit::Kind(kinds[i]))));
+        for metric in metrics.into_iter().filter(|&m| m != primary && primary.compatible(m)) {
+            controls = controls.push(widget::checkbox(config.metrics.contains(&metric)).label(tr(metric.label()))
+                .on_toggle(move |checked| Message::EditDeviceGraph(Edit::Value(metric, checked))));
+        }
+        if Metric::stackable(&config.metrics) && matches!(config.kind, Kind::Bar | Kind::Area) {
+            controls = controls.push(widget::checkbox(config.stacked).label(tr("Stack values"))
+                .on_toggle(|checked| Message::EditDeviceGraph(Edit::Stacked(checked))));
+        }
+        if !data.daily {
+            let mut range = widget::Row::new().spacing(spacing.space_xs);
+            for (label, long) in [("24h", false), ("72h", true)] {
+                range = range.push(widget::button::text(label)
+                    .class(if config.long_range == long { cosmic::theme::Button::Suggested } else { cosmic::theme::Button::Text })
+                    .on_press(Message::EditDeviceGraph(Edit::Range(long))));
+            }
+            controls = controls.push(range);
+        }
+        let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
+            .push(widget::text::title3(title(config, language)))
+            .push(widget::container(widget::lazy((data.clone(), config.clone(), language.clone(), unit.clone()),
+                |(data, config, language, unit)| chart(data, config, language, unit, true))).width(Length::Fill));
+        for series in &data.series {
+            let (min, max, sum, n) = series.samples.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY, 0.0, 0usize),
+                |(min,max,sum,n), &v| (min.min(v),max.max(v),sum+v,n+1));
+            content = content.push(widget::text::caption(tr(series.metric.label())));
+            let mut stats = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+            for (key, value) in [("Min", (n>0).then_some(min)), ("Average", (n>0).then(|| sum/n as f64)),
+                ("Max", (n>0).then_some(max)), ("Last", series.current)] {
+                stats = stats.push(widget::Column::new().width(Length::Fill)
+                    .push(widget::text::caption(tr(key))).push(widget::text::body(label(series.metric, value, unit, language, series.estimated))));
+            }
+            content = content.push(stats);
+        }
+        let mut actions = widget::Row::new().spacing(spacing.space_s).align_y(Alignment::Center)
+            .push(widget::button::suggested(tr("Save")).on_press(Message::SaveDeviceGraph));
+        if editor.index.is_some() {
+            actions = actions.push(widget::button::text(tr("Delete graph")).on_press(Message::DeleteDeviceGraph));
+        }
+        content.push(widget::divider::horizontal::default()).push(controls).push(actions)
+            .padding(spacing.space_s).into()
+    }
+}
