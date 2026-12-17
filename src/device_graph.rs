@@ -22,7 +22,7 @@ impl Metric {
             Self::Motion => "Motion", Self::MotionEnabled => "Motion detection",
             Self::Online => "Connection", Self::BatteryLow => "Low battery",
             Self::SolarEnergy => "SOLAR INPUT", Self::HomeEnergy => "ENERGY USE",
-            Self::GridEnergy => "GRID IMPORT", Self::SolarShare => "IN / OUT %",
+            Self::GridEnergy => "GRID IMPORT", Self::SolarShare => "Solar share (in + out)",
             Self::SelfConsumption => "SELF-CONSUMPTION", Self::Independence => "ENERGY INDEPENDENCE",
         }
     }

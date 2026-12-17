@@ -580,3 +580,5 @@ device-graph-value = Graph value
 device-graph-kind = Graph type
 device-graph-stack = Stack values
 device-graph-delete = Delete graph
+
+graph-solar-share = Solar share (in + out)

@@ -326,7 +326,11 @@ impl AppModel {
         }
         if let Some(name) = device_graph::group_name(id) {
             let mut metrics = Vec::new();
-            if self.graph_device(id).1.iter().any(|(_, value)| value.is_some()) || self.room_temperature_history(name).available() {
+            if self.live.groups.iter().find(|group| group.name == name).is_some_and(|group| {
+                group.totals.temperature_c.is_finite() || group.members.iter().any(|&index| {
+                    self.energy_ledger.device_metrics(&self.live.entries[index].id).contains(&Metric::Temperature)
+                })
+            }) {
                 metrics.push(Metric::Temperature);
             }
             // Only configured rooms have daily energy history.
