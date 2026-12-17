@@ -667,7 +667,8 @@ impl AppModel {
                     }
                     let row_key = hue_device_list_key("light", &light.id);
                     let expanded = is_device_expanded(&self.settings.expanded_devices, &device_key);
-                    let toggle: cosmic::Element<'_, Message> = if light.reachable
+                    let toggle: cosmic::Element<'_, Message> = if !self.hue_loading
+                        && light.reachable
                         && light.on.is_some()
                         && !self.hue_pending.contains(&light.id)
                     {
@@ -1066,16 +1067,48 @@ impl AppModel {
                                 .align_y(cosmic::iced::Alignment::Center)
                                 .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                 .push(widget::text::body(name).width(cosmic::iced::Length::Fill));
-                            for value in metrics(&group.totals, group.incomplete_power) {
-                                heading = heading.push(widget::text::body(value)
-                                    .width(cosmic::iced::Length::Fixed(68.0))
-                                    .align_x(cosmic::iced::Alignment::End));
+                            let values = metrics(&group.totals, group.incomplete_power);
+                            let metric = |value: String| widget::text::body(value)
+                                .width(cosmic::iced::Length::Fixed(68.0))
+                                .align_x(cosmic::iced::Alignment::End);
+                            if group.hue_lights.is_empty() {
+                                for value in values {
+                                    heading = heading.push(metric(value));
+                                }
+                                rows = rows.push(widget::button::custom(heading)
+                                    .width(cosmic::iced::Length::Fill)
+                                    .padding([spacing.space_xxs, 0])
+                                    .class(cosmic::theme::Button::Text)
+                                    .on_press(Message::ToggleGroup(group.name.clone())));
+                            } else {
+                                let lights = group.hue_lights.iter()
+                                    .filter_map(|&index| self.hue_lights.get(index))
+                                    .filter(|light| light.reachable && light.on.is_some());
+                                // A mixed room is on: the next toggle turns its lights off.
+                                let on = lights.clone().any(|light| light.on == Some(true));
+                                let toggle = widget::toggler(on).width(cosmic::iced::Length::Shrink);
+                                let toggle = if !self.hue_loading && self.hue_pending.is_empty()
+                                    && lights.clone().next().is_some()
+                                {
+                                    let name = group.name.clone();
+                                    toggle.on_toggle(move |on| Message::SetGroupLightsPower(name.clone(), on))
+                                } else {
+                                    toggle
+                                };
+                                let mut row = widget::Row::new().spacing(spacing.space_xs)
+                                    .align_y(cosmic::iced::Alignment::Center)
+                                    .width(cosmic::iced::Length::Fill)
+                                    .push(widget::button::custom(heading)
+                                        .width(cosmic::iced::Length::Fill)
+                                        .padding([spacing.space_xxs, 0])
+                                        .class(cosmic::theme::Button::Text)
+                                        .on_press(Message::ToggleGroup(group.name.clone())))
+                                    .push(toggle);
+                                for value in values {
+                                    row = row.push(metric(value));
+                                }
+                                rows = rows.push(row);
                             }
-                            rows = rows.push(widget::button::custom(heading)
-                                .width(cosmic::iced::Length::Fill)
-                                .padding([spacing.space_xxs, 0])
-                                .class(cosmic::theme::Button::Text)
-                                .on_press(Message::ToggleGroup(group.name.clone())));
                             if expanded {
                                 for &index in &group.members {
                                     let entry = &self.live.entries[index];
