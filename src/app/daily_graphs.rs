@@ -682,22 +682,39 @@ pub(super) fn daily_items(settings: &FritzSettings, history: &DailyEnergy, impor
     widget::container(cards).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into()
 }
 
-pub(super) fn group_previews(settings: &FritzSettings, name: &str, history: &DailyEnergy, today: NaiveDate)
-    -> Option<cosmic::Element<'static, Message>> {
-    let values: Vec<_> = settings.graph_order(Some(name)).iter().copied()
-        .filter_map(|item| {
-            let metric = metric_for(item)?;
-            let values = series(metric, history, None, None, today);
-            values.iter().any(Option::is_some).then_some((item, metric, values))
-        }).collect();
-    if values.is_empty() { return None; }
+pub(super) fn group_previews(settings: &FritzSettings, name: &str, history: &DailyEnergy, today: NaiveDate,
+    temperature: &super::temperature_graph::History) -> Option<cosmic::Element<'static, Message>> {
+    let items: Vec<_> = settings.graph_order(Some(name)).iter().copied().filter(|item| {
+        if *item == GraphItem::GroupTemperature { return temperature.available(); }
+        metric_for(*item).is_some_and(|metric| series(metric, history, None, None, today).iter().any(Option::is_some))
+    }).collect();
+    if items.is_empty() { return None; }
     let spacing = cosmic::theme::spacing();
+    let mut cards = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
     let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
-    for (index, &(item, metric, samples)) in values.iter().enumerate() {
-        row = row.push(preview(&settings.language, true, today, metric, ChartData::Single(samples), Some(name), item,
-            (index > 0, index + 1 < values.len())));
+    let mut pending = 0;
+    for (index, item) in items.iter().copied().enumerate() {
+        let position = (index > 0, index + 1 < items.len());
+        if item == GraphItem::GroupTemperature {
+            if pending > 0 {
+                cards = cards.push(row);
+                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+                pending = 0;
+            }
+            cards = cards.push(super::temperature_graph::preview(&settings.language, &settings.temperature_unit, name, temperature, position));
+        } else if let Some(metric) = metric_for(item) {
+            let samples = series(metric, history, None, None, today);
+            row = row.push(preview(&settings.language, true, today, metric, ChartData::Single(samples), Some(name), item, position));
+            pending += 1;
+            if pending == 2 {
+                cards = cards.push(row);
+                row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+                pending = 0;
+            }
+        }
     }
-    Some(widget::container(row).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into())
+    if pending > 0 { cards = cards.push(row); }
+    Some(widget::container(cards).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into())
 }
 
 fn preview(language: &str, has_solar: bool, today: NaiveDate, metric: DailyMetric, data: ChartData,
