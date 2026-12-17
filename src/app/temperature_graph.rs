@@ -47,7 +47,7 @@ struct Plot {
     cache: canvas::Cache<cosmic::Renderer>,
 }
 
-const COLOR: Color = Color::from_rgb8(255, 152, 48);
+const COLOR: Color = Color { r: 1.0, g: 152.0 / 255.0, b: 48.0 / 255.0, a: 1.0 };
 
 impl Plot {
     fn index(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
@@ -159,7 +159,7 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
 pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History, position: (bool, bool))
     -> cosmic::Element<'static, Message> {
     widget::container(widget::lazy((language.to_owned(), unit.to_owned(), name.to_owned(), history.clone(), position),
-        |(language, unit, name, history, position)| {
+        |(language, unit, name, history, position)| -> cosmic::Element<'static, Message> {
             let spacing = cosmic::theme::spacing();
             let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
                 .push(widget::text::caption(crate::i18n::tr(language, "TEMPERATURE · LAST 24 HOURS")))
@@ -182,7 +182,7 @@ pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History,
 }
 
 pub(super) fn detail(language: &str, unit: &str, history: &History) -> cosmic::Element<'static, Message> {
-    widget::container(widget::lazy((language.to_owned(), unit.to_owned(), history.clone()), |(language, unit, history)| {
+    widget::container(widget::lazy((language.to_owned(), unit.to_owned(), history.clone()), |(language, unit, history)| -> cosmic::Element<'static, Message> {
         let spacing = cosmic::theme::spacing();
         let tr = |key| crate::i18n::tr(language, key);
         let (min, max, sum, count) = history.samples.iter().flatten().fold(
