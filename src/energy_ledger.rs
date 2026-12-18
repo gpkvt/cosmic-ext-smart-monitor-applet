@@ -300,11 +300,15 @@ impl EnergyLedger {
 
     /// Equal weight for each sensor that supplied a sample in a bucket.
     /// Current room assignments apply to the retained sensor history.
-    pub(crate) fn room_temperatures(&self, name: &str, settings: &FritzSettings, now: i64, buckets: usize) -> Vec<Option<f64>> {
-        let last = now.div_euclid(300);
-        let first = last - buckets as i64 + 1;
+    pub(crate) fn room_series(&self, name: &str, settings: &FritzSettings, metric: Metric, first: i64, buckets: usize) -> Vec<Option<f64>> {
+        let last = first + buckets as i64 - 1;
         let mut totals = vec![(0.0, 0usize); buckets];
-        for (id, samples) in &self.temperatures {
+        let sources: Box<dyn Iterator<Item = (&String, &BTreeMap<i64, f64>)> + '_> = if metric == Metric::Temperature {
+            Box::new(self.temperatures.iter())
+        } else {
+            Box::new(self.device_samples.iter().filter_map(|(id, metrics)| metrics.get(&metric).map(|samples| (id, samples))))
+        };
+        for (id, samples) in sources {
             let identity = DeviceId::parse(id);
             if matches!(identity.provider, crate::device::Provider::Fritz | crate::device::Provider::Tasmota | crate::device::Provider::Kasa)
                 && !settings.ains.iter().any(|selected| DeviceId::parse(selected) == identity) { continue; }
@@ -315,11 +319,14 @@ impl EnergyLedger {
             for (&bucket, &value) in samples.range(first..=last) {
                 if !value.is_finite() { continue; }
                 let (sum, count) = &mut totals[(bucket - first) as usize];
-                *sum += value;
+                *sum += if metric == Metric::Noise { 10_f64.powf(value / 10.0) } else { value };
                 *count += 1;
             }
         }
-        totals.into_iter().map(|(sum, count)| (count > 0).then(|| sum / count as f64)).collect()
+        totals.into_iter().map(|(sum, count)| (count > 0).then(|| {
+            let mean = sum / count as f64;
+            if metric == Metric::Noise { 10.0 * mean.log10() } else { mean }
+        })).collect()
     }
 
     pub(crate) fn clear_observation(&mut self) {
