@@ -1883,11 +1883,12 @@ impl AppModel {
             Message::LightBrightness(value) => {
                 if let Some((_, brightness)) = &mut self.hue_controls { *brightness = value; }
             }
-            action @ (Message::ApplyLightBrightness | Message::LightColor(_, _)) => {
+            Message::LightControlsBusy => {}
+            action @ (Message::ApplyLightBrightness | Message::ApplyLightColor) => {
                 if self.hue_loading || !self.hue_pending.is_empty() { return Task::none(); }
                 let Some((target, brightness)) = &self.hue_controls else { return Task::none(); };
                 let (brightness, color) = match action {
-                    Message::LightColor(x, y) => (None, Some((x, y))),
+                    Message::ApplyLightColor => (None, Some(crate::hue::hs_to_xy(self.hue_color_hue, self.hue_color_saturation))),
                     _ => (Some(*brightness), None),
                 };
                 let ids: Vec<_> = self.target_lights(target).into_iter()
