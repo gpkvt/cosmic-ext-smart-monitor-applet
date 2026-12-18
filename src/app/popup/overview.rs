@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_toggle_column_width, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -484,51 +484,13 @@ impl AppModel {
                             toggle.into()
                         }
                     };
-                    // Keep the disclosure trigger separate from the power switch:
-                    // interactive controls must not be nested inside another button.
-                    // Keep the switch and readings outside the disclosure button.
-                    let device_heading_button = widget::button::custom(
-                            widget::Row::new()
-                                .spacing(spacing.space_xs)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
-                                .push(
-                                    widget::Column::new()
-                                        .spacing(spacing.space_xxxs)
-                                        .width(cosmic::iced::Length::Fill)
-                                        .push(widget::text::body(reading.name.clone()))
-                                        .push(widget::text::caption(device_type(&reading.ain))),
-                                ),
-                        )
-                        .padding([spacing.space_xs, spacing.space_s])
-                        .class(cosmic::theme::Button::Text)
-                        .on_press(Message::ToggleDeviceDetails(reading.ain.clone()))
-                        .width(cosmic::iced::Length::Fill);
-                    let device_heading = widget::Row::new()
-                        .spacing(spacing.space_xs)
-                        .width(cosmic::iced::Length::Fill)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(self.device_graph_add_button(&reading.ain))
-                        .push(device_heading_button)
-                        .push(
-                            widget::text::body(keep_value_unit_together(
-                                watts.map(|value| format!("{value} W")).unwrap_or_else(|| "— W".to_string()),
-                            ))
-                            .width(cosmic::iced::Length::Fixed(76.0))
-                            .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(
-                            widget::text::body(keep_value_unit_together(format_temperature(
-                                reading.temperature_c,
-                                &self.settings.temperature_unit,
-                            )))
-                            .width(cosmic::iced::Length::Fixed(90.0))
-                            .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(
-                            widget::container(power_toggle).padding([0, spacing.space_s, 0, 0])
-                                .width(device_toggle_column_width()),
-                        );
+                    let device_heading = device_header(
+                        self.device_graph_add_button(&reading.ain), reading.name.clone(),
+                        device_type(&reading.ain), is_expanded, reading.ain.clone(),
+                        keep_value_unit_together(watts.map(|value| format!("{value} W")).unwrap_or_else(|| "— W".to_string())),
+                        keep_value_unit_together(format_temperature(reading.temperature_c, &self.settings.temperature_unit)),
+                        Some(power_toggle),
+                    );
                     // Device rows already have explicit padding. Avoid the list
                     // widget's minimum height for short expanded status notes.
 
@@ -618,47 +580,12 @@ impl AppModel {
                         .width(cosmic::iced::Length::Fill)
                         .spacing(0)
                         .push(
-                            widget::Row::new()
-                                .spacing(spacing.space_xs)
-                                .width(cosmic::iced::Length::Fill)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .push(self.device_graph_add_button(&device.ain))
-                                .push(
-                                    widget::button::custom(
-                            widget::Row::new()
-                                .spacing(spacing.space_xs)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
-                                .push(
-                                    widget::Column::new()
-                                        .spacing(spacing.space_xxxs)
-                                        .width(cosmic::iced::Length::Fill)
-                                        .push(widget::text::body(device.name.clone()))
-                                        .push(widget::text::caption(device_type(&device.ain))),
-                                ),
-                        )
-                        .padding([spacing.space_xs, spacing.space_s])
-                        .class(cosmic::theme::Button::Text)
-                                        .on_press(Message::ToggleDeviceDetails(device.ain.clone()))
-                                        .width(cosmic::iced::Length::Fill),
-                                )
-                                .push(
-                                    widget::text::body("— W")
-                                        .width(cosmic::iced::Length::Fixed(76.0))
-                                        .align_x(cosmic::iced::Alignment::End),
-                                )
-                                .push(
-                                    widget::text::body(format!(
-                                        "— {}",
-                                        temperature_unit_label(&self.settings.temperature_unit)
-                                    ))
-                                    .width(cosmic::iced::Length::Fixed(90.0))
-                                    .align_x(cosmic::iced::Alignment::End),
-                                )
-                                .push(
-                                    widget::container(widget::toggler(false)).padding([0, spacing.space_s, 0, 0])
-                                        .width(device_toggle_column_width()),
-                                ),
+                            device_header(
+                                self.device_graph_add_button(&device.ain), device.name.clone(),
+                                device_type(&device.ain), is_expanded, device.ain.clone(),
+                                "— W".into(), format!("— {}", temperature_unit_label(&self.settings.temperature_unit)),
+                                Some(widget::toggler(false).into()),
+                            ),
                         );
                     let device_row = if is_expanded {
                         device_row.push(widget::divider::horizontal::default()).push(
@@ -711,41 +638,11 @@ impl AppModel {
                     } else {
                         widget::toggler(light.on.unwrap_or(false)).into()
                     };
-                    let heading = widget::Row::new()
-                        .spacing(spacing.space_xs)
-                        .width(cosmic::iced::Length::Fill)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(self.device_graph_add_button(&device_key))
-                        .push(
-                            widget::button::custom(
-                                widget::Row::new()
-                                    .spacing(spacing.space_xs)
-                                    .align_y(cosmic::iced::Alignment::Center)
-                                    .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
-                                    .push(
-                                        widget::Column::new()
-                                            .spacing(spacing.space_xxxs)
-                                            .width(cosmic::iced::Length::Fill)
-                                            .push(widget::text::body(light.name.clone()))
-                                            .push(widget::text::caption(format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Light")))),
-                                    ),
-                            )
-                            .on_press(Message::ToggleDeviceDetails(device_key.clone()))
-                            .padding([spacing.space_xs, spacing.space_s])
-                            .width(cosmic::iced::Length::Fill)
-                            .class(cosmic::theme::Button::Text),
-                        )
-                        .push(
-                            widget::text::body("—")
-                                .width(cosmic::iced::Length::Fixed(76.0))
-                                .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(
-                            widget::text::body("—")
-                                .width(cosmic::iced::Length::Fixed(90.0))
-                                .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(widget::container(toggle).padding([0, spacing.space_s, 0, 0]).width(device_toggle_column_width()));
+                    let heading = device_header(
+                        self.device_graph_add_button(&device_key), light.name.clone(),
+                        format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Light")), expanded, device_key.clone(),
+                        "—".into(), "—".into(), Some(toggle),
+                    );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
                         .spacing(0)
@@ -807,7 +704,7 @@ impl AppModel {
                             None => crate::i18n::tr(&self.settings.language, "Motion unavailable"),
                         }
                     };
-                    let toggle: cosmic::Element<'_, Message> = if let Some(id) = &sensor.motion_id {
+                    let toggle: Option<cosmic::Element<'_, Message>> = if let Some(id) = &sensor.motion_id {
                         let toggle = widget::toggler(sensor.motion_enabled.unwrap_or(false));
                         let toggle = if sensor.reachable && sensor.motion_enabled.is_some()
                             && !self.hue_loading && !self.hue_pending.contains(id)
@@ -817,46 +714,15 @@ impl AppModel {
                         } else {
                             toggle
                         };
-                        widget::container(toggle).padding([0, spacing.space_s, 0, 0])
-                            .width(device_toggle_column_width()).into()
+                        Some(toggle.into())
                     } else {
-                        widget::Space::new().width(device_toggle_column_width()).into()
+                        None
                     };
-                    let heading = widget::Row::new()
-                        .spacing(spacing.space_xs)
-                        .width(cosmic::iced::Length::Fill)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(self.device_graph_add_button(&device_key))
-                        .push(
-                            widget::button::custom(
-                                widget::Row::new()
-                                    .spacing(spacing.space_xs)
-                                    .align_y(cosmic::iced::Alignment::Center)
-                                    .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
-                                    .push(
-                                        widget::Column::new()
-                                            .spacing(spacing.space_xxxs)
-                                            .width(cosmic::iced::Length::Fill)
-                                            .push(widget::text::body(sensor.name.clone()))
-                                            .push(widget::text::caption(format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Sensor")))),
-                                    ),
-                            )
-                            .on_press(Message::ToggleDeviceDetails(device_key.clone()))
-                            .padding([spacing.space_xs, spacing.space_s])
-                            .width(cosmic::iced::Length::Fill)
-                            .class(cosmic::theme::Button::Text),
-                        )
-                        .push(
-                            widget::text::body("—")
-                                .width(cosmic::iced::Length::Fixed(76.0))
-                                .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(
-                            widget::text::body(keep_value_unit_together(temperature))
-                                .width(cosmic::iced::Length::Fixed(90.0))
-                                .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(toggle);
+                    let heading = device_header(
+                        self.device_graph_add_button(&device_key), sensor.name.clone(),
+                        format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Sensor")), expanded, device_key.clone(),
+                        "—".into(), keep_value_unit_together(temperature), toggle,
+                    );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
                         .spacing(0)
@@ -908,23 +774,11 @@ impl AppModel {
                         subtitle.push_str(" · ");
                         subtitle.push_str(tr("Offline or stale data"));
                     }
-                    let heading = widget::Row::new()
-                        .spacing(spacing.space_xs)
-                        .width(cosmic::iced::Length::Fill)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(self.device_graph_add_button(&id))
-                        .push(widget::button::custom(widget::Row::new()
-                            .spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
-                            .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
-                            .push(widget::Column::new().spacing(spacing.space_xxxs).width(cosmic::iced::Length::Fill)
-                                .push(widget::text::body(camera.name.clone()))
-                                .push(widget::text::caption(subtitle))))
-                            .on_press(Message::ToggleDeviceDetails(id.clone()))
-                            .padding([spacing.space_xs, spacing.space_s])
-                            .width(cosmic::iced::Length::Fill).class(cosmic::theme::Button::Text))
-                        .push(widget::text::body("—").width(cosmic::iced::Length::Fixed(76.0)).align_x(cosmic::iced::Alignment::End))
-                        .push(widget::text::body(keep_value_unit_together(temperature)).width(cosmic::iced::Length::Fixed(90.0)).align_x(cosmic::iced::Alignment::End))
-                        .push(widget::Space::new().width(device_toggle_column_width()));
+                    let heading = device_header(
+                        self.device_graph_add_button(&id), camera.name.clone(),
+                        subtitle, expanded, id.clone(),
+                        "—".into(), keep_value_unit_together(temperature), None,
+                    );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
                         .spacing(0)
@@ -975,43 +829,11 @@ impl AppModel {
                             format_temperature(temperature, &self.settings.temperature_unit)
                         })
                         .unwrap_or_else(|| "—".into());
-                    let heading = widget::Row::new()
-                        .spacing(spacing.space_xs)
-                        .width(cosmic::iced::Length::Fill)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(self.device_graph_add_button(&id))
-                        .push(
-                            widget::button::custom(
-                                widget::Row::new()
-                                    .spacing(spacing.space_xs)
-                                    .align_y(cosmic::iced::Alignment::Center)
-                                    .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
-                                    .push(
-                                        widget::Column::new()
-                                            .spacing(spacing.space_xxxs)
-                                            .width(cosmic::iced::Length::Fill)
-                                            .push(widget::text::body(sensor.name.clone()))
-                                            .push(widget::text::caption(
-                                                format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station")),
-                                            )),
-                                    ),
-                            )
-                            .on_press(Message::ToggleDeviceDetails(id.clone()))
-                            .padding([spacing.space_xs, spacing.space_s])
-                            .width(cosmic::iced::Length::Fill)
-                            .class(cosmic::theme::Button::Text),
-                        )
-                        .push(
-                            widget::text::body("—")
-                                .width(cosmic::iced::Length::Fixed(76.0))
-                                .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(
-                            widget::text::body(keep_value_unit_together(temperature))
-                                .width(cosmic::iced::Length::Fixed(90.0))
-                                .align_x(cosmic::iced::Alignment::End),
-                        )
-                        .push(widget::Space::new().width(device_toggle_column_width()));
+                    let heading = device_header(
+                        self.device_graph_add_button(&id), sensor.name.clone(),
+                        format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station")), expanded, id.clone(),
+                        "—".into(), keep_value_unit_together(temperature), None,
+                    );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
                         .spacing(0)
