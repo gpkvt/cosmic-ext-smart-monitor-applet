@@ -750,7 +750,7 @@ impl AppModel {
                 chart = chart.push(widget::Row::new().spacing(spacing.space_xs)
                     .align_y(Alignment::Center)
                     .push(widget::container(widget::text::caption(name.to_owned())).width(Length::FillPortion(2)))
-                    .push(widget::progress_bar(0.0..=1.0, fraction).width(Length::FillPortion(3)).height(8))
+                    .push(cosmic::iced::widget::ProgressBar::new(0.0..=1.0, fraction).width(Length::FillPortion(3)).height(8))
                     .push(widget::container(widget::text::caption(format!("{display:.1} {unit}")))
                         .width(Length::Fixed(90.0)).align_x(Alignment::End)));
             }
