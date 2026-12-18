@@ -474,6 +474,7 @@ pub(super) fn device_header<'a>(
     power: String,
     temperature: String,
     toggle: Option<cosmic::Element<'a, Message>>,
+    bulb: Option<cosmic::Element<'a, Message>>,
 ) -> widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer> {
     use cosmic::iced::{Alignment, Length};
     let spacing = cosmic::theme::spacing();
@@ -483,7 +484,7 @@ pub(super) fn device_header<'a>(
             .push(widget::text::caption(subtitle.into())))
         .push(widget::text::body(power).width(Length::Fixed(DEVICE_POWER_WIDTH)).align_x(Alignment::End))
         .push(widget::text::body(temperature).width(Length::Fixed(DEVICE_TEMPERATURE_WIDTH)).align_x(Alignment::End));
-    let heading = graph_section_heading(graph, heading, !expanded, Message::ToggleDeviceDetails(id));
+    let heading = graph_section_heading_with_action(graph, heading, !expanded, Message::ToggleDeviceDetails(id), bulb);
     let toggle: cosmic::Element<'a, Message> = match toggle {
         Some(toggle) => widget::container(toggle).padding([0, spacing.space_s, 0, 0])
             .width(device_toggle_column_width()).into(),
