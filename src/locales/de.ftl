@@ -658,3 +658,9 @@ green = Grün
 blue = Blau
 
 white = Weiß
+
+hue-angle = Farbton
+
+saturation = Sättigung
+
+apply-color = Farbe anwenden

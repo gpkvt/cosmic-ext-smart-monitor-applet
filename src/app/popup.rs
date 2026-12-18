@@ -246,9 +246,15 @@ impl AppModel {
             }
             if lights.iter().any(|light| light.color_supported) {
                 controls = controls.push(widget::text::body(tr("Color")));
-                for (label, x, y) in [("Red", 0.675, 0.322), ("Green", 0.409, 0.518), ("Blue", 0.167, 0.04), ("White", 0.3127, 0.329)] {
-                    controls = controls.push(widget::button::standard(tr(label)).on_press_maybe(enabled.then_some(Message::LightColor(x, y))));
-                }
+                let (x, y) = crate::hue::hs_to_xy(self.hue_color_hue, self.hue_color_saturation);
+                let (r, g, b) = crate::hue::hs_to_rgb(self.hue_color_hue, self.hue_color_saturation);
+                controls = controls
+                    .push(widget::text::body(format!("#{:02X}{:02X}{:02X}", (r*255.0).round() as u8, (g*255.0).round() as u8, (b*255.0).round() as u8)))
+                    .push(widget::text::caption(format!("{}: {:.0}°", tr("Hue angle"), self.hue_color_hue)))
+                    .push(widget::slider(0.0..=360.0, self.hue_color_hue, Message::LightHue))
+                    .push(widget::text::caption(format!("{}: {:.0}%", tr("Saturation"), self.hue_color_saturation)))
+                    .push(widget::slider(0.0..=100.0, self.hue_color_saturation, Message::LightSaturation))
+                    .push(widget::button::standard(tr("Apply color")).on_press_maybe(enabled.then_some(Message::LightColor(x, y))));
             }
             Some(widget::container(controls)
                 .width(cosmic::iced::Length::Fixed(320.0))
@@ -440,14 +446,14 @@ impl AppModel {
         // A fixed preferred height is clamped to the incoming viewport by
         // disabling vertical autosizing; short pages cannot shrink the popup.
         let popup_height = self.popup_max_height.unwrap_or(2160.0);
-        let popup_content: Element<'_, Message> = if let Some(overlay) = light_overlay {
-            cosmic::iced::widget::Stack::new()
-                .push(popup_content)
-                .push(widget::container(overlay)
-                    .center_x(cosmic::iced::Length::Fill)
-                    .center_y(cosmic::iced::Length::Fill))
-                .into()
-        } else { popup_content.into() };
+        // Keep the same widget tree and first child even when the overlay is closed.
+        let mut stack = cosmic::iced::widget::Stack::new().push(popup_content);
+        if let Some(overlay) = light_overlay {
+            stack = stack.push(widget::container(overlay)
+                .center_x(cosmic::iced::Length::Fill)
+                .center_y(cosmic::iced::Length::Fill));
+        }
+        let popup_content: Element<'_, Message> = stack.into();
         self.core
             .applet
             .popup_container(

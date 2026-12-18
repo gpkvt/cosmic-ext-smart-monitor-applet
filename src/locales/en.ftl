@@ -657,3 +657,9 @@ green = Green
 blue = Blue
 
 white = White
+
+hue-angle = Hue angle
+
+saturation = Saturation
+
+apply-color = Apply color
