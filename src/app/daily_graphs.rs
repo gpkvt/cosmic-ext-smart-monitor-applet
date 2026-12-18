@@ -34,7 +34,7 @@ impl DailyGraph {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct DayValue {
-    value: f64,
+    pub(super) value: f64,
     minimum: bool,
     estimated: bool,
 }

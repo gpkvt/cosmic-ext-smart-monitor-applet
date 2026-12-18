@@ -972,7 +972,34 @@ impl AppModel {
                         let show_light_column = self.live.groups.iter().any(|group| !group.hue_lights.is_empty());
                         let label_width = cosmic::iced::Length::Fixed(128.0);
                         let bulb_width = cosmic::iced::Length::Fixed(28.0);
-                        for group in &self.live.groups {
+                        let sort = self.table_sorts.get("rooms").copied().unwrap_or(("", false));
+                        let mut groups: Vec<_> = self.live.groups.iter().collect();
+                        let compare = |left: &super::super::environment::TemperatureEntry, right: &super::super::environment::TemperatureEntry| {
+                            let value = |entry: &super::super::environment::TemperatureEntry| match sort.0 {
+                                "power" => entry.power_w.map(|v| v as f64),
+                                "temperature" => Some(entry.temperature_c).filter(|v| v.is_finite()),
+                                "humidity" => entry.humidity_percent,
+                                "co2" => entry.co2_ppm,
+                                "lux" => entry.illuminance_lux,
+                                "noise" => entry.noise_db,
+                                "pressure" => entry.pressure_hpa,
+                                _ => None,
+                            };
+                            compare_optional_device_values(value(left), value(right), sort.1)
+                        };
+                        if sort.0 == "name" {
+                            groups.sort_by(|a,b| if sort.1 { b.name.cmp(&a.name) } else { a.name.cmp(&b.name) });
+                        } else if !sort.0.is_empty() {
+                            groups.sort_by(|a,b| compare(&a.totals, &b.totals));
+                        }
+                        let mut sort_row = widget::Row::new().spacing(0).width(cosmic::iced::Length::Fill);
+                        for (label, column) in [("NAME", "name"), ("W", "power"), ("Temperature", "temperature"), ("Humidity", "humidity"), ("CO₂", "co2"), ("Illuminance", "lux"), ("Noise", "noise"), ("Pressure", "pressure")] {
+                            sort_row = sort_row.push(super::super::widgets::table_sort_button(
+                                crate::i18n::tr(&self.settings.language, label), column, sort,
+                                cosmic::iced::Length::Shrink, column == "name", Message::SortTable("rooms", column)));
+                        }
+                        rows = rows.push(sort_row);
+                        for group in groups {
                             let expanded = self.settings.expanded_groups.contains(&group.name);
                             let name = if group.name.is_empty() {
                                 crate::i18n::tr(&self.settings.language, "Unassigned").to_owned()
@@ -1038,7 +1065,16 @@ impl AppModel {
                                 .width(cosmic::iced::Length::Fill)
                                 .padding([0, spacing.space_s, 0, 0]));
                             if expanded {
-                                for &index in &group.members {
+                                let mut members = group.members.clone();
+                                if sort.0 == "name" {
+                                    members.sort_by(|a,b| {
+                                        let order = self.live.entries[*a].name.cmp(&self.live.entries[*b].name);
+                                        if sort.1 { order.reverse() } else { order }
+                                    });
+                                } else if !sort.0.is_empty() {
+                                    members.sort_by(|a,b| compare(&self.live.entries[*a], &self.live.entries[*b]));
+                                }
+                                for index in members {
                                     let entry = &self.live.entries[index];
                                     let row = widget::Row::new().spacing(spacing.space_xxs)
                                         .align_y(cosmic::iced::Alignment::Center)
@@ -1094,6 +1130,7 @@ impl AppModel {
                     daily_energy_history_section(
                         &self.settings,
                         daily(),
+                        self.table_sorts.get("daily").copied().unwrap_or(("date", true)),
                         self.settings.collapsed_menu_sections
                             .contains("daily-energy-history"),
                         has_input_device,

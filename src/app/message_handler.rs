@@ -920,6 +920,10 @@ impl AppModel {
                     self.schedule_settings_save();
                 }
             }
+            Message::SortTable(table, column) => {
+                let state = self.table_sorts.entry(table).or_insert(("", false));
+                *state = (column, state.0 == column && !state.1);
+            }
             Message::SortDeviceList(column) => {
                 if self.settings.device_sort == column && column != "saved" {
                     self.settings.device_sort_descending = !self.settings.device_sort_descending;
