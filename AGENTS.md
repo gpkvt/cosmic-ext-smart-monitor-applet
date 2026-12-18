@@ -40,6 +40,7 @@ These instructions apply throughout the COSMIC SmartEnergy Monitor repository. S
 - Executable and Cargo package: `cosmic-smartenergy-monitor`.
 - Application ID: `com.gpkvt.CosmicSmartEnergyMonitor`.
 - Use `Cargo.toml` as the single source of truth for the version. Commit `Cargo.lock` and use locked dependency resolution.
+- Always bump the application version for each completed change set before merging, following Semantic Versioning 2.0.0: PATCH for backward-compatible fixes and maintenance, MINOR for backward-compatible functionality, and MAJOR for incompatible changes to the supported public interface or configuration contract. Use the highest applicable increment for combined changes. Update both `Cargo.toml` and the application package entry in `Cargo.lock` in the same pull request; do not wait for a separate version-bump request. Do not publish a release or create a tag unless requested.
 - Build with `cargo build --release --locked` or `make build`. Verify compilation locally when possible.
 - Do not add automated tests or verification workflows unless explicitly requested. Run relevant existing checks when available.
 - Keep install, uninstall and release procedures simple. Use `make install UPDATE=0` to install a local checkout without pulling; installation must not restart the entire COSMIC panel or dock.
