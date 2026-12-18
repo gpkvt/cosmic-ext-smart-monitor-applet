@@ -537,8 +537,9 @@ impl AppModel {
                         .spacing(0)
                         .push(device_heading);
                     if is_expanded && visible("devices") {
-                        let (device_yesterday_wh, device_today_wh) =
-                            cache.device.read(&device_key).unwrap_or_default();
+                        let (device_energy, _) =
+                            cache.device.read(&crate::fritz::canonical_device_key(&reading.ain)).unwrap_or_default();
+                        let (device_yesterday_wh, device_today_wh) = (device_energy[5], device_energy[6]);
                         if watts.is_some()
                             || device_yesterday_wh.is_some_and(f64::is_finite)
                             || device_today_wh.is_some_and(f64::is_finite)

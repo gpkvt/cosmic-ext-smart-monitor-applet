@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 
 pub(super) type DailyEnergy = Vec<(chrono::NaiveDate, Option<f64>, Option<f64>)>;
 pub(super) type DayTotals = BTreeMap<chrono::NaiveDate, f64>;
-pub(super) type EnergyPair = (Option<f64>, Option<f64>);
 
 #[derive(Debug, Clone)]
 pub(super) struct IntervalCache<T> {
@@ -65,7 +64,7 @@ pub struct MenuEnergyCache {
     pub(super) older_solar: IntervalCache<DayTotals>,
     pub(super) groups: IntervalCache<DailyEnergy>,
     pub(super) flows: IntervalCache<(DayTotals, DayTotals)>,
-    pub(super) device: IntervalCache<EnergyPair>,
+    pub(super) device: IntervalCache<crate::energy_ledger::DeviceEnergySeries>,
     pub(super) ranges: IntervalCache<(String, String, String, String)>,
 }
 

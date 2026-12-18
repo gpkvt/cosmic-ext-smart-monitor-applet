@@ -519,7 +519,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Instantaneous power reported by the selected device, in watts (W). Negative readings retain their original sign; they may indicate power flowing in the opposite direction.", "custom-graph-explanation-power"),
     ("Positive portion of measured power in watts. Negative readings contribute zero.", "custom-graph-explanation-positive-power"),
     ("Magnitude of negative measured power in watts. Positive readings contribute zero.", "custom-graph-explanation-negative-power"),
-    ("Daily energy of the selected device in watt-hours (Wh). Native meter totals are preferred; otherwise energy is estimated from sampled power.", "custom-graph-explanation-energy"),
+    ("Daily energy of the selected device in watt-hours (Wh), excluding separately measured subdevices according to current parent-child assignments. Native meter totals are preferred; otherwise energy is estimated from sampled power.", "custom-graph-explanation-energy"),
     ("Temperature reported by the sensor, in the configured temperature unit.", "custom-graph-explanation-temperature"),
     ("Relative humidity in percent. It describes how much water vapor the air contains relative to saturation at its current temperature.", "custom-graph-explanation-humidity"),
     ("Carbon dioxide concentration in parts per million (ppm). Rising indoor values can indicate a need for ventilation.", "custom-graph-explanation-co2"),

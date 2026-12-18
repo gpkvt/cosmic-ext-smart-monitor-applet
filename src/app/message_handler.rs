@@ -1089,7 +1089,7 @@ impl AppModel {
             }
             Message::EditDeviceGraph(edit) => {
                 if let Some(editor) = &mut self.device_graph_editor { editor.apply(edit); }
-                return Task::none();
+                return self.refresh_menu_energy();
             }
             Message::SaveDeviceGraph => {
                 self.save_device_graph();

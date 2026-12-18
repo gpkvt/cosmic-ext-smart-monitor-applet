@@ -12,6 +12,8 @@ pub(crate) const SOLAR_HEATMAP_DAYS: i64 = 365;
 pub(crate) const TEMPERATURE_BUCKETS_PER_DAY: usize = 24 * 12;
 const TEMPERATURE_RETENTION_BUCKETS: usize = 3 * TEMPERATURE_BUCKETS_PER_DAY;
 
+pub(crate) type DeviceEnergySeries = ([Option<f64>; 7], bool);
+
 pub fn clamp_retention_minutes(minutes: u32) -> u32 {
     minutes.clamp(MIN_RETENTION_MINUTES, MAX_RETENTION_MINUTES)
 }
@@ -271,19 +273,21 @@ impl EnergyLedger {
         metrics
     }
 
-    /// The existing raw meter ledger supplies native daily totals where available.
-    pub(crate) fn device_energy_series(&self, id: &str, today: NaiveDate, input: bool) -> (Vec<Option<f64>>, bool) {
-        let key = crate::fritz::canonical_device_key(id);
-        let mut estimated = false;
-        let values = (0..7).map(|offset| {
-            let date = today - chrono::Duration::days(6 - offset);
-            let day = self.meters.get(&key)?.get(&date.to_string())?;
-            if let Some(wh) = day.native_wh { Some(wh) } else {
-                estimated = true;
-                Some(if input && self.signed_meters.contains(&key) { day.export_wh } else { day.absolute_wh })
+    /// Use the same attributed daily totals as the household and room views.
+    pub(crate) fn daily_devices(&self, ids: &HashSet<String>, inputs: &HashSet<DeviceId>,
+        parents: &BTreeMap<String, String>, today: NaiveDate) -> HashMap<String, DeviceEnergySeries> {
+        if ids.is_empty() { return HashMap::new(); }
+        let mut series: HashMap<String, DeviceEnergySeries> = ids.iter()
+            .map(|id| (id.clone(), ([None; 7], false))).collect();
+        for (index, (_, attributed)) in self.attributed_days(inputs, parents, today - chrono::Duration::days(6), today).into_iter().enumerate() {
+            for (id, (wh, estimated)) in attributed {
+                if let Some((samples, series_estimated)) = series.get_mut(id.as_str()) {
+                    samples[index] = Some(wh);
+                    *series_estimated |= estimated;
+                }
             }
-        }).collect();
-        (values, estimated)
+        }
+        series
     }
 
     pub(crate) fn prune_temperatures(&mut self, now: i64) {
@@ -481,7 +485,7 @@ impl EnergyLedger {
         let selected = selected.map(crate::device::selection_ids);
         self.attributed_days(inputs, parents, today - chrono::Duration::days(6), today).into_iter().map(|(date, attributed)| {
             let (mut input, mut output) = (None, None);
-            for (id, wh) in attributed {
+            for (id, (wh, _)) in attributed {
                 if selected.as_ref().is_some_and(|ids| !ids.contains(&id)) { continue; }
                 let total = if inputs.contains(&id) { &mut input } else { &mut output };
                 *total = Some(total.unwrap_or(0.0) + wh);
@@ -491,7 +495,7 @@ impl EnergyLedger {
     }
 
     fn attributed_days(&self, inputs: &HashSet<DeviceId>, parents: &BTreeMap<String, String>, first: NaiveDate, last: NaiveDate)
-        -> Vec<(NaiveDate, HashMap<DeviceId, f64>)> {
+        -> Vec<(NaiveDate, HashMap<DeviceId, (f64, bool)>)> {
         let meters: Vec<_> = self.meters.iter().map(|(id, days)| {
             (id, DeviceId::parse(id), days)
         }).collect();
@@ -501,9 +505,10 @@ impl EnergyLedger {
             let raw = meters.iter().filter_map(|(id, identity, days)| {
                 let day = days.get(&key)?;
                 let wh = day.native_wh.unwrap_or_else(|| if inputs.contains(identity) && self.signed_meters.contains(*id) { day.export_wh } else { day.absolute_wh });
-                Some((identity.clone(), wh))
+                Some((identity.clone(), (wh, day.native_wh.is_none())))
             }).collect();
-            (date, crate::energy::subtract_child_values(&raw, parents, inputs, |a, b| a - b))
+            (date, crate::energy::subtract_child_values(&raw, parents, inputs,
+                |(parent, parent_estimated), (child, child_estimated)| (parent - child, parent_estimated || child_estimated)))
         }).collect()
     }
 
@@ -514,7 +519,7 @@ impl EnergyLedger {
         let last = today - chrono::Duration::days(7);
         if inputs.is_empty() { return BTreeMap::new(); }
         self.attributed_days(inputs, parents, first, last).into_iter().filter_map(|(date, attributed)| {
-            let mut values = attributed.into_iter().filter_map(|(id, wh)| inputs.contains(&id).then_some(wh));
+            let mut values = attributed.into_iter().filter_map(|(id, (wh, _))| inputs.contains(&id).then_some(wh));
             let total = values.next().map(|first| values.fold(first, |sum, wh| sum + wh))?;
             (total.is_finite() && total >= 0.0).then_some((date, total))
         }).collect()
@@ -529,7 +534,7 @@ impl EnergyLedger {
         groups.iter().map(|(name, members)| {
             let history = days.iter().map(|(date, attributed)| {
                 let (mut input, mut output) = (None, None);
-                for (id, wh) in attributed {
+                for (id, (wh, _)) in attributed {
                     if !members.contains(id) { continue; }
                     let total = if inputs.contains(id) { &mut input } else { &mut output };
                     *total = Some(total.unwrap_or(0.0) + *wh);
