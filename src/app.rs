@@ -80,7 +80,8 @@ pub struct AppModel {
     hue_bridges: Vec<String>,
     hue_discovery_note: Option<String>,
     hue_pending: HashSet<String>,
-    hue_room_press: Option<(String, Instant)>,
+    hue_room_press: Option<(LightTarget, Instant)>,
+    hue_controls: Option<(LightTarget, f32)>,
     hue_last_room_scene: HashMap<String, String>,
     hue_next_refresh_at: Option<Instant>,
     forecast_next_refresh_at: Option<Instant>,
@@ -168,6 +169,9 @@ pub enum SliderTarget {
     TemperatureLow(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LightTarget { Room(String), Light(String) }
+
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
@@ -216,8 +220,13 @@ pub enum Message {
     RefreshHueLights,
     HueSnapshotLoaded(Result<HueSnapshot, String>),
     SetHueLightPower(String, bool),
-    RoomLightPressed(String),
-    RoomLightReleased(String),
+    RoomLightPressed(LightTarget),
+    RoomLightReleased(LightTarget),
+    LightOff(LightTarget),
+    CloseLightControls,
+    LightBrightness(f32),
+    ApplyLightBrightness,
+    LightColor(f64, f64),
     SetGroupLightsPower(String, bool),
     CycleGroupLightScene(String),
     HueSceneCycleFinished(String, Vec<String>, Result<String, String>, Result<HueSnapshot, String>),
@@ -1259,5 +1268,16 @@ impl cosmic::Application for AppModel {
 
     fn style(&self) -> Option<cosmic::iced::theme::Style> {
         Some(cosmic::applet::style())
+    }
+}
+
+impl AppModel {
+    fn target_lights(&self, target: &LightTarget) -> Vec<&HueLight> {
+        match target {
+            LightTarget::Light(id) => self.hue_lights.iter().filter(|light| &light.id == id && light.reachable).collect(),
+            LightTarget::Room(name) => self.live.groups.iter().find(|group| &group.name == name)
+                .into_iter().flat_map(|group| group.hue_lights.iter())
+                .filter_map(|&index| self.hue_lights.get(index)).filter(|light| light.reachable).collect(),
+        }
     }
 }

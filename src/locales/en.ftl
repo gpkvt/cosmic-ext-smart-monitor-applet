@@ -643,3 +643,17 @@ section-graph-4 = Visibility reported by the weather provider in kilometers.
 section-graph-5 = Apparent outdoor temperature reported by the weather provider.
 
 turn-lights-off = Turn lights off
+
+hue-bulb-gestures = Click: on or scene · Right click: off · Hold: controls
+
+brightness = Brightness
+
+color = Color
+
+red = Red
+
+green = Green
+
+blue = Blue
+
+white = White

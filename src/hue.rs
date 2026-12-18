@@ -19,6 +19,8 @@ pub struct HueLight {
     pub name: String,
     /// None means the bridge did not return a usable live state.
     pub on: Option<bool>,
+    pub brightness: Option<f64>,
+    pub color_supported: bool,
     pub reachable: bool,
 }
 
@@ -246,6 +248,8 @@ fn parse_lights(
             id: id.to_string(),
             name: name.to_string(),
             on,
+            brightness: resource.pointer("/dimming/brightness").and_then(Value::as_f64).filter(|v| v.is_finite()),
+            color_supported: resource.pointer("/color/xy").is_some(),
             reachable,
         });
     }
@@ -659,6 +663,13 @@ pub async fn cycle_room_scene(address: String, key: String, ids: Vec<String>, la
     let id = matching[next].0.to_owned();
     set_resource(address, key, "scene", id.clone(), json!({"recall": {"action": "active"}})).await?;
     Ok(id)
+}
+
+pub async fn set_light_attributes(address: String, key: String, id: String, brightness: Option<f32>, color: Option<(f64, f64)>) -> Result<(), String> {
+    let mut payload = json!({});
+    if let Some(value) = brightness { payload["dimming"] = json!({"brightness": value.clamp(1.0, 100.0)}); }
+    if let Some((x, y)) = color { payload["color"] = json!({"xy": {"x": x, "y": y}}); }
+    set_resource(address, key, "light", id, payload).await
 }
 
 pub async fn set_light_power(

@@ -649,9 +649,12 @@ impl AppModel {
                     let enabled = available && !self.hue_loading && !self.hue_pending.contains(&light.id);
                     let label = crate::i18n::tr(&self.settings.language, if !available {
                         "Lights unavailable"
-                    } else if on { "Turn lights off" } else { "Turn lights on" });
+                    } else { "Click: on or scene · Right click: off · Hold: controls" });
                     let toggle = super::super::widgets::light_bulb_toggle(
-                        on, label, enabled.then(|| Message::SetHueLightPower(light.id.clone(), !on)), None,
+                        on, label,
+                        enabled.then(|| Message::RoomLightReleased(super::super::LightTarget::Light(light.id.clone()))),
+                        enabled.then(|| Message::RoomLightPressed(super::super::LightTarget::Light(light.id.clone()))),
+                        enabled.then(|| Message::LightOff(super::super::LightTarget::Light(light.id.clone()))),
                     );
                     let heading = device_header(
                         self.device_graph_add_button(&device_key), light.name.clone(),
@@ -1024,15 +1027,14 @@ impl AppModel {
                                 let enabled = available && !self.hue_loading && self.hue_pending.is_empty();
                                 let label = crate::i18n::tr(&self.settings.language, if !available {
                                     "Lights unavailable"
-                                } else if on {
-                                    "Click: next scene · Hold: turn lights off"
                                 } else {
-                                    "Turn lights on"
+                                    "Click: on or scene · Right click: off · Hold: controls"
                                 });
                                 Some(super::super::widgets::light_bulb_toggle(
                                     on, label,
-                                    enabled.then(|| Message::RoomLightReleased(group.name.clone())),
-                                    enabled.then(|| Message::RoomLightPressed(group.name.clone())),
+                                    enabled.then(|| Message::RoomLightReleased(super::super::LightTarget::Room(group.name.clone()))),
+                                    enabled.then(|| Message::RoomLightPressed(super::super::LightTarget::Room(group.name.clone()))),
+                                    enabled.then(|| Message::LightOff(super::super::LightTarget::Room(group.name.clone()))),
                                 ))
                             };
                             rows = rows.section(graph_section_heading_with_action(
