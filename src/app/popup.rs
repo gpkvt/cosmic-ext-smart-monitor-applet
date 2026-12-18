@@ -469,9 +469,17 @@ impl AppModel {
         // Keep the same widget tree and first child even when the overlay is closed.
         let mut stack = cosmic::iced::widget::Stack::new().push(popup_content);
         if let Some(overlay) = light_overlay {
-            stack = stack.push(widget::container(overlay)
-                .center_x(cosmic::iced::Length::Fill)
-                .center_y(cosmic::iced::Length::Fill));
+            // The full-size layer consumes pointer events not handled by
+            // the controls, without replacing the underlying scrollable tree.
+            stack = stack.push(cosmic::iced::widget::opaque(
+                cosmic::iced::widget::MouseArea::new(widget::container(overlay)
+                    .center_x(cosmic::iced::Length::Fill)
+                    .center_y(cosmic::iced::Length::Fill))
+                    .on_release(Message::LightControlsBusy)
+                    .on_right_release(Message::LightControlsBusy)
+                    .on_middle_release(Message::LightControlsBusy)
+                    .on_scroll(|_| Message::LightControlsBusy),
+            ));
         }
         let popup_content: Element<'_, Message> = stack.into();
         self.core
