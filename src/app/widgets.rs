@@ -484,7 +484,8 @@ pub(super) fn device_header<'a>(
             .push(widget::text::caption(subtitle.into())))
         .push(widget::text::body(power).width(Length::Fixed(DEVICE_POWER_WIDTH)).align_x(Alignment::End))
         .push(widget::text::body(temperature).width(Length::Fixed(DEVICE_TEMPERATURE_WIDTH)).align_x(Alignment::End));
-    let heading = graph_section_heading_with_action(graph, heading, !expanded, Message::ToggleDeviceDetails(id), bulb);
+    let bulb = bulb.unwrap_or_else(|| widget::Space::new().width(light_bulb_width()).into());
+    let heading = graph_section_heading_with_action(graph, heading, !expanded, Message::ToggleDeviceDetails(id), Some(bulb));
     let toggle: cosmic::Element<'a, Message> = match toggle {
         Some(toggle) => widget::container(toggle).padding([0, spacing.space_s, 0, 0])
             .width(device_toggle_column_width()).into(),
