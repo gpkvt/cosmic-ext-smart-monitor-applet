@@ -250,7 +250,12 @@ impl AppModel {
             if lights.iter().any(|light| light.color_supported) {
                 controls = controls.push(widget::text::body(tr("Color")));
                 let (r, g, b) = crate::hue::hs_to_rgb(self.hue_color_hue, self.hue_color_saturation);
+                let preview = cosmic::iced::Color::from_rgb(r as f32, g as f32, b as f32);
                 controls = controls
+                    .push(widget::container(widget::Space::new())
+                        .width(cosmic::iced::Length::Fill)
+                        .height(24)
+                        .style(move |_| widget::container::Style::default().background(preview)))
                     .push(widget::text::body(format!("#{:02X}{:02X}{:02X}", (r*255.0).round() as u8, (g*255.0).round() as u8, (b*255.0).round() as u8)))
                     .push(widget::text::caption(format!("{}: {:.0}°", tr("Hue angle"), self.hue_color_hue)))
                     .push(if enabled {
