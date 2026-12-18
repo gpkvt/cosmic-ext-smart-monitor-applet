@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Metric {
+    Download, Upload, Cloudiness, Visibility, FeelsLike,
     Power, PositivePower, NegativePower, Energy, Temperature, Humidity, Co2,
     Pressure, Noise, Rain, Wind, Illuminance, Battery, BatteryVoltage,
     On, Motion, MotionEnabled, Online, BatteryLow,
@@ -14,6 +15,11 @@ pub enum Metric {
 impl Metric {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Download => "Download rate",
+            Self::Upload => "Upload rate",
+            Self::Cloudiness => "Clouds",
+            Self::Visibility => "Visibility",
+            Self::FeelsLike => "Feels like",
             Self::Power => "Measured power", Self::PositivePower => "Positive power",
             Self::NegativePower => "Negative power magnitude", Self::Energy => "Daily energy",
             Self::Temperature => "Temperature", Self::Humidity => "Humidity", Self::Co2 => "CO₂",
@@ -33,6 +39,11 @@ impl Metric {
 
     pub fn unit(self) -> &'static str {
         match self {
+            Self::Download => "Mbit/s",
+            Self::Upload => "Mbit/s",
+            Self::Cloudiness => "%",
+            Self::Visibility => "km",
+            Self::FeelsLike => "°C",
             Self::Power | Self::PositivePower | Self::NegativePower | Self::HomePower
                 | Self::SolarPower | Self::GridImportPower | Self::GridExportPower | Self::SelfConsumedPower => "W",
             Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy => "Wh", Self::Temperature => "°C",
@@ -118,6 +129,15 @@ pub(crate) fn power_values(power: crate::energy::LivePower) -> Values {
         (Metric::SelfConsumedPower, flow.map(|f| f.solar_to_home_w as f64)),
     ]
 }
+pub(crate) const WEATHER_KEY: &str = "@graph:weather";
+pub(crate) const BANDWIDTH_KEY: &str = "@graph:bandwidth";
+pub(crate) const ROOMS_KEY: &str = "@graph:rooms";
+pub(crate) const DEVICES_KEY: &str = "@graph:devices";
+
+pub(crate) fn measurement_section(key: &str) -> bool {
+    matches!(key, WEATHER_KEY | BANDWIDTH_KEY | ROOMS_KEY | DEVICES_KEY)
+}
+
 const GROUP_PREFIX: &str = "@graph:group:";
 
 pub(crate) fn group_key(name: &str) -> String { format!("{GROUP_PREFIX}{name}") }
@@ -125,7 +145,7 @@ pub(crate) fn group_key(name: &str) -> String { format!("{GROUP_PREFIX}{name}") 
 pub(crate) fn group_name(key: &str) -> Option<&str> { key.strip_prefix(GROUP_PREFIX) }
 
 pub(crate) fn graph_key(key: &str) -> String {
-    if key == DAILY_KEY || power_section(key) || group_name(key).is_some() { key.to_owned() }
+    if key == DAILY_KEY || measurement_section(key) || power_section(key) || group_name(key).is_some() { key.to_owned() }
     else { crate::fritz::canonical_device_key(key) }
 }
 

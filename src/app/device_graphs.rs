@@ -122,7 +122,7 @@ fn label(metric: Metric, value: Option<f64>, unit: &str, language: &str, estimat
         };
         return tr(key).to_owned();
     }
-    let unit = if metric == Metric::Temperature { temperature_unit_label(unit) } else { metric.unit() };
+    let unit = if matches!(metric, Metric::Temperature | Metric::FeelsLike) { temperature_unit_label(unit) } else { metric.unit() };
     let prefix = if estimated { "≈" } else { "" };
     if matches!(metric, Metric::Power | Metric::PositivePower | Metric::NegativePower | Metric::Energy | Metric::Co2 | Metric::Battery) {
         format!("{prefix}{value:.0} {unit}")
@@ -281,6 +281,10 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
     let mut notes = widget::Column::new().spacing(cosmic::theme::spacing().space_xs).width(Length::Fill);
     for &metric in &config.metrics {
         let description = match metric {
+            Metric::Download | Metric::Upload => "Recorded internet transfer rate in megabits per second.",
+            Metric::Cloudiness => "Cloud cover reported by the weather provider in percent.",
+            Metric::Visibility => "Visibility reported by the weather provider in kilometers.",
+            Metric::FeelsLike => "Apparent outdoor temperature reported by the weather provider.",
             Metric::Temperature if device_graph::group_name(id).is_some() => "Room temperature is the average of available sensor readings. Historical samples use current room assignments, so past and current values may differ in sensor coverage.",
             Metric::Power => "Instantaneous power reported by the selected device, in watts (W). Negative readings retain their original sign; they may indicate power flowing in the opposite direction.",
             Metric::PositivePower => "Positive portion of measured power in watts. Negative readings contribute zero.",
@@ -354,7 +358,41 @@ fn arrow(language: &str, id: &str, index: usize, up: bool) -> cosmic::Element<'s
 }
 
 impl AppModel {
-    fn graph_device(&self, id: &str) -> (String, Values) {
+    pub(super) fn graph_device(&self, id: &str) -> (String, Values) {
+        if device_graph::measurement_section(id) {
+            let (title, values) = match id {
+                device_graph::WEATHER_KEY => ("WEATHER", self.weather.as_ref().filter(|_| self.weather_error.is_none()).map(|w| vec![
+                    (Metric::Temperature, Some(w.temperature_c)),
+                    (Metric::FeelsLike, Some(w.feels_like_c)),
+                    (Metric::Humidity, Some(f64::from(w.humidity_percent))),
+                    (Metric::Pressure, Some(f64::from(w.pressure_hpa))),
+                    (Metric::Wind, Some(w.wind_speed_mps * 3.6)),
+                    (Metric::Cloudiness, Some(f64::from(w.cloudiness_percent))),
+                    (Metric::Visibility, Some(f64::from(w.visibility_m) / 1000.0)),
+                ]).unwrap_or_default()),
+                device_graph::BANDWIDTH_KEY => ("INTERNET BANDWIDTH", self.internet_bandwidth.as_ref().map(|b| vec![
+                    (Metric::Download, Some(b.download_bits_per_second as f64 / 1_000_000.0)),
+                    (Metric::Upload, Some(b.upload_bits_per_second as f64 / 1_000_000.0)),
+                ]).unwrap_or_default()),
+                _ => {
+                    let entries = &self.live.entries;
+                    let average = |get: fn(&super::environment::TemperatureEntry) -> Option<f64>| {
+                        let (sum, count) = entries.iter().filter_map(get).filter(|v| v.is_finite())
+                            .fold((0.0, 0usize), |(sum, n), v| (sum + v, n + 1));
+                        (count > 0).then(|| sum / count as f64)
+                    };
+                    (if id == device_graph::ROOMS_KEY { "GROUPS / ROOMS" } else { "DEVICES" }, vec![
+                        (Metric::Temperature, average(|e| Some(e.temperature_c))),
+                        (Metric::Humidity, average(|e| e.humidity_percent)),
+                        (Metric::Co2, average(|e| e.co2_ppm)),
+                        (Metric::Illuminance, average(|e| e.illuminance_lux)),
+                        (Metric::Pressure, average(|e| e.pressure_hpa)),
+                        (Metric::Noise, average(|e| e.noise_db.map(|v| 10_f64.powf(v / 10.0))).map(|v| 10.0 * v.log10())),
+                    ])
+                }
+            };
+            return (crate::i18n::tr(&self.settings.language, title).to_owned(), values);
+        }
         if id == device_graph::DAILY_KEY {
             return (crate::i18n::tr(&self.settings.language, "DAILY ENERGY · LAST 7 DAYS").to_owned(), Vec::new());
         }
@@ -458,7 +496,7 @@ impl AppModel {
         let today = Local::now().date_naive();
         let count = crate::energy_ledger::TEMPERATURE_BUCKETS_PER_DAY * if config.long_range { 3 } else { 1 };
         let first = if daily { i64::from(today.num_days_from_ce()) - 6 } else { chrono::Utc::now().timestamp().div_euclid(300) - count as i64 + 1 };
-        let convert = |metric, value: f64| if metric == Metric::Temperature { temperature_in_unit(value, &self.settings.temperature_unit) } else { value };
+        let convert = |metric, value: f64| if matches!(metric, Metric::Temperature | Metric::FeelsLike) { temperature_in_unit(value, &self.settings.temperature_unit) } else { value };
         let group = device_graph::group_name(id);
         let section = id == device_graph::DAILY_KEY || device_graph::power_section(id) || group.is_some();
         let history = if daily && section {

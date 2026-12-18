@@ -1203,11 +1203,23 @@ impl cosmic::Application for AppModel {
             self.startup_power_pending = false;
             self.startup_panel_cache = None;
         }
+        let fresh_weather = matches!(&message, Message::WeatherUpdated(result) if result.is_ok());
         let task = self.handle_message(message);
         if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
         if fresh_power && !self.readings.is_empty() && self.error.is_none() {
             self.observe_device_graph_values(crate::device_graph::CURRENT_POWER_KEY,
                 crate::device_graph::power_values(self.live.power));
+        }
+        for (fresh, key) in [
+            (fresh_weather, crate::device_graph::WEATHER_KEY),
+            (fresh_power, crate::device_graph::BANDWIDTH_KEY),
+            (fresh_source, crate::device_graph::ROOMS_KEY),
+            (fresh_source, crate::device_graph::DEVICES_KEY),
+        ] {
+            if fresh {
+                let (_, values) = self.graph_device(key);
+                self.observe_device_graph_values(key, values);
+            }
         }
         if std::mem::take(&mut self.temperature_history_dirty) {
             self.energy_ledger.prune_device_samples(chrono::Utc::now().timestamp());

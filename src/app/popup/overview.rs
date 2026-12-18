@@ -138,7 +138,7 @@ impl AppModel {
                     metric_row.push(widget::Space::new().width(cosmic::iced::Length::Fill));
             }
             weather_metric_grid = weather_metric_grid.push(metric_row);
-            let weather_heading = popup_section_heading(
+            let weather_heading = compact_popup_section_heading(
                 widget::Row::new()
                     .push(widget::text::body(weather.description.to_uppercase()))
                     .push(widget::icon::from_name(weather.icon_name()).size(20))
@@ -150,7 +150,13 @@ impl AppModel {
                 weather_collapsed,
                 Message::ToggleMenuSection("weather-details".into()),
             );
-            weather_section = weather_section.push(weather_heading);
+            weather_section = weather_section.push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
+                .push(self.device_graph_add_button(crate::device_graph::WEATHER_KEY)).push(weather_heading));
+            if !weather_collapsed {
+                if let Some(graphs) = self.device_graph_previews(crate::device_graph::WEATHER_KEY) {
+                    weather_section = weather_section.push(graphs);
+                }
+            }
             if !weather_collapsed {
                 let mut location_row = widget::Row::new()
                     .spacing(spacing.space_xs)
@@ -1238,7 +1244,9 @@ impl AppModel {
                     if !device_section_started {
                         let collapsed = self.settings.collapsed_menu_sections.contains("devices");
                         sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
-                        device_cards.push(popup_section_heading(
+                        device_cards.push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
+                            .push(self.device_graph_add_button(crate::device_graph::DEVICES_KEY))
+                            .push(compact_popup_section_heading(
                             widget::Row::new()
                                 .push(widget::text::body(crate::i18n::tr(
                                     &self.settings.language,
@@ -1248,8 +1256,9 @@ impl AppModel {
                                 .push(widget::text::caption(device_count.to_string())),
                             collapsed,
                             Message::ToggleMenuSection("devices".into()),
-                        ));
+                        )).into());
                         if !collapsed {
+                            if let Some(graphs) = self.device_graph_previews(crate::device_graph::DEVICES_KEY) { device_cards.push(graphs); }
                             device_cards.push(device_sort_header(
                                 &self.settings.device_sort,
                                 self.settings.device_sort_descending,
@@ -1385,15 +1394,18 @@ impl AppModel {
                 } else {
                     heading_row
                 };
-                let heading = if section.0 == "summary" {
+                let graph_key = match section.0 {
+                    "summary" => crate::device_graph::CURRENT_POWER_KEY,
+                    "temperatures" => crate::device_graph::ROOMS_KEY,
+                    _ => crate::device_graph::BANDWIDTH_KEY,
+                };
+                let heading = {
                     widget::Row::new().align_y(cosmic::iced::Alignment::Center)
                         .width(cosmic::iced::Length::Fill)
-                        .push(widget::container(self.device_graph_add_button(crate::device_graph::CURRENT_POWER_KEY))
+                        .push(widget::container(self.device_graph_add_button(graph_key))
                             .padding([0, 0, 0, spacing.space_xxxs]))
                         .push(compact_popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into())))
                         .into()
-                } else {
-                    popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into()))
                 };
                 let mut section_column = widget::Column::new()
                     .spacing(0)
@@ -1401,6 +1413,9 @@ impl AppModel {
                     .push(heading);
                 if !collapsed {
                     section_column = section_column.push(card);
+                    if section.0 != "summary" {
+                        if let Some(graphs) = self.device_graph_previews(graph_key) { section_column = section_column.push(graphs); }
+                    }
                 }
                 let index = device_cards.len();
                 sections.push(SnapPoint::At(vec![0, 0, index]));
