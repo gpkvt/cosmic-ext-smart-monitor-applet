@@ -241,20 +241,29 @@ impl AppModel {
             let enabled = !self.hue_loading && self.hue_pending.is_empty();
             if lights.iter().any(|light| light.brightness.is_some()) {
                 controls = controls.push(widget::text::body(format!("{}: {:.0}%", tr("Brightness"), brightness)))
-                    .push(widget::slider(1.0..=100.0, *brightness, Message::LightBrightness))
-                    .push(widget::button::standard(tr("Apply")).on_press_maybe(enabled.then_some(Message::ApplyLightBrightness)));
+                    .push(if enabled {
+                        widget::slider(1.0..=100.0, *brightness, Message::LightBrightness).on_release(Message::ApplyLightBrightness)
+                    } else {
+                        widget::slider(1.0..=100.0, *brightness, |_| Message::LightControlsBusy)
+                    });
             }
             if lights.iter().any(|light| light.color_supported) {
                 controls = controls.push(widget::text::body(tr("Color")));
-                let (x, y) = crate::hue::hs_to_xy(self.hue_color_hue, self.hue_color_saturation);
                 let (r, g, b) = crate::hue::hs_to_rgb(self.hue_color_hue, self.hue_color_saturation);
                 controls = controls
                     .push(widget::text::body(format!("#{:02X}{:02X}{:02X}", (r*255.0).round() as u8, (g*255.0).round() as u8, (b*255.0).round() as u8)))
                     .push(widget::text::caption(format!("{}: {:.0}°", tr("Hue angle"), self.hue_color_hue)))
-                    .push(widget::slider(0.0..=360.0, self.hue_color_hue, Message::LightHue))
+                    .push(if enabled {
+                        widget::slider(0.0..=360.0, self.hue_color_hue, Message::LightHue).on_release(Message::ApplyLightColor)
+                    } else {
+                        widget::slider(0.0..=360.0, self.hue_color_hue, |_| Message::LightControlsBusy)
+                    })
                     .push(widget::text::caption(format!("{}: {:.0}%", tr("Saturation"), self.hue_color_saturation)))
-                    .push(widget::slider(0.0..=100.0, self.hue_color_saturation, Message::LightSaturation))
-                    .push(widget::button::standard(tr("Apply color")).on_press_maybe(enabled.then_some(Message::LightColor(x, y))));
+                    .push(if enabled {
+                        widget::slider(0.0..=100.0, self.hue_color_saturation, Message::LightSaturation).on_release(Message::ApplyLightColor)
+                    } else {
+                        widget::slider(0.0..=100.0, self.hue_color_saturation, |_| Message::LightControlsBusy)
+                    });
             }
             Some(widget::container(controls)
                 .width(cosmic::iced::Length::Fixed(320.0))
