@@ -226,7 +226,7 @@ impl EnergyLedger {
         let mut changed = false;
         let key = crate::device_graph::graph_key(id);
         for (metric, value) in values {
-            if matches!(metric, Metric::Temperature | Metric::PositivePower | Metric::NegativePower | Metric::Energy) { continue; }
+            if matches!(metric, Metric::PositivePower | Metric::NegativePower | Metric::Energy) || (metric == Metric::Temperature && !crate::device_graph::measurement_section(id)) { continue; }
             let Some(value) = value.filter(|v| v.is_finite()) else { continue; };
             let samples = self.device_samples.entry(key.clone()).or_default().entry(metric).or_default();
             if let std::collections::btree_map::Entry::Vacant(entry) = samples.entry(bucket) {
@@ -251,7 +251,7 @@ impl EnergyLedger {
     pub(crate) fn device_series(&self, id: &str, metric: Metric, first: i64, count: usize) -> Vec<Option<f64>> {
         let key = crate::device_graph::graph_key(id);
         let source = match metric { Metric::PositivePower | Metric::NegativePower => Metric::Power, other => other };
-        let samples = if source == Metric::Temperature { self.temperatures.get(&key) }
+        let samples = if source == Metric::Temperature && !crate::device_graph::measurement_section(id) { self.temperatures.get(&key) }
             else { self.device_samples.get(&key).and_then(|metrics| metrics.get(&source)) };
         let mut values = vec![None; count];
         if let Some(samples) = samples {
@@ -265,7 +265,7 @@ impl EnergyLedger {
     }
 
     pub(crate) fn device_metrics(&self, id: &str) -> Vec<Metric> {
-        let key = crate::fritz::canonical_device_key(id);
+        let key = crate::device_graph::graph_key(id);
         let mut metrics: Vec<_> = self.device_samples.get(&key).into_iter().flat_map(|metrics| metrics.keys().copied()).collect();
         if self.temperatures.contains_key(&key) { metrics.push(Metric::Temperature); }
         if metrics.contains(&Metric::Power) { metrics.extend([Metric::PositivePower, Metric::NegativePower, Metric::Energy]); }

@@ -630,3 +630,15 @@ custom-graph-explanation-samples = Der Verlauf umfasst die ausgewählten 24 oder
 custom-graph-explanation-statistics = Minimum und Maximum sind der kleinste und größte verfügbare historische Wert; der Durchschnitt ist ihr arithmetisches Mittel. Ein Strich bedeutet nicht verfügbar, nicht null. Fehlende Werte werden in der Statistik ausgelassen.
 custom-graph-explanation-state-average = Bei Zustandsmessungen ist der Durchschnitt der Prozentanteil verfügbarer Messpunkte im Zustand 1, nicht der Anteil der verstrichenen Zeit.
 custom-graph-explanation-estimated = Das Zeichen ≈ kennzeichnet Schätzwerte oder Kennzahlen einer Messreihe, die Schätzwerte enthält.
+
+section-graph-0 = Downloadrate
+
+section-graph-1 = Uploadrate
+
+section-graph-2 = Aufgezeichnete Internet-Übertragungsrate in Megabit pro Sekunde.
+
+section-graph-3 = Vom Wetterdienst gemeldete Bewölkung in Prozent.
+
+section-graph-4 = Vom Wetterdienst gemeldete Sichtweite in Kilometern.
+
+section-graph-5 = Vom Wetterdienst gemeldete gefühlte Außentemperatur.

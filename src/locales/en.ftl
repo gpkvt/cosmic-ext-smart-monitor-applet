@@ -629,3 +629,15 @@ custom-graph-explanation-samples = History covers the selected 24 or 72 hours in
 custom-graph-explanation-statistics = Min and Max are the smallest and largest available historical values; Average is their arithmetic mean. A dash means unavailable, not zero. Missing values are excluded from statistics.
 custom-graph-explanation-state-average = For on/off measurements, Average is the percentage of available samples in state 1, not the percentage of elapsed time.
 custom-graph-explanation-estimated = The ≈ symbol indicates estimated values or statistics based on a series containing estimates.
+
+section-graph-0 = Download rate
+
+section-graph-1 = Upload rate
+
+section-graph-2 = Recorded internet transfer rate in megabits per second.
+
+section-graph-3 = Cloud cover reported by the weather provider in percent.
+
+section-graph-4 = Visibility reported by the weather provider in kilometers.
+
+section-graph-5 = Apparent outdoor temperature reported by the weather provider.

@@ -1,6 +1,12 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Apparent outdoor temperature reported by the weather provider.", "section-graph-5"),
+    ("Visibility reported by the weather provider in kilometers.", "section-graph-4"),
+    ("Cloud cover reported by the weather provider in percent.", "section-graph-3"),
+    ("Recorded internet transfer rate in megabits per second.", "section-graph-2"),
+    ("Upload rate", "section-graph-1"),
+    ("Download rate", "section-graph-0"),
     ("Measured power", "device-graph-measured-power"),
     ("Positive power", "device-graph-positive-power"),
     ("Negative power magnitude", "device-graph-negative-power"),
