@@ -366,10 +366,17 @@ impl AppModel {
                 device_graph::power_values(self.live.power));
         }
         if let Some(name) = device_graph::group_name(id) {
-            let temperature = self.live.groups.iter().find(|group| group.name == name)
-                .map(|group| group.totals.temperature_c).filter(|value| value.is_finite());
+            let totals = self.live.groups.iter().find(|group| group.name == name).map(|group| &group.totals);
+            let values = totals.map(|t| vec![
+                (Metric::Temperature, Some(t.temperature_c).filter(|v| v.is_finite())),
+                (Metric::Humidity, t.humidity_percent),
+                (Metric::Co2, t.co2_ppm),
+                (Metric::Illuminance, t.illuminance_lux),
+                (Metric::Noise, t.noise_db),
+                (Metric::Pressure, t.pressure_hpa),
+            ]).unwrap_or_default();
             let title = if name.is_empty() { crate::i18n::tr(&self.settings.language, "Unassigned") } else { name };
-            return (title.to_owned(), vec![(Metric::Temperature, temperature)]);
+            return (title.to_owned(), values);
         }
         let matches = |raw: &str| crate::fritz::canonical_device_key(raw) == id;
         for r in &self.readings {
@@ -410,12 +417,14 @@ impl AppModel {
         }
         if let Some(name) = device_graph::group_name(id) {
             let mut metrics = Vec::new();
-            if self.live.groups.iter().find(|group| group.name == name).is_some_and(|group| {
-                group.totals.temperature_c.is_finite() || group.members.iter().any(|&index| {
-                    self.energy_ledger.device_metrics(&self.live.entries[index].id).contains(&Metric::Temperature)
-                })
-            }) {
-                metrics.push(Metric::Temperature);
+            let (_, values) = self.graph_device(id);
+            for metric in [Metric::Temperature, Metric::Humidity, Metric::Co2, Metric::Illuminance, Metric::Noise, Metric::Pressure] {
+                if values.iter().any(|(m, v)| *m == metric && v.is_some())
+                    || self.live.groups.iter().find(|group| group.name == name).is_some_and(|group| {
+                        group.members.iter().any(|&index| self.energy_ledger.device_metrics(&self.live.entries[index].id).contains(&metric))
+                    }) {
+                    metrics.push(metric);
+                }
             }
             // Only configured rooms have daily energy history.
             if !name.is_empty() {
@@ -481,9 +490,7 @@ impl AppModel {
                 return Series { metric, samples: samples.to_vec(), current, estimated };
             }
             let raw = if let Some(name) = group {
-                if metric == Metric::Temperature {
-                    self.energy_ledger.room_temperatures(name, &self.settings, chrono::Utc::now().timestamp(), count)
-                } else { vec![None; count] }
+                self.energy_ledger.room_series(name, &self.settings, metric, first, count)
             } else {
                 let history_id = if device_graph::power_section(id) { device_graph::CURRENT_POWER_KEY } else { id };
                 self.energy_ledger.device_series(history_id, metric, first, count)
