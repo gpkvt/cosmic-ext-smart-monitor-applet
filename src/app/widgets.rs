@@ -90,7 +90,7 @@ fn popup_section_heading_with_padding<'a>(
     .on_press(message)
     .width(cosmic::iced::Length::Fill)
     .height(cosmic::iced::Length::Shrink)
-    .padding([spacing.space_xxs, horizontal])
+    .padding([spacing.space_xxs, spacing.space_s, spacing.space_xxs, horizontal])
     .class(cosmic::theme::Button::Text)
     .into()
 }

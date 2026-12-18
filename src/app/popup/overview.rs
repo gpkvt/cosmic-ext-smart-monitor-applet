@@ -491,14 +491,14 @@ impl AppModel {
                             widget::Row::new()
                                 .spacing(spacing.space_xs)
                                 .align_y(cosmic::iced::Alignment::Center)
+                                .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                 .push(
                                     widget::Column::new()
                                         .spacing(spacing.space_xxxs)
                                         .width(cosmic::iced::Length::Fill)
                                         .push(widget::text::body(reading.name.clone()))
                                         .push(widget::text::caption(device_type(&reading.ain))),
-                                )
-                                .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16)),
+                                ),
                         )
                         .padding([spacing.space_xs, spacing.space_s])
                         .class(cosmic::theme::Button::Text)
@@ -628,14 +628,14 @@ impl AppModel {
                             widget::Row::new()
                                 .spacing(spacing.space_xs)
                                 .align_y(cosmic::iced::Alignment::Center)
+                                .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                 .push(
                                     widget::Column::new()
                                         .spacing(spacing.space_xxxs)
                                         .width(cosmic::iced::Length::Fill)
                                         .push(widget::text::body(device.name.clone()))
                                         .push(widget::text::caption(device_type(&device.ain))),
-                                )
-                                .push(widget::icon::from_name(if is_expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16)),
+                                ),
                         )
                         .padding([spacing.space_xs, spacing.space_s])
                         .class(cosmic::theme::Button::Text)
@@ -721,20 +721,13 @@ impl AppModel {
                                 widget::Row::new()
                                     .spacing(spacing.space_xs)
                                     .align_y(cosmic::iced::Alignment::Center)
+                                    .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                     .push(
                                         widget::Column::new()
                                             .spacing(spacing.space_xxxs)
                                             .width(cosmic::iced::Length::Fill)
                                             .push(widget::text::body(light.name.clone()))
                                             .push(widget::text::caption(format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Light")))),
-                                    )
-                                    .push(
-                                        widget::icon::from_name(if expanded {
-                                            "go-down-symbolic"
-                                        } else {
-                                            "go-next-symbolic"
-                                        })
-                                        .size(16),
                                     ),
                             )
                             .on_press(Message::ToggleDeviceDetails(device_key.clone()))
@@ -839,20 +832,13 @@ impl AppModel {
                                 widget::Row::new()
                                     .spacing(spacing.space_xs)
                                     .align_y(cosmic::iced::Alignment::Center)
+                                    .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                     .push(
                                         widget::Column::new()
                                             .spacing(spacing.space_xxxs)
                                             .width(cosmic::iced::Length::Fill)
                                             .push(widget::text::body(sensor.name.clone()))
                                             .push(widget::text::caption(format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Sensor")))),
-                                    )
-                                    .push(
-                                        widget::icon::from_name(if expanded {
-                                            "go-down-symbolic"
-                                        } else {
-                                            "go-next-symbolic"
-                                        })
-                                        .size(16),
                                     ),
                             )
                             .on_press(Message::ToggleDeviceDetails(device_key.clone()))
@@ -929,10 +915,10 @@ impl AppModel {
                         .push(self.device_graph_add_button(&id))
                         .push(widget::button::custom(widget::Row::new()
                             .spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
+                            .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                             .push(widget::Column::new().spacing(spacing.space_xxxs).width(cosmic::iced::Length::Fill)
                                 .push(widget::text::body(camera.name.clone()))
-                                .push(widget::text::caption(subtitle)))
-                            .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16)))
+                                .push(widget::text::caption(subtitle))))
                             .on_press(Message::ToggleDeviceDetails(id.clone()))
                             .padding([spacing.space_xs, spacing.space_s])
                             .width(cosmic::iced::Length::Fill).class(cosmic::theme::Button::Text))
@@ -999,6 +985,7 @@ impl AppModel {
                                 widget::Row::new()
                                     .spacing(spacing.space_xs)
                                     .align_y(cosmic::iced::Alignment::Center)
+                                    .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
                                     .push(
                                         widget::Column::new()
                                             .spacing(spacing.space_xxxs)
@@ -1007,14 +994,6 @@ impl AppModel {
                                             .push(widget::text::caption(
                                                 format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station")),
                                             )),
-                                    )
-                                    .push(
-                                        widget::icon::from_name(if expanded {
-                                            "go-down-symbolic"
-                                        } else {
-                                            "go-next-symbolic"
-                                        })
-                                        .size(16),
                                     ),
                             )
                             .on_press(Message::ToggleDeviceDetails(id.clone()))
