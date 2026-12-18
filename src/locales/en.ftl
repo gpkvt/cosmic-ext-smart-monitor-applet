@@ -663,3 +663,5 @@ hue-angle = Hue angle
 saturation = Saturation
 
 apply-color = Apply color
+
+initializing = Initializing…

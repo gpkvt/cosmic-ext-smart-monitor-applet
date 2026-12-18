@@ -51,6 +51,7 @@ pub struct AppModel {
     live: environment::LiveValues,
     startup_panel_cache: Option<panel_cache::Snapshot>,
     startup_pending: bool,
+    startup_started_at: Option<Instant>,
     startup_power_pending: bool,
     panel_cache_last_saved: Option<Instant>,
     panel_cache_saving: bool,
@@ -1062,6 +1063,7 @@ impl cosmic::Application for AppModel {
             Self {
                 core,
                 startup_pending: !setup_assistant,
+                startup_started_at: (!setup_assistant).then(Instant::now),
                 startup_power_pending: !setup_assistant,
                 hue_loading: hue_configured,
                 blink_loading: blink_needed,
@@ -1111,7 +1113,7 @@ impl cosmic::Application for AppModel {
             || self.hue_next_refresh_at.is_some_and(|deadline| {
                 deadline.saturating_duration_since(now) <= Duration::from_secs(15)
             });
-        let clock = if self.refresh_started_at.is_some() {
+        let clock = if self.startup_pending || self.refresh_started_at.is_some() {
             Subscription::run(animation_ticks)
         } else if needs_second_precision {
             // Preserve the final-second refresh countdown and short save status.

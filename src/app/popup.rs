@@ -405,7 +405,13 @@ impl AppModel {
                             )))
                             .push(widget::text::caption(format!("v{}", env!("APP_DISPLAY_VERSION")))),
                     )
-                    .push(if self.refresh_started_at.is_some() {
+                    .push(if self.startup_pending {
+                        icon_action_button(
+                            self.startup_started_at.map(refresh_spinner_frame).unwrap_or_else(|| "view-refresh-symbolic".to_owned()),
+                            crate::i18n::tr(&self.settings.language, "Initializing…"),
+                            Message::Refresh,
+                        )
+                    } else if self.refresh_started_at.is_some() {
                         icon_action_button(
                             self.refresh_started_at
                                 .map(refresh_spinner_frame)
