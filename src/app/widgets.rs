@@ -406,6 +406,19 @@ pub(super) fn device_sort_button(
     descending: bool,
     width: cosmic::iced::Length,
 ) -> cosmic::Element<'static, Message> {
+    table_sort_button(label, column, (current_column, descending), width,
+        column == "name", Message::SortDeviceList(column))
+}
+
+pub(super) fn table_sort_button(
+    label: &str,
+    column: &'static str,
+    sort: (&str, bool),
+    width: cosmic::iced::Length,
+    left: bool,
+    message: Message,
+) -> cosmic::Element<'static, Message> {
+    let (current_column, descending) = sort;
     let indicator = if column == current_column {
         if column == "saved" {
             " ✓"
@@ -418,15 +431,15 @@ pub(super) fn device_sort_button(
         ""
     };
     widget::button::custom(
-        widget::text::caption(format!("{label}{indicator}")).align_x(if column == "name" {
+        widget::text::caption(format!("{label}{indicator}")).align_x(if left {
             cosmic::iced::Alignment::Start
         } else {
             cosmic::iced::Alignment::End
         }),
     )
-    .on_press(Message::SortDeviceList(column))
+    .on_press(message)
     .width(width)
-    .padding([4, if column == "name" { 12 } else { 2 }])
+    .padding([4, if left { 12 } else { 2 }])
     .class(cosmic::theme::Button::Text)
     .into()
 }

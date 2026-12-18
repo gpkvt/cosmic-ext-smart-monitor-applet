@@ -170,6 +170,7 @@ pub(super) fn format_daily_energy_percentage(input_wh: Option<f64>, output_wh: O
 pub(super) fn daily_energy_history_section(
     settings: &FritzSettings,
     history: DailyEnergy,
+    sort: (&str, bool),
     collapsed: bool,
     has_input_device: bool,
     grid_import: Option<&BTreeMap<chrono::NaiveDate, f64>>,
@@ -218,31 +219,46 @@ pub(super) fn daily_energy_history_section(
         ));
     if !collapsed {
         let value_width = cosmic::iced::Length::FillPortion(2);
+        let sort_button = |label, column, width, left| super::widgets::table_sort_button(
+            crate::i18n::tr(language, label), column, sort, width, left, Message::SortTable("daily", column));
         let mut header = widget::Row::new()
             .spacing(8)
             .align_y(cosmic::iced::Alignment::Center)
             .padding([2, 0])
-            .push(widget::text::caption(crate::i18n::tr(language, "DAY")).width(cosmic::iced::Length::FillPortion(3)));
+            .push(sort_button("DAY", "date", cosmic::iced::Length::FillPortion(3), true));
         if has_input_device {
-            header = header.push(widget::text::caption(crate::i18n::tr(language, "SOLAR INPUT")).width(value_width).align_x(cosmic::iced::Alignment::End));
+            header = header.push(sort_button("SOLAR INPUT", "solar", value_width, false));
         }
-        header = header.push(widget::text::caption(crate::i18n::tr(language, if grid_import.is_some() { "HOME USE" } else { "GRID USE" })).width(value_width).align_x(cosmic::iced::Alignment::End));
+        header = header.push(sort_button(if grid_import.is_some() { "HOME USE" } else { "GRID USE" }, "home", value_width, false));
         if grid_import.is_some() {
-            header = header.push(widget::text::caption(crate::i18n::tr(language, "GRID IMPORT")).width(value_width).align_x(cosmic::iced::Alignment::End));
+            header = header.push(sort_button("GRID IMPORT", "grid", value_width, false));
         }
         if has_input_device {
             header = header.push(
-                widget::text::caption(crate::i18n::tr(language, "IN / OUT %"))
-                    .width(cosmic::iced::Length::FillPortion(2))
-                    .align_x(cosmic::iced::Alignment::End),
+                sort_button("IN / OUT %", "ratio", value_width, false),
             );
         }
         let mut rows = widget::Column::new()
             .spacing(2)
             .push(header)
             .push(widget::divider::horizontal::default());
-        for offset in 0..7 {
-            let date = today - chrono::Duration::days(offset);
+        let mut dates: Vec<_> = (0..7).map(|offset| today - chrono::Duration::days(offset)).collect();
+        if sort.0 == "date" {
+            dates.sort_by(|a, b| if sort.1 { b.cmp(a) } else { a.cmp(b) });
+        } else if !sort.0.is_empty() {
+            let value = |date| {
+                let (solar, home) = totals(date);
+                match sort.0 {
+                    "solar" => solar,
+                    "home" => home,
+                    "grid" => super::daily_graphs::grid_value(solar, home, grid_import.and_then(|v| v.get(&date).copied())).map(|v| v.value),
+                    "ratio" => energy_input_output_ratio_percent(solar, home),
+                    _ => None,
+                }
+            };
+            dates.sort_by(|a, b| super::device_list::compare_optional_device_values(value(*a), value(*b), sort.1));
+        }
+        for date in dates {
             let (solar_wh, grid_wh) = totals(date);
             let date_label = if date == today {
                 crate::i18n::tr(language, "Today").to_string()
