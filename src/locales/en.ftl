@@ -668,3 +668,6 @@ initializing = Initializing…
 
 device-ranking = Device ranking
 device-ranking-explanation = Devices are ranked by their current available readings, highest first.
+
+maximum-ranked-devices = Maximum ranked devices
+all-ranked-devices = All devices

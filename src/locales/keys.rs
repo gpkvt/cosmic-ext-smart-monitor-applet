@@ -423,6 +423,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("HOUSEHOLD CONSUMPTION", "total-power-output"),
     ("Household consumption", "household-consumption-menu"),
     ("Household consumption & solar", "household-consumption-solar-menu"),
+    ("Maximum ranked devices", "maximum-ranked-devices"),
+    ("All ranked devices", "all-ranked-devices"),
     ("Device ranking", "device-ranking"),
     ("Devices are ranked by their current available readings, highest first.", "device-ranking-explanation"),
     ("Consumption", "consumption-label"),

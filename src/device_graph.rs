@@ -91,11 +91,13 @@ pub struct DeviceGraph {
     pub long_range: bool,
     #[serde(default)]
     pub full_width: bool,
+    #[serde(default)]
+    pub ranking_limit: usize,
 }
 
 impl DeviceGraph {
     pub fn new(metric: Metric) -> Self {
-        Self { metrics: vec![metric], kind: Kind::Line, stacked: false, long_range: false, full_width: false }
+        Self { metrics: vec![metric], kind: Kind::Line, stacked: false, long_range: false, full_width: false, ranking_limit: 0 }
     }
 
     pub fn normalize(&mut self) -> bool {
