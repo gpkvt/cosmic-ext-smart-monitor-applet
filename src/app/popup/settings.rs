@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, SliderTarget, format_countdown, format_duration_minutes, menu_element_label, is_newer_version, is_current_or_newer_version};
-use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_expand_button, settings_section_header, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
+use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_header, settings_section_header, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
 use super::super::environment::{format_temperature, panel_sensor_is_selected, panel_sensor_value};
 use super::super::device_list::{device_order_position, hue_device_id, hue_device_is_visible, SettingsDeviceEntry};
 use super::super::panel_layout::{panel_order_group_leader, panel_order_move_available, panel_item_label, panel_item_is_enabled};
@@ -869,42 +869,11 @@ impl AppModel {
                                     == crate::fritz::normalize_ain_for_selection(&device.ain)
                             });
                             let ain = device.ain.clone();
-                            let row = widget::Row::new()
-                                .width(cosmic::iced::Length::Fill)
-                                .spacing(spacing.space_xs)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .push(device_settings_expand_button(&ain, expanded, &self.settings.language))
-                                .push(
-                                    widget::checkbox(selected)
-                                        .label(device.name.clone())
-                                        .on_toggle({
-                                            let ain = ain.clone();
-                                            move |checked| {
-                                                Message::ToggleDevice(ain.clone(), checked)
-                                            }
-                                        }),
-                                )
-                                .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-                                .push(icon_action_button(
-                                    "go-up-symbolic",
-                                    crate::i18n::tr(&self.settings.language, "Move device up"),
-                                    Message::MoveDevice(ain.clone(), true),
-                                ))
-                                .push(icon_action_button(
-                                    "go-down-symbolic",
-                                    crate::i18n::tr(
-                                        &self.settings.language,
-                                        "Move device down",
-                                    ),
-                                    Message::MoveDevice(ain.clone(), false),
-                                ))
-                                .push(icon_action_button("window-close-symbolic",
-                                    crate::i18n::tr(
-                                        &self.settings.language,
-                                        "Remove device from saved list",
-                                    ),
-                                    Message::RemoveDevice(ain.clone()),
-                                ));
+                            let row = device_settings_header(
+                                &ain, expanded, &self.settings.language,
+                                widget::checkbox(selected).label(device.name.clone()).on_toggle({ let ain = ain.clone(); move |checked| Message::ToggleDevice(ain.clone(), checked) }).into(),
+                                true,
+                            );
                             if !expanded {
                                 content = content.section(surface_card(row.into(), 8));
                                 continue;
@@ -998,17 +967,11 @@ impl AppModel {
                             let id = camera.id.clone();
                             let check_id = id.clone();
                             let visible = !self.settings.hidden_blink_devices.contains(&id);
-                            let row = widget::Row::new()
-                                .width(cosmic::iced::Length::Fill)
-                                .spacing(spacing.space_xs)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .push(device_settings_expand_button(&id, expanded, &self.settings.language))
-                                .push(widget::checkbox(visible).label(camera.name.clone())
-                                    .on_toggle(move |value| Message::ToggleBlinkVisible(check_id.clone(), value)))
-                                .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-                                .push(icon_action_button("go-up-symbolic", tr("Move device up"), Message::MoveDevice(id.clone(), true)))
-                                .push(icon_action_button("go-down-symbolic", tr("Move device down"), Message::MoveDevice(id.clone(), false)))
-                                .push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
+                            let row = device_settings_header(
+                                &id, expanded, &self.settings.language,
+                                widget::checkbox(visible).label(camera.name.clone()).on_toggle(move |value| Message::ToggleBlinkVisible(check_id.clone(), value)).into(),
+                                false,
+                            );
                             if !expanded {
                                 content = content.section(surface_card(row.into(), 8));
                                 continue;
@@ -1027,33 +990,11 @@ impl AppModel {
                             let visible =
                                 !self.settings.hidden_netatmo_devices.contains(&sensor.id);
                             let check_id = sensor.id.clone();
-                            let row = widget::Row::new()
-                                .width(cosmic::iced::Length::Fill)
-                                .spacing(spacing.space_xs)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .push(device_settings_expand_button(&id, expanded, &self.settings.language))
-                                .push(
-                                    widget::checkbox(visible)
-                                        .label(sensor.name.clone())
-                                        .on_toggle(move |value| {
-                                            Message::ToggleNetatmoVisible(
-                                                check_id.clone(),
-                                                value,
-                                            )
-                                        }),
-                                )
-                                .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-                                .push(icon_action_button(
-                                    "go-up-symbolic",
-                                    tr("Move device up"),
-                                    Message::MoveDevice(id.clone(), true),
-                                ))
-                                .push(icon_action_button(
-                                    "go-down-symbolic",
-                                    tr("Move device down"),
-                                    Message::MoveDevice(id.clone(), false),
-                                ))
-                                .push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
+                            let row = device_settings_header(
+                                &id, expanded, &self.settings.language,
+                                widget::checkbox(visible).label(sensor.name.clone()).on_toggle(move |value| Message::ToggleNetatmoVisible(check_id.clone(), value)).into(),
+                                false,
+                            );
                             if !expanded {
                                 content = content.section(surface_card(row.into(), 8));
                                 continue;
