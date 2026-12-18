@@ -21,6 +21,7 @@ pub struct HueLight {
     pub on: Option<bool>,
     pub brightness: Option<f64>,
     pub color_supported: bool,
+    pub color_xy: Option<(f64, f64)>,
     pub reachable: bool,
 }
 
@@ -250,6 +251,7 @@ fn parse_lights(
             on,
             brightness: resource.pointer("/dimming/brightness").and_then(Value::as_f64).filter(|v| v.is_finite()),
             color_supported: resource.pointer("/color/xy").is_some(),
+            color_xy: resource.pointer("/color/xy").and_then(|xy| Some((xy.get("x")?.as_f64()?, xy.get("y")?.as_f64()?))),
             reachable,
         });
     }
@@ -719,4 +721,39 @@ async fn set_resource(
         .map_err(|error| format!("Invalid Hue Bridge switch response: {error}"))?;
     api_errors(&value)?;
     Ok(())
+}
+
+// Convert HSV (value = 1) to CIE xy using linear sRGB and D65.
+pub fn hs_to_rgb(hue: f32, saturation: f32) -> (f64, f64, f64) {
+    let h = f64::from(hue).rem_euclid(360.0) / 60.0;
+    let s = f64::from(saturation).clamp(0.0, 100.0) / 100.0;
+    let x = s * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match h as u8 {
+        0 => (s, x, 0.0), 1 => (x, s, 0.0), 2 => (0.0, s, x),
+        3 => (0.0, x, s), 4 => (x, 0.0, s), _ => (s, 0.0, x),
+    };
+    (r + 1.0 - s, g + 1.0 - s, b + 1.0 - s)
+}
+pub fn hs_to_xy(hue: f32, saturation: f32) -> (f64, f64) {
+    let (r, g, b) = hs_to_rgb(hue, saturation);
+    let linear = |v: f64| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let (r, g, b) = (linear(r), linear(g), linear(b));
+    let x = 0.4124564*r + 0.3575761*g + 0.1804375*b;
+    let y = 0.2126729*r + 0.7151522*g + 0.0721750*b;
+    let z = 0.0193339*r + 0.1191920*g + 0.9503041*b;
+    (x/(x+y+z), y/(x+y+z))
+}
+pub fn xy_to_hs(x: f64, y: f64) -> (f32, f32) {
+    if !x.is_finite() || !y.is_finite() || y <= 0.0 { return (0.0, 0.0); }
+    let z = (1.0-x-y)/y;
+    let x = x/y;
+    let (r,g,b) = (3.2404542*x-1.5371385-0.4985314*z, -0.9692660*x+1.8760108+0.0415560*z, 0.0556434*x-0.2040259+1.0572252*z);
+    let max = r.max(g).max(b);
+    if max <= 0.0 { return (0.0, 0.0); }
+    let gamma = |v: f64| { let v = (v/max).clamp(0.0,1.0); if v <= 0.0031308 { 12.92*v } else { 1.055*v.powf(1.0/2.4)-0.055 } };
+    let (r,g,b) = (gamma(r),gamma(g),gamma(b));
+    let max = r.max(g).max(b);
+    let d = max-r.min(g).min(b);
+    let hue = if d <= f64::EPSILON { 0.0 } else if max == r { ((g-b)/d).rem_euclid(6.0) } else if max == g { (b-r)/d+2.0 } else { (r-g)/d+4.0 };
+    ((hue*60.0) as f32, (100.0*d/max) as f32)
 }

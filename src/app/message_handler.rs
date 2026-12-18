@@ -1857,6 +1857,10 @@ impl AppModel {
                 if long {
                     let values: Vec<_> = lights.iter().filter_map(|light| light.brightness).collect();
                     let brightness = if values.is_empty() { 100.0 } else { (values.iter().sum::<f64>() / values.len() as f64) as f32 };
+                    let (hue, saturation) = lights.iter().find_map(|light| light.color_xy)
+                        .map(|(x, y)| crate::hue::xy_to_hs(x, y)).unwrap_or((0.0, 0.0));
+                    self.hue_color_hue = hue;
+                    self.hue_color_saturation = saturation;
                     self.hue_controls = Some((target, brightness));
                     return Task::none();
                 }
@@ -1873,6 +1877,8 @@ impl AppModel {
                     super::LightTarget::Light(id) => Message::SetHueLightPower(id, false),
                 });
             }
+            Message::LightHue(value) => { self.hue_color_hue = value; }
+            Message::LightSaturation(value) => { self.hue_color_saturation = value; }
             Message::CloseLightControls => { self.hue_controls = None; }
             Message::LightBrightness(value) => {
                 if let Some((_, brightness)) = &mut self.hue_controls { *brightness = value; }
