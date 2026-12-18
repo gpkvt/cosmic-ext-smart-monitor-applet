@@ -423,6 +423,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("HOUSEHOLD CONSUMPTION", "total-power-output"),
     ("Household consumption", "household-consumption-menu"),
     ("Household consumption & solar", "household-consumption-solar-menu"),
+    ("Device rankings", "device-rankings"),
     ("Consumption", "consumption-label"),
     ("Tasmota device", "tasmota-device"),
     ("Tasmota devices", "tasmota-devices"),

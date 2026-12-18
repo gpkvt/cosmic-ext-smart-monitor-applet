@@ -706,3 +706,65 @@ impl AppModel {
             .padding(spacing.space_s).into()
     }
 }
+
+impl AppModel {
+    /// Rank current device observations, not historical totals or room averages.
+    pub(super) fn device_rankings(&self) -> Option<cosmic::Element<'static, Message>> {
+        use super::environment::TemperatureEntry;
+        let language = &self.settings.language;
+        let tr = |key| crate::i18n::tr(language, key);
+        let spacing = cosmic::theme::spacing();
+        let metrics: [(&str, &str, fn(&TemperatureEntry) -> Option<f64>); 7] = [
+            ("Consumption", "W", |e| e.power_w.map(|v| v as f64).filter(|v| *v >= 0.0)),
+            ("Temperature", temperature_unit_label(&self.settings.temperature_unit), |e| Some(e.temperature_c)),
+            ("Humidity", "%", |e| e.humidity_percent),
+            ("CO₂", "ppm", |e| e.co2_ppm),
+            ("Illuminance", "lx", |e| e.illuminance_lux),
+            ("Noise", "dB", |e| e.noise_db),
+            ("Pressure", "hPa", |e| e.pressure_hpa),
+        ];
+        let mut charts = widget::Column::new().spacing(spacing.space_s).width(Length::Fill);
+        let mut any = false;
+        let collapsed = self.settings.collapsed_menu_sections.contains("device-rankings");
+        for (label, unit, value) in metrics {
+            let mut rows: Vec<_> = self.live.entries.iter().filter_map(|entry| {
+                let v = value(entry).filter(|v| v.is_finite())?;
+                Some((entry.name.as_str(), v))
+            }).collect();
+            if rows.is_empty() { continue; }
+            any = true;
+            if collapsed { break; }
+            rows.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+            rows.truncate(5);
+            // Use a zero baseline for positive values, extending below zero
+            // when needed for temperature. Display actual values separately.
+            let low = rows.iter().map(|r| r.1).fold(0.0_f64, f64::min);
+            let high = rows.iter().map(|r| r.1).fold(0.0_f64, f64::max);
+            let mut chart = widget::Column::new().spacing(spacing.space_xxs)
+                .push(widget::text::caption(tr(label)));
+            for (name, raw) in rows {
+                let display = if label == "Temperature" {
+                    temperature_in_unit(raw, &self.settings.temperature_unit)
+                } else { raw };
+                let fraction = if high > low { ((raw - low) / (high - low)) as f32 } else { 0.0 };
+                chart = chart.push(widget::Row::new().spacing(spacing.space_xs)
+                    .align_y(Alignment::Center)
+                    .push(widget::container(widget::text::caption(name.to_owned())).width(Length::FillPortion(2)))
+                    .push(widget::progress_bar(0.0..=1.0, fraction).width(Length::FillPortion(3)).height(8))
+                    .push(widget::container(widget::text::caption(format!("{display:.1} {unit}")))
+                        .width(Length::Fixed(90.0)).align_x(Alignment::End)));
+            }
+            charts = charts.push(chart);
+        }
+        if !any { return None; }
+        let heading = super::widgets::popup_section_heading(
+            widget::Row::new().push(widget::text::body(tr("Device rankings")))
+                .push(widget::Space::new().width(Length::Fill)),
+            collapsed, Message::ToggleMenuSection("device-rankings".into()));
+        let mut content = widget::Column::new().push(heading);
+        if !collapsed {
+            content = content.push(widget::container(charts).padding([spacing.space_xxs, spacing.space_s]));
+        }
+        Some(content.into())
+    }
+}

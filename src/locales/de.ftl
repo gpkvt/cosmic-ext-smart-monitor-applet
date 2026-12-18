@@ -666,3 +666,5 @@ saturation = Sättigung
 apply-color = Farbe anwenden
 
 initializing = Initialisierung…
+
+device-rankings = Geräte-Ranglisten
