@@ -393,30 +393,29 @@ pub(super) fn energy_flow_overview(
     animation_frame: u8,
     language: &str,
 ) -> Option<cosmic::Element<'static, Message>> {
-    let flow = flow?;
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
-    let import_active = flow.grid_import_w > 0;
-    let export_active = flow.grid_export_w > 0;
-    let grid_value = if import_active { flow.grid_import_w } else { flow.grid_export_w };
+    let import_active = flow.as_ref().is_some_and(|f| f.grid_import_w > 0);
+    let export_active = flow.as_ref().is_some_and(|f| f.grid_export_w > 0);
+    let grid_value = flow.as_ref().map(|f| if import_active { f.grid_import_w } else { f.grid_export_w });
 
-    let node = |icon: widget::icon::Named, label: &'static str, value: i64| {
+    let node = |icon: widget::icon::Named, label: &'static str, value: Option<i64>| {
         widget::Column::new()
             .spacing(3)
             .width(Length::Fill)
             .align_x(Alignment::Center)
             .push(icon.size(28))
             .push(widget::text::caption(tr(label)))
-            .push(widget::text::body(keep_value_unit_together(format!("{value} W"))))
+            .push(widget::text::body(keep_value_unit_together(value.map_or_else(|| "— W".to_owned(), |v| format!("{v} W")))))
     };
-    let flow_path = |power: i64, reverse: bool, color: Color, label: &'static str| {
+    let flow_path = |power: Option<i64>, reverse: bool, color: Color, label: &'static str| {
         widget::Column::new()
             .spacing(2)
             .width(Length::Fixed(100.0))
             .align_x(Alignment::Center)
-            .push(flow_connector(animation_frame, power > 0, reverse, color))
+            .push(flow_connector(animation_frame, power.is_some_and(|v| v > 0), reverse, color))
             .push(widget::text::caption(tr(label)))
-            .push(widget::text::caption(home_power_share(power, flow.consumption_w)))
+            .push(widget::text::caption(power.zip(flow.as_ref().map(|f| f.consumption_w)).map_or_else(|| "—".to_owned(), |(p, c)| home_power_share(p, c))))
     };
 
     let mut content = widget::Column::new()
@@ -427,10 +426,10 @@ pub(super) fn energy_flow_overview(
             .spacing(2)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(node(widget::icon::from_name("weather-clear-symbolic"), "Solar", flow.solar_generation_w))
-            .push(flow_path(flow.solar_to_home_w, false, SOLAR_FLOW, "Self-consumed"))
-            .push(node(widget::icon::from_name("go-home-symbolic"), "Home", flow.consumption_w))
-            .push(flow_path(flow.grid_import_w, true, IMPORT_FLOW, "Grid import"))
+            .push(node(widget::icon::from_name("weather-clear-symbolic"), "Solar", flow.as_ref().map(|f| f.solar_generation_w)))
+            .push(flow_path(flow.as_ref().map(|f| f.solar_to_home_w), false, SOLAR_FLOW, "Self-consumed"))
+            .push(node(widget::icon::from_name("go-home-symbolic"), "Home", flow.as_ref().map(|f| f.consumption_w)))
+            .push(flow_path(flow.as_ref().map(|f| f.grid_import_w), true, IMPORT_FLOW, "Grid import"))
             .push(node(widget::icon::from_name("power-plug-symbolic")
                 .fallback(Some(widget::icon::IconFallback::Names(vec!["network-server-symbolic".into()]))), "Grid", grid_value)));
     // Surplus comes from solar, not the home. The compensation setting
@@ -442,9 +441,9 @@ pub(super) fn energy_flow_overview(
             .align_y(Alignment::Center)
             .push(widget::text::caption(tr("Solar")))
             .push(flow_connector(animation_frame, true, false, EXPORT_FLOW))
-            .push(widget::text::caption(keep_value_unit_together(format!("{}: {} W", tr("Grid export"), flow.grid_export_w)))));
+            .push(widget::text::caption(keep_value_unit_together(format!("{}: {} W", tr("Grid export"), flow.as_ref().map_or(0, |f| f.grid_export_w))))));
     } else {
-        content = content.push(widget::text::caption(format!("{}: {} W", tr("After solar"), flow.grid_import_w)));
+        content = content.push(widget::text::caption(format!("{}: {}", tr("After solar"), flow.as_ref().map_or_else(|| "— W".to_owned(), |f| format!("{} W", f.grid_import_w)))));
     }
     Some(content.into())
 }
