@@ -60,12 +60,28 @@ pub(super) fn popup_section_heading<'a>(
 }
 
 /// Graph-enabled power headers need less horizontal padding beside the controls.
-pub(super) fn compact_popup_section_heading<'a>(
+fn compact_popup_section_heading<'a>(
     heading: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
     collapsed: bool,
     message: Message,
 ) -> cosmic::Element<'a, Message> {
     popup_section_heading_with_padding(heading, collapsed, message, true)
+}
+
+/// Common layout for every graph-enabled section header.
+pub(super) fn graph_section_heading<'a>(
+    graph: cosmic::Element<'a, Message>,
+    heading: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
+    collapsed: bool,
+    message: Message,
+) -> cosmic::Element<'a, Message> {
+    let spacing = cosmic::theme::spacing();
+    widget::Row::new().spacing(0)
+        .align_y(cosmic::iced::Alignment::Center)
+        .width(cosmic::iced::Length::Fill)
+        .push(widget::container(graph).padding([0, 0, 0, spacing.space_xxxs]))
+        .push(compact_popup_section_heading(heading, collapsed, message))
+        .into()
 }
 
 fn popup_section_heading_with_padding<'a>(

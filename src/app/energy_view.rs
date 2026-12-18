@@ -1,5 +1,5 @@
 use super::{Message, keep_value_unit_together};
-use super::widgets::{popup_section_heading, compact_popup_section_heading, device_detail_grid};
+use super::widgets::{graph_section_heading, device_detail_grid};
 use super::cache::{DailyEnergy, MenuEnergyCache};
 use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
@@ -213,15 +213,9 @@ pub(super) fn daily_energy_history_section(
     let mut section = widget::Column::new()
         .spacing(0)
         .width(cosmic::iced::Length::Fill)
-        .push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
-            .width(cosmic::iced::Length::Fill)
-            .push(widget::container(graph_button)
-                .padding([0, 0, 0, cosmic::theme::spacing().space_xxxs]))
-            .push(popup_section_heading(
-                heading_content,
-                collapsed,
-                Message::ToggleMenuSection("daily-energy-history".into()),
-            )));
+        .push(graph_section_heading(graph_button, heading_content, collapsed,
+            Message::ToggleMenuSection("daily-energy-history".into()),
+        ));
     if !collapsed {
         let value_width = cosmic::iced::Length::FillPortion(2);
         let mut header = widget::Row::new()
@@ -534,14 +528,9 @@ pub(super) fn total_power_overview(
     let mut section = widget::Column::new()
         .spacing(0)
         .width(cosmic::iced::Length::Fill)
-        .push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
-            .width(cosmic::iced::Length::Fill)
-            .push(widget::container(graph_button).padding([0, 0, 0, cosmic::theme::spacing().space_xxxs]))
-            .push(compact_popup_section_heading(
-                heading_content,
-                collapsed,
-                Message::ToggleMenuSection("total-power-overview".into()),
-            )));
+        .push(graph_section_heading(graph_button, heading_content, collapsed,
+            Message::ToggleMenuSection("total-power-overview".into()),
+        ));
     if let Some(content) = content {
         let spacing = cosmic::theme::spacing();
         section = section.push(widget::container(content).padding([spacing.space_xs, spacing.space_s]));

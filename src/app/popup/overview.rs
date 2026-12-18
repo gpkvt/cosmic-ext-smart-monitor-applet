@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, disclosure_glyph, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, graph_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, disclosure_glyph, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -138,7 +138,8 @@ impl AppModel {
                     metric_row.push(widget::Space::new().width(cosmic::iced::Length::Fill));
             }
             weather_metric_grid = weather_metric_grid.push(metric_row);
-            let weather_heading = compact_popup_section_heading(
+            let weather_heading = graph_section_heading(
+                self.device_graph_add_button(crate::device_graph::WEATHER_KEY),
                 widget::Row::new()
                     .push(widget::text::body(weather.description.to_uppercase()))
                     .push(widget::icon::from_name(weather.icon_name()).size(20))
@@ -150,8 +151,7 @@ impl AppModel {
                 weather_collapsed,
                 Message::ToggleMenuSection("weather-details".into()),
             );
-            weather_section = weather_section.push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
-                .push(self.device_graph_add_button(crate::device_graph::WEATHER_KEY)).push(weather_heading));
+            weather_section = weather_section.push(weather_heading);
             if !weather_collapsed {
                 if let Some(graphs) = self.device_graph_previews(crate::device_graph::WEATHER_KEY) {
                     weather_section = weather_section.push(graphs);
@@ -982,14 +982,12 @@ impl AppModel {
                                 .align_y(cosmic::iced::Alignment::Center)
                                 .width(cosmic::iced::Length::Fill)
                                 .push(self.device_graph_add_button(&graph_key));
+                            room_row = room_row.push(disclosure(heading.into(),
+                                if show_light_column { label_width } else { cosmic::iced::Length::Shrink }));
                             if group.hue_lights.is_empty() {
-                                let mut content = widget::Row::new().spacing(0)
-                                    .align_y(cosmic::iced::Alignment::Center)
-                                    .width(cosmic::iced::Length::Fill).push(heading);
                                 if show_light_column {
-                                    content = content.push(widget::Space::new().width(bulb_width));
+                                    room_row = room_row.push(widget::Space::new().width(bulb_width));
                                 }
-                                room_row = room_row.push(disclosure(content.push(values).into(), cosmic::iced::Length::Fill));
                             } else {
                                 let lights = group.hue_lights.iter()
                                     .filter_map(|&index| self.hue_lights.get(index))
@@ -1019,11 +1017,9 @@ impl AppModel {
                                 } else { toggle };
                                 let toggle = widget::tooltip(toggle,
                                     widget::text::caption(label), widget::tooltip::Position::Top);
-                                room_row = room_row
-                                    .push(disclosure(heading.into(), label_width))
-                                    .push(toggle)
-                                    .push(disclosure(values.into(), cosmic::iced::Length::Fill));
+                                room_row = room_row.push(toggle);
                             }
+                            room_row = room_row.push(disclosure(values.into(), cosmic::iced::Length::Fill));
                             rows = rows.section(widget::container(room_row)
                                 .width(cosmic::iced::Length::Fill)
                                 .padding([0, spacing.space_s, 0, 0]));
@@ -1244,9 +1240,8 @@ impl AppModel {
                     if !device_section_started {
                         let collapsed = self.settings.collapsed_menu_sections.contains("devices");
                         sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
-                        device_cards.push(widget::Row::new().align_y(cosmic::iced::Alignment::Center)
-                            .push(self.device_graph_add_button(crate::device_graph::DEVICES_KEY))
-                            .push(compact_popup_section_heading(
+                        device_cards.push(graph_section_heading(
+                            self.device_graph_add_button(crate::device_graph::DEVICES_KEY),
                             widget::Row::new()
                                 .push(widget::text::body(crate::i18n::tr(
                                     &self.settings.language,
@@ -1256,7 +1251,7 @@ impl AppModel {
                                 .push(widget::text::caption(device_count.to_string())),
                             collapsed,
                             Message::ToggleMenuSection("devices".into()),
-                        )).into());
+                        ));
                         if !collapsed {
                             if let Some(graphs) = self.device_graph_previews(crate::device_graph::DEVICES_KEY) { device_cards.push(graphs); }
                             device_cards.push(device_sort_header(
@@ -1399,13 +1394,10 @@ impl AppModel {
                     "temperatures" => crate::device_graph::ROOMS_KEY,
                     _ => crate::device_graph::BANDWIDTH_KEY,
                 };
-                let heading = {
-                    widget::Row::new().align_y(cosmic::iced::Alignment::Center)
-                        .width(cosmic::iced::Length::Fill)
-                        .push(widget::container(self.device_graph_add_button(graph_key))
-                            .padding([0, 0, 0, spacing.space_xxxs]))
-                        .push(compact_popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into())))
-                };
+                let heading = graph_section_heading(
+                    self.device_graph_add_button(graph_key), heading_row, collapsed,
+                    Message::ToggleMenuSection(section.0.into()),
+                );
                 let mut section_column = widget::Column::new()
                     .spacing(0)
                     .width(cosmic::iced::Length::Fill)
