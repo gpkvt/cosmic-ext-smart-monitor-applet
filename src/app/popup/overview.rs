@@ -509,7 +509,7 @@ impl AppModel {
                         device_type(&reading.ain), is_expanded, reading.ain.clone(),
                         keep_value_unit_together(watts.map(|value| format!("{value} W")).unwrap_or_else(|| "— W".to_string())),
                         keep_value_unit_together(format_temperature(reading.temperature_c, &self.settings.temperature_unit)),
-                        Some(power_toggle),
+                        Some(power_toggle), None,
                     );
                     // Device rows already have explicit padding. Avoid the list
                     // widget's minimum height for short expanded status notes.
@@ -604,7 +604,7 @@ impl AppModel {
                                 self.device_graph_add_button(&device.ain), device.name.clone(),
                                 device_type(&device.ain), is_expanded, device.ain.clone(),
                                 "— W".into(), format!("— {}", temperature_unit_label(&self.settings.temperature_unit)),
-                                Some(widget::toggler(false).into()),
+                                Some(widget::toggler(false).into()), None,
                             ),
                         );
                     let device_row = if is_expanded {
@@ -656,7 +656,7 @@ impl AppModel {
                     let heading = device_header(
                         self.device_graph_add_button(&device_key), light.name.clone(),
                         format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Light")), expanded, device_key.clone(),
-                        "—".into(), "—".into(), Some(toggle),
+                        "—".into(), "—".into(), None, Some(toggle),
                     );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
@@ -736,7 +736,7 @@ impl AppModel {
                     let heading = device_header(
                         self.device_graph_add_button(&device_key), sensor.name.clone(),
                         format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Sensor")), expanded, device_key.clone(),
-                        "—".into(), keep_value_unit_together(temperature), toggle,
+                        "—".into(), keep_value_unit_together(temperature), toggle, None,
                     );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
@@ -792,7 +792,7 @@ impl AppModel {
                     let heading = device_header(
                         self.device_graph_add_button(&id), camera.name.clone(),
                         subtitle, expanded, id.clone(),
-                        "—".into(), keep_value_unit_together(temperature), None,
+                        "—".into(), keep_value_unit_together(temperature), None, None,
                     );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
@@ -847,7 +847,7 @@ impl AppModel {
                     let heading = device_header(
                         self.device_graph_add_button(&id), sensor.name.clone(),
                         format!("Netatmo · {}", crate::i18n::tr(&self.settings.language, "Weather Station")), expanded, id.clone(),
-                        "—".into(), keep_value_unit_together(temperature), None,
+                        "—".into(), keep_value_unit_together(temperature), None, None,
                     );
                     let mut card = widget::Column::new()
                         .width(cosmic::iced::Length::Fill)
