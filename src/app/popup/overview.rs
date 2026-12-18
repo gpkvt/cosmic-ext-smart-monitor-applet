@@ -15,6 +15,11 @@ impl AppModel {
         let spacing = cosmic::theme::spacing();
         let has_input_device = has_input_device(&self.settings);
         let mut content = SectionColumn::default();
+        let waiting = || widget::container(widget::text::caption(crate::i18n::tr(
+            &self.settings.language, "Waiting for first reading…",
+        ))).padding([spacing.space_xxs, spacing.space_s]);
+        let cached = self.startup_panel_cache.as_ref()
+            .filter(|snapshot| self.startup_pending && snapshot.matches(&self.settings));
 
         let mut weather_menu_card: Option<cosmic::Element<'_, Message>> = None;
         let show_weather = !self.settings.hidden_menu_elements.iter().any(|key| key == "weather");
@@ -302,36 +307,34 @@ impl AppModel {
             }
             weather_menu_card = Some(weather_section.into());
         } else if show_weather && self.settings.weather_enabled {
-            let mut weather_section = widget::Column::new().spacing(spacing.space_xs)
+            let collapsed = self.settings.collapsed_menu_sections.contains("weather-details");
+            let mut weather_section = widget::Column::new().spacing(0)
                 .width(cosmic::iced::Length::Fill)
-                .padding([spacing.space_xs, spacing.space_s]);
-            weather_section = weather_section.push(
-                widget::Row::new()
-                    .width(cosmic::iced::Length::Fill)
-                    .align_y(cosmic::iced::Alignment::Center)
-                    .push(widget::text::title3(crate::i18n::tr(
-                        &self.settings.language,
-                        "Weather",
-                    ))),
-            );
-            if let Some(error) = &self.weather_error {
-                weather_section = weather_section.push(error_notice(
-                    crate::i18n::tr(&self.settings.language, "WEATHER UNAVAILABLE"),
-                    error,
+                .push(graph_section_heading(
+                    self.device_graph_add_button(crate::device_graph::WEATHER_KEY),
+                    widget::Row::new().push(widget::text::body(crate::i18n::tr(
+                        &self.settings.language, "Weather",
+                    ).to_uppercase())),
+                    collapsed, Message::ToggleMenuSection("weather-details".into()),
                 ));
-            } else {
-                weather_section = weather_section.push(widget::text::body(crate::i18n::tr(
-                    &self.settings.language,
-                    "Weather data is loading…",
-                )));
+            if !collapsed {
+                if let Some(error) = &self.weather_error {
+                    weather_section = weather_section.push(widget::container(error_notice(
+                        crate::i18n::tr(&self.settings.language, "WEATHER UNAVAILABLE"), error,
+                    )).padding([spacing.space_xxs, spacing.space_s]));
+                } else {
+                    weather_section = weather_section.push(waiting());
+                }
+                if let Some(graphs) = self.device_graph_previews(crate::device_graph::WEATHER_KEY) {
+                    weather_section = weather_section.push(graphs);
+                }
             }
-            weather_section = weather_section.push(widget::divider::horizontal::default());
             weather_menu_card = Some(weather_section.into());
         }
 
         // Hue devices remain visible even if the router connection is down or
         // there are no selected metered devices.
-        let show_device_list = (self.error.is_none()
+        let show_device_list = self.settings.setup_completed || (self.error.is_none()
             && (!self.readings.is_empty() || !self.missing_device_ains.is_empty()))
             || !self.settings.hue_bridge_ip.trim().is_empty()
             || !self.netatmo_sensors.is_empty()
@@ -342,8 +345,7 @@ impl AppModel {
             let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
             let cache = &self.menu_energy_cache;
             let daily = || cache.daily.read("all").unwrap_or_default();
-            let show_summary = visible("summary") && self.error.is_none()
-                && (!self.readings.is_empty() || !self.missing_device_ains.is_empty());
+            let show_summary = visible("summary");
             let show_overview = visible("total-power-output");
             let show_history = visible("history");
             let show_grid_import = has_input_device && (show_history
@@ -393,8 +395,17 @@ impl AppModel {
 
                 );
 
-                let mut summary = widget::Column::new().width(cosmic::iced::Length::Fill)
-                    .push(summary_card);
+                let mut summary = widget::Column::new().width(cosmic::iced::Length::Fill);
+                if !self.live.power.has_output && !self.live.power.has_input && self.startup_power_pending {
+                    if let Some(watts) = cached.and_then(|snapshot| snapshot.output_w) {
+                        summary = summary.push(widget::container(widget::text::caption(format!(
+                            "{} W · {}", watts, crate::i18n::tr(&self.settings.language, "Cached reading · waiting for live data"),
+                        ))).padding([spacing.space_xxs, spacing.space_s]));
+                    } else {
+                        summary = summary.push(waiting());
+                    }
+                }
+                summary = summary.push(summary_card);
                 if let Some(graphs) = self.device_graph_previews(crate::device_graph::CURRENT_POWER_KEY) {
                     summary = summary.push(graphs);
                 }
@@ -446,6 +457,9 @@ impl AppModel {
                     first_router_detail = false;
                     bandwidth_card = bandwidth_card.push(connection_row(label, value));
                 }
+            }
+            if self.internet_bandwidth.is_none() && self.startup_power_pending {
+                bandwidth_card = bandwidth_card.push(waiting());
             }
             menu_cards.push(("bandwidth".to_string(), bandwidth_card.into()));
             // Live sort keys also cover Hue rows without treating missing
@@ -1056,6 +1070,10 @@ impl AppModel {
                     menu_cards.push(("temperatures".into(), rows.spacing(spacing.space_xxs)
                         .width(cosmic::iced::Length::Fill)
                         .padding([spacing.space_xxs, 0, spacing.space_xxs, spacing.space_xxxs]).into()));
+                } else {
+                    let body: cosmic::Element<'_, Message> = if self.startup_pending { waiting().into() }
+                        else { widget::Space::new().into() };
+                    menu_cards.push(("temperatures".into(), body));
                 }
             }
             if show_overview {
@@ -1110,6 +1128,16 @@ impl AppModel {
                         .width(cosmic::iced::Length::Fill)
                         .into(),
                 ));
+            }
+            if visible("devices") && !menu_cards.iter().any(|(key, _)| key.starts_with("2-")) {
+                let note = if self.startup_pending {
+                    "Waiting for first reading…"
+                } else {
+                    "No devices selected. Select devices in Settings."
+                };
+                menu_cards.push(("2-hue-bridge-placeholder".into(),
+                    widget::container(widget::text::caption(crate::i18n::tr(&self.settings.language, note)))
+                        .padding([spacing.space_xxs, spacing.space_s]).into()));
             }
             menu_cards.retain(|(key, _)| {
                 let element = if key == "temperatures" {
@@ -1347,7 +1375,10 @@ impl AppModel {
                     match section.0 {
                         "temperatures" => Some((temperature_summary.join(" · "), None)),
                         "summary" => Some((
-                            if self.live.power.has_output { format!("{} W", self.live.power.output_w) } else { "— W".into() },
+                            if self.live.power.has_output { format!("{} W", self.live.power.output_w) }
+                            else if self.startup_power_pending {
+                                cached.and_then(|snapshot| snapshot.output_w).map(|w| format!("~{w} W")).unwrap_or_else(|| "— W".into())
+                            } else { "— W".into() },
                             self.live.temperature.map(|value| format_temperature(value, &self.settings.temperature_unit)),
                         )),
                         "internet-bandwidth" => Some((
@@ -1366,6 +1397,10 @@ impl AppModel {
                                         ),
                                     )
                                 })
+                                .or_else(|| cached.and_then(|snapshot| snapshot.bandwidth).map(|(down, up)| format!(
+                                    "~↓{} ↑{}", format_compact_decimal(down as f64 / 1_000_000.0),
+                                    format_compact_decimal(up as f64 / 1_000_000.0),
+                                )))
                                 .unwrap_or_else(|| "…".to_string()),
                             None,
                         )),
