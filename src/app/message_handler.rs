@@ -1903,9 +1903,6 @@ impl AppModel {
                     ((!errors.is_empty()).then(|| errors.join("; ")), snapshot)
                 }, move |(error, snapshot)| cosmic::Action::App(Message::HueGroupSwitchFinished(pending, error, snapshot)));
             }
-            Message::CycleGroupLightScene(name)
-                });
-            }
             Message::CycleGroupLightScene(name) => {
                 if self.hue_loading || !self.hue_pending.is_empty() {
                     return Task::none();
