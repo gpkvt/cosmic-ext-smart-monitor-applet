@@ -644,20 +644,15 @@ impl AppModel {
                     }
                     let row_key = hue_device_list_key("light", &light.id);
                     let expanded = is_device_expanded(&self.settings.expanded_devices, &device_key);
-                    let toggle: cosmic::Element<'_, Message> = if !self.hue_loading
-                        && light.reachable
-                        && light.on.is_some()
-                        && !self.hue_pending.contains(&light.id)
-                    {
-                        let id = light.id.clone();
-                        widget::toggler(light.on.unwrap_or(false))
-                            .on_toggle(move |enabled| {
-                                Message::SetHueLightPower(id.clone(), enabled)
-                            })
-                            .into()
-                    } else {
-                        widget::toggler(light.on.unwrap_or(false)).into()
-                    };
+                    let on = light.on.unwrap_or(false);
+                    let available = light.reachable && light.on.is_some();
+                    let enabled = available && !self.hue_loading && !self.hue_pending.contains(&light.id);
+                    let label = crate::i18n::tr(&self.settings.language, if !available {
+                        "Lights unavailable"
+                    } else if on { "Turn lights off" } else { "Turn lights on" });
+                    let toggle = super::super::widgets::light_bulb_toggle(
+                        on, label, enabled.then(|| Message::SetHueLightPower(light.id.clone(), !on)), None,
+                    );
                     let heading = device_header(
                         self.device_graph_add_button(&device_key), light.name.clone(),
                         format!("Hue · {}", crate::i18n::tr(&self.settings.language, "Light")), expanded, device_key.clone(),
@@ -1026,21 +1021,11 @@ impl AppModel {
                                 } else {
                                     "Turn lights on"
                                 });
-                                // The native button supports both press-down and release.
-                                // Keep the compact icon size and padding of its extra-small preset.
-                                let toggle = widget::button::custom(
-                                    widget::icon(super::super::widgets::room_light_icon(on)).size(16)
-                                ).padding(spacing.space_xxs)
-                                    .width(bulb_width)
-                                    .class(cosmic::theme::Button::Icon)
-                                    .name(label)
-                                    .on_press_maybe(enabled.then(|| Message::RoomLightReleased(group.name.clone())));
-                                let toggle = if enabled {
-                                    toggle.on_press_down(Message::RoomLightPressed(group.name.clone()))
-                                } else { toggle };
-                                let toggle = widget::tooltip(toggle,
-                                    widget::text::caption(label), widget::tooltip::Position::Top);
-                                Some(toggle.into())
+                                Some(super::super::widgets::light_bulb_toggle(
+                                    on, label,
+                                    enabled.then(|| Message::RoomLightReleased(group.name.clone())),
+                                    enabled.then(|| Message::RoomLightPressed(group.name.clone())),
+                                ))
                             };
                             rows = rows.section(graph_section_heading_with_action(
                                 self.device_graph_add_button(&graph_key), heading, !expanded,

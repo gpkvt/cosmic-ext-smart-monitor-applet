@@ -642,3 +642,5 @@ section-graph-3 = Vom Wetterdienst gemeldete Bewölkung in Prozent.
 section-graph-4 = Vom Wetterdienst gemeldete Sichtweite in Kilometern.
 
 section-graph-5 = Vom Wetterdienst gemeldete gefühlte Außentemperatur.
+
+turn-lights-off = Licht ausschalten
