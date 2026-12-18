@@ -75,13 +75,26 @@ pub(super) fn graph_section_heading<'a>(
     collapsed: bool,
     message: Message,
 ) -> cosmic::Element<'a, Message> {
+    graph_section_heading_with_action(graph, heading, collapsed, message, None)
+}
+
+/// Optional independent action, before the shared disclosure button.
+pub(super) fn graph_section_heading_with_action<'a>(
+    graph: cosmic::Element<'a, Message>,
+    heading: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
+    collapsed: bool,
+    message: Message,
+    action: Option<cosmic::Element<'a, Message>>,
+) -> cosmic::Element<'a, Message> {
     let spacing = cosmic::theme::spacing();
-    widget::Row::new().spacing(0)
+    let mut row = widget::Row::new().spacing(0)
         .align_y(cosmic::iced::Alignment::Center)
         .width(cosmic::iced::Length::Fill)
-        .push(widget::container(graph).padding([0, 0, 0, spacing.space_xxxs]))
-        .push(compact_popup_section_heading(heading, collapsed, message))
-        .into()
+        .push(widget::container(graph).padding([0, 0, 0, spacing.space_xxxs]));
+    if let Some(action) = action {
+        row = row.push(action);
+    }
+    row.push(compact_popup_section_heading(heading, collapsed, message)).into()
 }
 
 fn popup_section_heading_with_padding<'a>(

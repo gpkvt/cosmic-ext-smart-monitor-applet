@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, graph_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, disclosure_glyph, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -970,7 +970,6 @@ impl AppModel {
                         // Reserve a shared name and light-control column only
                         // when rooms have lights; otherwise use natural name widths.
                         let show_light_column = self.live.groups.iter().any(|group| !group.hue_lights.is_empty());
-                        let label_width = cosmic::iced::Length::Fixed(128.0);
                         let bulb_width = cosmic::iced::Length::Fixed(28.0);
                         let sort = self.table_sorts.get("rooms").copied().unwrap_or(("", false));
                         let mut groups: Vec<_> = self.live.groups.iter().collect();
@@ -1004,31 +1003,14 @@ impl AppModel {
                             let name = if group.name.is_empty() {
                                 crate::i18n::tr(&self.settings.language, "Unassigned").to_owned()
                             } else { group.name.clone() };
-                            let heading = widget::Row::new().spacing(spacing.space_xxs)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .width(if show_light_column { label_width } else { cosmic::iced::Length::Shrink })
-                                .push(widget::icon::from_name(disclosure_glyph(expanded)).size(16))
-                                .push(widget::container(widget::text::body(name))
-                                    .max_width(144.0));
-                            let values = metric_row(&group.totals, group.incomplete_power);
-                            let disclosure = |content: cosmic::Element<'static, Message>, width| {
-                                widget::button::custom(content)
-                                    .width(width)
-                                    .padding([spacing.space_xxxs, 0])
-                                    .class(cosmic::theme::Button::Text)
-                                    .on_press(Message::ToggleGroup(group.name.clone()))
-                            };
+                            let heading = widget::Row::new()
+                                .push(widget::container(widget::text::body(name)).max_width(144.0))
+                                .push(metric_row(&group.totals, group.incomplete_power));
                             let graph_key = crate::device_graph::group_key(&group.name);
-                            let mut room_row = widget::Row::new().spacing(0)
-                                .align_y(cosmic::iced::Alignment::Center)
-                                .width(cosmic::iced::Length::Fill)
-                                .push(self.device_graph_add_button(&graph_key));
-                            room_row = room_row.push(disclosure(heading.into(),
-                                if show_light_column { label_width } else { cosmic::iced::Length::Shrink }));
-                            if group.hue_lights.is_empty() {
+                            let action: Option<cosmic::Element<'_, Message>> = if group.hue_lights.is_empty() {
                                 if show_light_column {
-                                    room_row = room_row.push(widget::Space::new().width(bulb_width));
-                                }
+                                    Some(widget::Space::new().width(bulb_width).into())
+                                } else { None }
                             } else {
                                 let lights = group.hue_lights.iter()
                                     .filter_map(|&index| self.hue_lights.get(index))
@@ -1058,12 +1040,12 @@ impl AppModel {
                                 } else { toggle };
                                 let toggle = widget::tooltip(toggle,
                                     widget::text::caption(label), widget::tooltip::Position::Top);
-                                room_row = room_row.push(toggle);
-                            }
-                            room_row = room_row.push(disclosure(values.into(), cosmic::iced::Length::Fill));
-                            rows = rows.section(widget::container(room_row)
-                                .width(cosmic::iced::Length::Fill)
-                                .padding([0, spacing.space_s, 0, 0]));
+                                Some(toggle.into())
+                            };
+                            rows = rows.section(graph_section_heading_with_action(
+                                self.device_graph_add_button(&graph_key), heading, !expanded,
+                                Message::ToggleGroup(group.name.clone()), action,
+                            ));
                             if expanded {
                                 let mut members = group.members.clone();
                                 if sort.0 == "name" {
