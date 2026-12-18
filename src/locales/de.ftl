@@ -667,4 +667,5 @@ apply-color = Farbe anwenden
 
 initializing = Initialisierung…
 
-device-rankings = Geräte-Ranglisten
+device-ranking = Geräte-Rangliste
+device-ranking-explanation = Geräte werden nach ihren aktuell verfügbaren Messwerten absteigend sortiert.
