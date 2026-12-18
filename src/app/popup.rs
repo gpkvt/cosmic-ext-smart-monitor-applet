@@ -233,18 +233,19 @@ impl AppModel {
                 super::LightTarget::Room(name) => name.clone(),
                 super::LightTarget::Light(id) => lights.iter().find(|light| &light.id == id).map(|light| light.name.clone()).unwrap_or_default(),
             };
-            let mut controls = widget::Column::new().spacing(spacing.space_xxs).padding(spacing.space_xs)
+            let mut controls = widget::Column::new().spacing(spacing.space_xs).padding(spacing.space_s)
                 .width(cosmic::iced::Length::Fill)
                 .push(widget::Row::new().spacing(spacing.space_xs)
                     .align_y(cosmic::iced::Alignment::Center)
-                    .push(widget::button::icon(widget::icon::from_name("go-previous-symbolic"))
-                        .padding(spacing.space_xxs).on_press(Message::CloseLightControls).tooltip(tr("Back")))
-                    .push(widget::text::body(title)));
+                    .push(widget::text::body(title).width(cosmic::iced::Length::Fill))
+                    .push(widget::button::icon(widget::icon::from_name("window-close-symbolic"))
+                        .padding(spacing.space_xxs).on_press(Message::CloseLightControls).tooltip(tr("Close"))));
             let enabled = !self.hue_loading && self.hue_pending.is_empty();
-            let slider_row = |label: &'static str, value: String, slider: Element<'static, Message>| {
+            let slider_row = |icon: &'static str, label: &'static str, value: String, slider: Element<'static, Message>| {
                 widget::Row::new().spacing(spacing.space_xs)
                     .align_y(cosmic::iced::Alignment::Center)
-                    .push(widget::text::caption(tr(label)).width(cosmic::iced::Length::Fixed(100.0)))
+                    .push(widget::icon::from_name(icon).size(18))
+                    .push(widget::text::caption(tr(label)).width(cosmic::iced::Length::Fixed(88.0)))
                     .push(slider)
                     .push(widget::container(widget::text::caption(value))
                         .width(cosmic::iced::Length::Fixed(44.0))
@@ -256,7 +257,7 @@ impl AppModel {
                 } else {
                     widget::slider(1.0..=100.0, *brightness, |_| Message::LightControlsBusy)
                 };
-                controls = controls.push(slider_row("Brightness", format!("{brightness:.0}%"), slider.into()));
+                controls = controls.push(slider_row("display-brightness-symbolic", "Brightness", format!("{brightness:.0}%"), slider.into()));
             }
             if lights.iter().any(|light| light.color_supported) {
                 let (r, g, b) = crate::hue::hs_to_rgb(self.hue_color_hue, self.hue_color_saturation);
@@ -274,10 +275,10 @@ impl AppModel {
                 controls = controls
                     .push(widget::container(widget::Space::new())
                         .width(cosmic::iced::Length::Fill)
-                        .height(12)
+                        .height(24)
                         .style(move |_| widget::container::Style::default().background(preview)))
-                    .push(slider_row("Hue angle", format!("{:.0}°", self.hue_color_hue), hue.into()))
-                    .push(slider_row("Saturation", format!("{:.0}%", self.hue_color_saturation), saturation.into()));
+                    .push(slider_row("applications-graphics-symbolic", "Hue angle", format!("{:.0}°", self.hue_color_hue), hue.into()))
+                    .push(slider_row("color-select-symbolic", "Saturation", format!("{:.0}%", self.hue_color_saturation), saturation.into()));
             }
             Some(widget::container(controls)
                 .width(cosmic::iced::Length::Fixed(320.0))
