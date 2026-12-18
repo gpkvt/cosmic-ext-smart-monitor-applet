@@ -313,12 +313,37 @@ pub(super) fn temperature_alert_controls(
     controls.into()
 }
 
-pub(super) fn device_settings_expand_button(id: &str, expanded: bool, language: &str) -> cosmic::Element<'static, Message> {
+fn device_settings_expand_button(id: &str, expanded: bool, language: &str) -> cosmic::Element<'static, Message> {
     icon_action_button(
         disclosure_glyph(expanded),
         crate::i18n::tr(language, "Settings"),
         Message::ToggleDeviceSettings(crate::fritz::canonical_device_key(id)),
     )
+}
+
+/// Shared settings row with a reserved removal slot for read-only devices.
+pub(super) fn device_settings_header(
+    id: &str,
+    expanded: bool,
+    language: &str,
+    selection: cosmic::Element<'static, Message>,
+    removable: bool,
+) -> widget::Row<'static, Message, cosmic::Theme, cosmic::Renderer> {
+    let tr = |key| crate::i18n::tr(language, key);
+    let row = widget::Row::new()
+        .spacing(cosmic::theme::spacing().space_xs)
+        .width(cosmic::iced::Length::Fill)
+        .align_y(cosmic::iced::Alignment::Center)
+        .push(device_settings_expand_button(id, expanded, language))
+        .push(selection)
+        .push(widget::Space::new().width(cosmic::iced::Length::Fill))
+        .push(icon_action_button("go-up-symbolic", tr("Move device up"), Message::MoveDevice(id.to_owned(), true)))
+        .push(icon_action_button("go-down-symbolic", tr("Move device down"), Message::MoveDevice(id.to_owned(), false)));
+    if removable {
+        row.push(icon_action_button("window-close-symbolic", tr("Remove device from saved list"), Message::RemoveDevice(id.to_owned())))
+    } else {
+        row.push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)))
+    }
 }
 
 pub(super) fn hue_settings_card(
@@ -332,30 +357,13 @@ pub(super) fn hue_settings_card(
     additional_controls: Option<cosmic::Element<'static, Message>>,
 ) -> cosmic::Element<'static, Message> {
     let selection_id = id.clone();
-    let header = widget::Row::new()
-        .spacing(cosmic::theme::spacing().space_xs)
-        .width(cosmic::iced::Length::Fill)
-        .align_y(cosmic::iced::Alignment::Center)
-        .push(device_settings_expand_button(&id, expanded, language))
-        .push(
-            widget::checkbox(visible)
-                .label(name)
-                .on_toggle(move |checked| {
-                    Message::ToggleHueDeviceVisible(selection_id.clone(), checked)
-                }),
-        )
-        .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-        .push(icon_action_button(
-            "go-up-symbolic",
-            crate::i18n::tr(language, "Move device up"),
-            Message::MoveDevice(id.clone(), true),
-        ))
-        .push(icon_action_button(
-            "go-down-symbolic",
-            crate::i18n::tr(language, "Move device down"),
-            Message::MoveDevice(id, false),
-        ))
-        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
+    let header = device_settings_header(
+        &id, expanded, language,
+        widget::checkbox(visible).label(name).on_toggle(move |checked| {
+            Message::ToggleHueDeviceVisible(selection_id.clone(), checked)
+        }).into(),
+        false,
+    );
     let mut content = widget::Column::new()
         .spacing(cosmic::theme::spacing().space_xs)
         .push(header);
@@ -410,7 +418,7 @@ pub(super) fn device_sort_button(
 const DEVICE_POWER_WIDTH: f32 = 76.0;
 const DEVICE_TEMPERATURE_WIDTH: f32 = 90.0;
 
-fn disclosure_glyph(expanded: bool) -> &'static str {
+pub(super) fn disclosure_glyph(expanded: bool) -> &'static str {
     if expanded { "go-down-symbolic" } else { "go-next-symbolic" }
 }
 

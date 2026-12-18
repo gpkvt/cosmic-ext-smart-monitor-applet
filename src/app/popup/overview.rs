@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, compact_popup_section_heading, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, disclosure_glyph, error_notice, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -960,7 +960,7 @@ impl AppModel {
                             let heading = widget::Row::new().spacing(spacing.space_xxs)
                                 .align_y(cosmic::iced::Alignment::Center)
                                 .width(if show_light_column { label_width } else { cosmic::iced::Length::Shrink })
-                                .push(widget::icon::from_name(if expanded { "go-down-symbolic" } else { "go-next-symbolic" }).size(16))
+                                .push(widget::icon::from_name(disclosure_glyph(expanded)).size(16))
                                 .push(widget::container(widget::text::body(name))
                                     .max_width(144.0));
                             let values = metric_row(&group.totals, group.incomplete_power);
