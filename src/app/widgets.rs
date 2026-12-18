@@ -582,7 +582,23 @@ pub(super) fn settings_section_header<'a>(
 }
 
 /// Symbolic bulb states are bundled because icon themes need not supply them.
-pub(super) fn room_light_icon(on: bool) -> widget::icon::Handle {
+pub(super) fn light_bulb_toggle(
+    on: bool,
+    label: &str,
+    release: Option<Message>,
+    press: Option<Message>,
+) -> cosmic::Element<'static, Message> {
+    let button = widget::button::custom(widget::icon(room_light_icon(on)).size(16))
+        .padding(cosmic::theme::spacing().space_xxs)
+        .width(cosmic::iced::Length::Fixed(28.0))
+        .class(cosmic::theme::Button::Icon)
+        .name(label.to_owned())
+        .on_press_maybe(release);
+    let button = if let Some(message) = press { button.on_press_down(message) } else { button };
+    widget::tooltip(button, widget::text::caption(label.to_owned()), widget::tooltip::Position::Top).into()
+}
+
+fn room_light_icon(on: bool) -> widget::icon::Handle {
     const ON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M8 3a4 4 0 0 0-3 6.65c.7.79 1 1.35 1 2.35h4c0-1 .3-1.56 1-2.35A4 4 0 0 0 8 3ZM6 13h4v1H6zM7 15h2v1H7zM7.5 0h1v2h-1zM0 6.5h2v1H0zM14 6.5h2v1h-2zM2 1.5l1.5 1.5-.7.7L1.3 2.2zM14 1.5l.7.7-1.5 1.5-.7-.7z"/></svg>"#;
     const OFF: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M6 11.5c0-1-.5-1.6-1.1-2.3A4 4 0 1 1 11.1 9.2c-.6.7-1.1 1.3-1.1 2.3zM6 13h4M7 15h2" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 2l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>"#;
     widget::icon::from_svg_bytes(if on { ON } else { OFF }).symbolic(true)

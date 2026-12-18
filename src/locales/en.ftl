@@ -641,3 +641,5 @@ section-graph-3 = Cloud cover reported by the weather provider in percent.
 section-graph-4 = Visibility reported by the weather provider in kilometers.
 
 section-graph-5 = Apparent outdoor temperature reported by the weather provider.
+
+turn-lights-off = Turn lights off
