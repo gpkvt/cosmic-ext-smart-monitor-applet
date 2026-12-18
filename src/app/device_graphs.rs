@@ -768,10 +768,10 @@ fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, 
         chart = chart.push(widget::Row::new().spacing(0).align_y(Alignment::Center)
             .push(widget::container(widget::text::caption(name.clone()))
                 .width(Length::FillPortion(2))
-                .padding([0, spacing.space_m, 0, 0]))
+                .padding([0, spacing.space_l, 0, 0]))
             .push(cosmic::iced::widget::ProgressBar::new(0.0..=1.0, fraction).length(Length::FillPortion(3)).girth(8))
             .push(widget::container(widget::text::caption(label(config.metrics[0], Some(v), unit, language, false)))
-                .width(Length::Fixed(58.0)).align_x(Alignment::End)));
+                .width(Length::Fixed(52.0)).align_x(Alignment::End)));
     }
     if data.ranking.is_empty() { chart = chart.push(widget::text::caption("—")); }
     chart.into()
