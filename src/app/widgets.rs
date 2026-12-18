@@ -621,14 +621,7 @@ pub(super) fn icon_action_button<'a>(
     let icon: cosmic::Element<'a, Message> = if let Some(angle) =
         glyph.strip_prefix("refresh-rotating-")
     {
-        let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate({angle} 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.55-2.6L20 12M4 12l2.85 5.6A7 7 0 0 0 18.4 15"/></g></svg>"#
-        );
-        widget::container(
-            widget::svg(widget::svg::Handle::from_memory(svg.into_bytes()))
-                .width(16)
-                .height(16),
-        )
+        widget::container(refresh_spinner_icon(angle))
         .center_x(36)
         .center_y(36)
         .into()
@@ -731,4 +724,11 @@ pub(super) fn action_button<'a>(
         .on_press(message)
         .width(cosmic::iced::Length::Fill)
         .into()
+}
+
+pub(super) fn refresh_spinner_icon<'a>(angle: &str) -> cosmic::Element<'a, Message> {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate({angle} 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.55-2.6L20 12M4 12l2.85 5.6A7 7 0 0 0 18.4 15"/></g></svg>"#
+        );
+    widget::svg(widget::svg::Handle::from_memory(svg.into_bytes())).width(16).height(16).into()
 }

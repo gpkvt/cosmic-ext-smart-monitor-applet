@@ -241,6 +241,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Hue angle", "hue-angle"),
     ("Saturation", "saturation"),
     ("Apply color", "apply-color"),
+    ("Initializing…", "initializing"),
     ("Turn lights on", "turn-lights-on"),
     ("Turn lights off", "turn-lights-off"),
     ("Live device data", "live-device-data"),

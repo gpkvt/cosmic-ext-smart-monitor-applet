@@ -664,3 +664,5 @@ hue-angle = Farbton
 saturation = Sättigung
 
 apply-color = Farbe anwenden
+
+initializing = Initialisierung…
