@@ -1848,19 +1848,62 @@ impl AppModel {
                 self.hue_room_press = Some((name, Instant::now()));
                 return Task::none();
             }
-            Message::RoomLightReleased(name) => {
+            Message::RoomLightReleased(target) => {
                 let long = self.hue_room_press.take().is_some_and(|(pressed, at)| {
-                    pressed == name && at.elapsed() >= Duration::from_millis(600)
+                    pressed == target && at.elapsed() >= Duration::from_millis(600)
                 });
-                let Some(group) = self.live.groups.iter().find(|group| group.name == name) else {
+                let lights = self.target_lights(&target);
+                let on = lights.iter().any(|light| light.on == Some(true));
+                if long {
+                    let values: Vec<_> = lights.iter().filter_map(|light| light.brightness).collect();
+                    let brightness = if values.is_empty() { 100.0 } else { (values.iter().sum::<f64>() / values.len() as f64) as f32 };
+                    self.hue_controls = Some((target, brightness));
                     return Task::none();
+                }
+                return self.handle_message(match target {
+                    super::LightTarget::Room(name) if on => Message::CycleGroupLightScene(name),
+                    super::LightTarget::Room(name) => Message::SetGroupLightsPower(name, true),
+                    super::LightTarget::Light(id) => Message::SetHueLightPower(id, true),
+                });
+            }
+            Message::LightOff(target) => {
+                self.hue_room_press = None;
+                return self.handle_message(match target {
+                    super::LightTarget::Room(name) => Message::SetGroupLightsPower(name, false),
+                    super::LightTarget::Light(id) => Message::SetHueLightPower(id, false),
+                });
+            }
+            Message::CloseLightControls => { self.hue_controls = None; }
+            Message::LightBrightness(value) => {
+                if let Some((_, brightness)) = &mut self.hue_controls { *brightness = value; }
+            }
+            action @ (Message::ApplyLightBrightness | Message::LightColor(_, _)) => {
+                if self.hue_loading || !self.hue_pending.is_empty() { return Task::none(); }
+                let Some((target, brightness)) = &self.hue_controls else { return Task::none(); };
+                let (brightness, color) = match action {
+                    Message::LightColor(x, y) => (None, Some((x, y))),
+                    _ => (Some(*brightness), None),
                 };
-                let on = group.hue_lights.iter().filter_map(|&index| self.hue_lights.get(index))
-                    .any(|light| light.reachable && light.on == Some(true));
-                return self.handle_message(if !on || long {
-                    Message::SetGroupLightsPower(name, !on)
-                } else {
-                    Message::CycleGroupLightScene(name)
+                let ids: Vec<_> = self.target_lights(target).into_iter()
+                    .filter(|light| if color.is_some() { light.color_supported } else { light.brightness.is_some() })
+                    .map(|light| light.id.clone()).collect();
+                if ids.is_empty() { return Task::none(); }
+                self.hue_pending.extend(ids.iter().cloned());
+                self.hue_loading = true;
+                self.hue_next_refresh_at = None;
+                let address = self.settings.hue_bridge_ip.clone();
+                let key = self.settings.hue_application_key.clone();
+                let pending = ids.clone();
+                return Task::perform(async move {
+                    let mut errors = Vec::new();
+                    for id in ids {
+                        if let Err(error) = crate::hue::set_light_attributes(address.clone(), key.clone(), id, brightness, color).await { errors.push(error); }
+                    }
+                    let snapshot = crate::hue::fetch_snapshot(address, key, true).await;
+                    ((!errors.is_empty()).then(|| errors.join("; ")), snapshot)
+                }, move |(error, snapshot)| cosmic::Action::App(Message::HueGroupSwitchFinished(pending, error, snapshot)));
+            }
+            Message::CycleGroupLightScene(name)
                 });
             }
             Message::CycleGroupLightScene(name) => {
@@ -2527,6 +2570,7 @@ impl AppModel {
                 self.device_graph_press = None;
                 self.graph_position_press = None;
                 self.hue_room_press = None;
+                self.hue_controls = None;
                 self.daily_graph = None;
                 return if let Some(id) = self.popup.take() {
                     destroy_popup(id)

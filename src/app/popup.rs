@@ -225,6 +225,33 @@ impl AppModel {
             return widget::text("").into();
         }
 
+        if let Some((target, brightness)) = &self.hue_controls {
+            let tr = |key| crate::i18n::tr(&self.settings.language, key);
+            let spacing = cosmic::theme::spacing();
+            let lights = self.target_lights(target);
+            let title = match target {
+                super::LightTarget::Room(name) => name.clone(),
+                super::LightTarget::Light(id) => lights.iter().find(|light| &light.id == id).map(|light| light.name.clone()).unwrap_or_default(),
+            };
+            let mut controls = widget::Column::new().spacing(spacing.space_s).padding(spacing.space_s)
+                .width(cosmic::iced::Length::Fill)
+                .push(widget::Row::new().spacing(spacing.space_xs)
+                    .push(icon_action_button("go-previous-symbolic", tr("Back"), Message::CloseLightControls))
+                    .push(widget::text::title3(title)));
+            let enabled = !self.hue_loading && self.hue_pending.is_empty();
+            if lights.iter().any(|light| light.brightness.is_some()) {
+                controls = controls.push(widget::text::body(format!("{}: {:.0}%", tr("Brightness"), brightness)))
+                    .push(widget::slider(1.0..=100.0, *brightness, Message::LightBrightness))
+                    .push(widget::button::standard(tr("Apply")).on_press_maybe(enabled.then_some(Message::ApplyLightBrightness)));
+            }
+            if lights.iter().any(|light| light.color_supported) {
+                controls = controls.push(widget::text::body(tr("Color")));
+                for (label, x, y) in [("Red", 0.675, 0.322), ("Green", 0.409, 0.518), ("Blue", 0.167, 0.04), ("White", 0.3127, 0.329)] {
+                    controls = controls.push(widget::button::standard(tr(label)).on_press_maybe(enabled.then_some(Message::LightColor(x, y))));
+                }
+            }
+            return widget::scrollable(controls).into();
+        }
         let (content, sections) = if self.settings_open {
             self.settings_content()
         } else if let Some(editor) = &self.device_graph_editor {

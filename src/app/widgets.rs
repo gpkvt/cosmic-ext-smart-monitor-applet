@@ -591,6 +591,7 @@ pub(super) fn light_bulb_toggle(
     label: &str,
     release: Option<Message>,
     press: Option<Message>,
+    right: Option<Message>,
 ) -> cosmic::Element<'static, Message> {
     let button = widget::button::custom(widget::icon(room_light_icon(on)).size(16))
         .padding(cosmic::theme::spacing().space_xxs)
@@ -599,7 +600,9 @@ pub(super) fn light_bulb_toggle(
         .name(label.to_owned())
         .on_press_maybe(release);
     let button = if let Some(message) = press { button.on_press_down(message) } else { button };
-    widget::tooltip(button, widget::text::caption(label.to_owned()), widget::tooltip::Position::Top).into()
+    let area = cosmic::iced::widget::MouseArea::new(button);
+    let area = if let Some(message) = right { area.on_right_press(message) } else { area };
+    widget::tooltip(area, widget::text::caption(label.to_owned()), widget::tooltip::Position::Top).into()
 }
 
 fn room_light_icon(on: bool) -> widget::icon::Handle {

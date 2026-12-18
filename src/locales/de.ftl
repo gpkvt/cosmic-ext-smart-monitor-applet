@@ -644,3 +644,17 @@ section-graph-4 = Vom Wetterdienst gemeldete Sichtweite in Kilometern.
 section-graph-5 = Vom Wetterdienst gemeldete gefühlte Außentemperatur.
 
 turn-lights-off = Licht ausschalten
+
+hue-bulb-gestures = Klick: ein oder Szene · Rechtsklick: aus · Halten: Steuerung
+
+brightness = Helligkeit
+
+color = Farbe
+
+red = Rot
+
+green = Grün
+
+blue = Blau
+
+white = Weiß
