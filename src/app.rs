@@ -21,7 +21,7 @@ use lifecycle::{temperature_outside_limits, allow_notification, should_notify_te
 
 
 use crate::device::DeviceId;
-use crate::energy::{energy_for_calendar_days, has_input_device};
+use crate::energy::has_input_device;
 use crate::fritz::{
     FritzBoxSystemInfo, FritzDevice, FritzFetchResult, FritzInternetBandwidth, FritzReading,
     FritzSettings, fetch_fritz_data,
@@ -703,12 +703,22 @@ impl AppModel {
                 .map(|group| group.name.clone()).collect()
         } else { Vec::new() };
         let ranges = overview && cache.ranges.due("overview", interval);
-        let devices: HashSet<String> = if visible("devices") && !self.settings.collapsed_menu_sections.contains("devices") {
-            self.readings.iter()
-                .map(|reading| crate::fritz::normalize_ain_for_selection(&reading.ain))
-                .filter(|key| is_device_expanded(&self.settings.expanded_devices, key) && cache.device.due(key, interval))
-                .collect()
-        } else { HashSet::new() };
+        let mut devices: HashSet<String> = HashSet::new();
+        if let Some(editor) = &self.device_graph_editor {
+            if editor.uses_device_energy() && cache.device.due(&editor.id, interval) {
+                devices.insert(editor.id.clone());
+            }
+        } else if self.daily_graph.is_none() && visible("devices") && !self.settings.collapsed_menu_sections.contains("devices") {
+            devices.extend(self.readings.iter()
+                .map(|reading| crate::fritz::canonical_device_key(&reading.ain))
+                .filter(|key| is_device_expanded(&self.settings.expanded_devices, key) && cache.device.due(key, interval)));
+            // Keep historical graphs available even when a meter is temporarily offline.
+            devices.extend(self.settings.device_graphs.iter()
+                .filter(|(key, graphs)| is_device_expanded(&self.settings.expanded_devices, key)
+                    && cache.device.due(key, interval)
+                    && graphs.iter().any(|graph| graph.metrics.contains(&crate::device_graph::Metric::Energy)))
+                .map(|(key, _)| key.clone()));
+        }
         if !(daily || solar_history || flows || ranges || !groups.is_empty() || !devices.is_empty()) {
             return Task::none();
         }
@@ -783,12 +793,8 @@ impl AppModel {
                         (output_low, output_high, input_low, input_high)
                     });
                 }
-                for key in devices {
-                    let selected = HashSet::from([key.clone()]);
-                    cache.device.get(&key, interval, || {
-                        let daily = ledger.daily(&inputs, &parents, Some(&selected), today);
-                        energy_for_calendar_days(&daily, today, inputs.contains(&DeviceId::parse(&key)))
-                    });
+                for (key, history) in ledger.daily_devices(&devices, &inputs, &parents, today) {
+                    cache.device.get(&key, interval, || history);
                 }
                 cache
             }).await.ok().map(Box::new)

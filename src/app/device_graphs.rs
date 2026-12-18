@@ -19,6 +19,10 @@ pub enum Edit {
 }
 
 impl Editor {
+    pub(super) fn uses_device_energy(&self) -> bool {
+        self.config.metrics.contains(&Metric::Energy)
+    }
+
     pub(super) fn apply(&mut self, edit: Edit) {
         match edit {
             Edit::Primary(metric) => {
@@ -281,7 +285,7 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
             Metric::Power => "Instantaneous power reported by the selected device, in watts (W). Negative readings retain their original sign; they may indicate power flowing in the opposite direction.",
             Metric::PositivePower => "Positive portion of measured power in watts. Negative readings contribute zero.",
             Metric::NegativePower => "Magnitude of negative measured power in watts. Positive readings contribute zero.",
-            Metric::Energy => "Daily energy of the selected device in watt-hours (Wh). Native meter totals are preferred; otherwise energy is estimated from sampled power.",
+            Metric::Energy => "Daily energy of the selected device in watt-hours (Wh), excluding separately measured subdevices according to current parent-child assignments. Native meter totals are preferred; otherwise energy is estimated from sampled power.",
             Metric::Temperature => "Temperature reported by the sensor, in the configured temperature unit.",
             Metric::Humidity => "Relative humidity in percent. It describes how much water vapor the air contains relative to saturation at its current temperature.",
             Metric::Co2 => "Carbon dioxide concentration in parts per million (ppm). Rising indoor values can indicate a need for ventilation.",
@@ -472,9 +476,9 @@ impl AppModel {
                 return Series { metric, samples, current, estimated };
             }
             if daily {
-                let (samples, estimated) = self.energy_ledger.device_energy_series(id, today, self.settings.input_ains.contains(&crate::device::DeviceId::parse(id)));
-                let current = samples.last().copied().flatten();
-                return Series { metric, samples, current, estimated };
+                let (samples, estimated) = self.menu_energy_cache.device.read(id).unwrap_or_default();
+                let current = samples[6];
+                return Series { metric, samples: samples.to_vec(), current, estimated };
             }
             let raw = if let Some(name) = group {
                 if metric == Metric::Temperature {
