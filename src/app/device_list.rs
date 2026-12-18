@@ -29,7 +29,7 @@ pub(super) fn compare_optional_device_values(
     right: Option<f64>,
     descending: bool,
 ) -> std::cmp::Ordering {
-    match (left, right) {
+    match (left.filter(|v| v.is_finite()), right.filter(|v| v.is_finite())) {
         (Some(left), Some(right)) => {
             if descending {
                 right.total_cmp(&left)

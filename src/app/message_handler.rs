@@ -921,7 +921,7 @@ impl AppModel {
                 }
             }
             Message::SortTable(table, column) => {
-                let state = self.table_sorts.entry(table).or_insert(("", false));
+                let state = self.table_sorts.entry(table).or_insert(if table == "daily" { ("date", true) } else { ("", false) });
                 *state = (column, state.0 == column && !state.1);
             }
             Message::SortDeviceList(column) => {

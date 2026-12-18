@@ -477,16 +477,13 @@ pub(super) fn device_header<'a>(
 ) -> widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer> {
     use cosmic::iced::{Alignment, Length};
     let spacing = cosmic::theme::spacing();
-    let heading = widget::button::custom(
-        widget::Row::new().spacing(spacing.space_xs).align_y(Alignment::Center)
-            .push(widget::icon::from_name(disclosure_glyph(expanded)).size(16))
-            .push(widget::Column::new().spacing(spacing.space_xxxs).width(Length::Fill)
-                .push(widget::text::body(name))
-                .push(widget::text::caption(subtitle.into()))),
-    ).padding([spacing.space_xs, spacing.space_s])
-        .class(cosmic::theme::Button::Text)
-        .on_press(Message::ToggleDeviceDetails(id))
-        .width(Length::Fill);
+    let heading = widget::Row::new()
+        .push(widget::Column::new().spacing(spacing.space_xxxs).width(Length::Fill)
+            .push(widget::text::body(name))
+            .push(widget::text::caption(subtitle.into())))
+        .push(widget::text::body(power).width(Length::Fixed(DEVICE_POWER_WIDTH)).align_x(Alignment::End))
+        .push(widget::text::body(temperature).width(Length::Fixed(DEVICE_TEMPERATURE_WIDTH)).align_x(Alignment::End));
+    let heading = graph_section_heading(graph, heading, !expanded, Message::ToggleDeviceDetails(id));
     let toggle: cosmic::Element<'a, Message> = match toggle {
         Some(toggle) => widget::container(toggle).padding([0, spacing.space_s, 0, 0])
             .width(device_toggle_column_width()).into(),
@@ -494,9 +491,7 @@ pub(super) fn device_header<'a>(
     };
     widget::Row::new().spacing(spacing.space_xs).width(Length::Fill)
         .align_y(Alignment::Center)
-        .push(graph).push(heading)
-        .push(widget::text::body(power).width(Length::Fixed(DEVICE_POWER_WIDTH)).align_x(Alignment::End))
-        .push(widget::text::body(temperature).width(Length::Fixed(DEVICE_TEMPERATURE_WIDTH)).align_x(Alignment::End))
+        .push(heading)
         .push(toggle)
 }
 
@@ -541,6 +536,9 @@ pub(super) fn device_sort_header(
             descending,
             cosmic::iced::Length::Fixed(DEVICE_TEMPERATURE_WIDTH),
         ))
+        .push(widget::Space::new().width(cosmic::iced::Length::Fixed(
+            16.0 + f32::from(cosmic::theme::spacing().space_s) + f32::from(cosmic::theme::spacing().space_xs)
+        )))
         .push(widget::Space::new().width(device_toggle_column_width()))
         .into()
 }
@@ -582,6 +580,10 @@ pub(super) fn settings_section_header<'a>(
 }
 
 /// Symbolic bulb states are bundled because icon themes need not supply them.
+pub(super) fn light_bulb_width() -> cosmic::iced::Length {
+    cosmic::iced::Length::Fixed(28.0)
+}
+
 pub(super) fn light_bulb_toggle(
     on: bool,
     label: &str,
@@ -590,7 +592,7 @@ pub(super) fn light_bulb_toggle(
 ) -> cosmic::Element<'static, Message> {
     let button = widget::button::custom(widget::icon(room_light_icon(on)).size(16))
         .padding(cosmic::theme::spacing().space_xxs)
-        .width(cosmic::iced::Length::Fixed(28.0))
+        .width(light_bulb_width())
         .class(cosmic::theme::Button::Icon)
         .name(label.to_owned())
         .on_press_maybe(release);
