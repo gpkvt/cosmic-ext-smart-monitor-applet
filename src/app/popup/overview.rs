@@ -1405,7 +1405,6 @@ impl AppModel {
                         .push(widget::container(self.device_graph_add_button(graph_key))
                             .padding([0, 0, 0, spacing.space_xxxs]))
                         .push(compact_popup_section_heading(heading_row, collapsed, Message::ToggleMenuSection(section.0.into())))
-                        .into()
                 };
                 let mut section_column = widget::Column::new()
                     .spacing(0)
