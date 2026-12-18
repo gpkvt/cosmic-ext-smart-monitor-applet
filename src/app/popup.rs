@@ -225,7 +225,7 @@ impl AppModel {
             return widget::text("").into();
         }
 
-        if let Some((target, brightness)) = &self.hue_controls {
+        let light_overlay: Option<Element<'_, Message>> = if let Some((target, brightness)) = &self.hue_controls {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
             let spacing = cosmic::theme::spacing();
             let lights = self.target_lights(target);
@@ -250,8 +250,10 @@ impl AppModel {
                     controls = controls.push(widget::button::standard(tr(label)).on_press_maybe(enabled.then_some(Message::LightColor(x, y))));
                 }
             }
-            return widget::scrollable(controls).into();
-        }
+            Some(widget::container(controls)
+                .width(cosmic::iced::Length::Fixed(320.0))
+                .class(cosmic::theme::Container::Card).into())
+        } else { None };
         let (content, sections) = if self.settings_open {
             self.settings_content()
         } else if let Some(editor) = &self.device_graph_editor {
@@ -438,6 +440,14 @@ impl AppModel {
         // A fixed preferred height is clamped to the incoming viewport by
         // disabling vertical autosizing; short pages cannot shrink the popup.
         let popup_height = self.popup_max_height.unwrap_or(2160.0);
+        let popup_content: Element<'_, Message> = if let Some(overlay) = light_overlay {
+            cosmic::iced::widget::Stack::new()
+                .push(popup_content)
+                .push(widget::container(overlay)
+                    .center_x(cosmic::iced::Length::Fill)
+                    .center_y(cosmic::iced::Length::Fill))
+                .into()
+        } else { popup_content.into() };
         self.core
             .applet
             .popup_container(
