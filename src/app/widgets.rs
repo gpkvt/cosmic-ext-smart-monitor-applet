@@ -81,11 +81,7 @@ fn popup_section_heading_with_padding<'a>(
             .spacing(spacing.space_xs)
             .align_y(cosmic::iced::Alignment::Center)
             .width(cosmic::iced::Length::Fill)
-            .push(widget::icon::from_name(if collapsed {
-                "go-next-symbolic"
-            } else {
-                "go-down-symbolic"
-            }).size(16)),
+            .push(widget::icon::from_name(disclosure_glyph(!collapsed)).size(16)),
     )
     .on_press(message)
     .width(cosmic::iced::Length::Fill)
@@ -319,7 +315,7 @@ pub(super) fn temperature_alert_controls(
 
 pub(super) fn device_settings_expand_button(id: &str, expanded: bool, language: &str) -> cosmic::Element<'static, Message> {
     icon_action_button(
-        if expanded { "go-down-symbolic" } else { "go-next-symbolic" },
+        disclosure_glyph(expanded),
         crate::i18n::tr(language, "Settings"),
         Message::ToggleDeviceSettings(crate::fritz::canonical_device_key(id)),
     )
@@ -411,6 +407,49 @@ pub(super) fn device_sort_button(
     .into()
 }
 
+const DEVICE_POWER_WIDTH: f32 = 76.0;
+const DEVICE_TEMPERATURE_WIDTH: f32 = 90.0;
+
+fn disclosure_glyph(expanded: bool) -> &'static str {
+    if expanded { "go-down-symbolic" } else { "go-next-symbolic" }
+}
+
+/// Shared device heading: provider-specific data and controls, one layout.
+pub(super) fn device_header<'a>(
+    graph: cosmic::Element<'a, Message>,
+    name: String,
+    subtitle: impl Into<String>,
+    expanded: bool,
+    id: String,
+    power: String,
+    temperature: String,
+    toggle: Option<cosmic::Element<'a, Message>>,
+) -> widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer> {
+    use cosmic::iced::{Alignment, Length};
+    let spacing = cosmic::theme::spacing();
+    let heading = widget::button::custom(
+        widget::Row::new().spacing(spacing.space_xs).align_y(Alignment::Center)
+            .push(widget::icon::from_name(disclosure_glyph(expanded)).size(16))
+            .push(widget::Column::new().spacing(spacing.space_xxxs).width(Length::Fill)
+                .push(widget::text::body(name))
+                .push(widget::text::caption(subtitle.into()))),
+    ).padding([spacing.space_xs, spacing.space_s])
+        .class(cosmic::theme::Button::Text)
+        .on_press(Message::ToggleDeviceDetails(id))
+        .width(Length::Fill);
+    let toggle: cosmic::Element<'a, Message> = match toggle {
+        Some(toggle) => widget::container(toggle).padding([0, spacing.space_s, 0, 0])
+            .width(device_toggle_column_width()).into(),
+        None => widget::Space::new().width(device_toggle_column_width()).into(),
+    };
+    widget::Row::new().spacing(spacing.space_xs).width(Length::Fill)
+        .align_y(Alignment::Center)
+        .push(graph).push(heading)
+        .push(widget::text::body(power).width(Length::Fixed(DEVICE_POWER_WIDTH)).align_x(Alignment::End))
+        .push(widget::text::body(temperature).width(Length::Fixed(DEVICE_TEMPERATURE_WIDTH)).align_x(Alignment::End))
+        .push(toggle)
+}
+
 /// Reserve the same trailing column for toggles, read-only devices and sorting.
 pub(super) fn device_toggle_column_width() -> cosmic::iced::Length {
     cosmic::iced::Length::Fixed(52.0 + f32::from(cosmic::theme::spacing().space_s))
@@ -439,7 +478,7 @@ pub(super) fn device_sort_header(
             "power",
             current_column,
             descending,
-            cosmic::iced::Length::Fixed(76.0),
+            cosmic::iced::Length::Fixed(DEVICE_POWER_WIDTH),
         ))
         .push(device_sort_button(
             if temperature_unit == "F" {
@@ -450,7 +489,7 @@ pub(super) fn device_sort_header(
             "temperature",
             current_column,
             descending,
-            cosmic::iced::Length::Fixed(90.0),
+            cosmic::iced::Length::Fixed(DEVICE_TEMPERATURE_WIDTH),
         ))
         .push(widget::Space::new().width(device_toggle_column_width()))
         .into()
