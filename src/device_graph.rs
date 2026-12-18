@@ -72,12 +72,12 @@ impl Metric {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Kind { #[default] Line, Bar, Area, Gauge, Number }
+pub enum Kind { #[default] Line, Bar, Area, Gauge, Number, Ranking }
 
 impl Kind {
     pub const ALL: [Self; 5] = [Self::Line, Self::Bar, Self::Area, Self::Gauge, Self::Number];
     pub fn label(self) -> &'static str {
-        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number" }
+        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number", Self::Ranking => "Device ranking" }
     }
 }
 
@@ -102,6 +102,7 @@ impl DeviceGraph {
         let Some(first) = self.metrics.first().copied() else { return false; };
         let mut seen = std::collections::HashSet::new();
         self.metrics.retain(|metric| first.compatible(*metric) && seen.insert(*metric));
+        if self.kind == Kind::Ranking { self.metrics.truncate(1); self.long_range = false; }
         self.stacked &= Metric::stackable(&self.metrics) && matches!(self.kind, Kind::Area | Kind::Bar);
         true
     }

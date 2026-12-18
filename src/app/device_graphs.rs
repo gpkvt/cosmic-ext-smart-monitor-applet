@@ -36,7 +36,11 @@ impl Editor {
             Edit::Value(metric, false) => {
                 if self.config.metrics.len() > 1 { self.config.metrics.retain(|&m| m != metric); }
             }
-            Edit::Kind(kind) => self.config.kind = kind,
+            Edit::Kind(kind) => {
+                self.config.kind = kind;
+                if kind == Kind::Ranking && !ranking_metrics().contains(&self.config.metrics[0]) { self.config.metrics = vec![Metric::Power]; }
+                if kind != Kind::Ranking && self.id == device_graph::DEVICES_KEY && self.config.metrics[0] == Metric::Power { self.config.metrics = vec![Metric::Temperature]; }
+            },
             Edit::Stacked(value) => self.config.stacked = value,
             Edit::Range(value) => self.config.long_range = value,
         }
@@ -67,6 +71,7 @@ struct Data {
     first: i64,
     daily: bool,
     series: Vec<Series>,
+    ranking: Vec<(String, u64)>,
 }
 
 impl Data {
@@ -241,6 +246,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
 }
 
 fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+    if config.kind == Kind::Ranking { return ranking_chart(data, config, language, unit, large); }
     let height = if large { 260 } else { 92 };
     let (low, high) = data.bounds(config);
     if matches!(config.kind, Kind::Gauge | Kind::Number) {
@@ -278,6 +284,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
 
 fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str) -> cosmic::Element<'static, Message> {
     let tr = |key| crate::i18n::tr(language, key);
+    if config.kind == Kind::Ranking { return widget::text::caption(tr("Devices are ranked by their current available readings, highest first.")).into(); }
     let mut notes = widget::Column::new().spacing(cosmic::theme::spacing().space_xs).width(Length::Fill);
     for &metric in &config.metrics {
         let description = match metric {
@@ -323,6 +330,7 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
         notes = notes.push(widget::text::caption(tr("Room energy totals use current group assignments and count parent and child devices only once. Missing measurements can make totals incomplete.")));
     }
     let kind = match config.kind {
+        Kind::Ranking => "Devices are ranked by their current available readings, highest first.",
         Kind::Line => "The line connects available historical samples to show changes over time.",
         Kind::Bar => "Each bar represents the value of one time interval. Multiple selected measurements are displayed side by side unless stacking is enabled.",
         Kind::Area => "The area below the plotted values emphasizes their development over time.",
@@ -437,6 +445,7 @@ impl AppModel {
     }
 
     fn graph_metrics(&self, id: &str) -> Vec<Metric> {
+        if id == device_graph::DEVICES_KEY { return ranking_metrics().into_iter().filter(|m| *m != Metric::Power).collect(); }
         if device_graph::power_section(id) {
             let mut metrics = vec![Metric::HomePower, Metric::HomeEnergy];
             if crate::energy::has_input_device(&self.settings) {
@@ -491,6 +500,16 @@ impl AppModel {
 
     fn graph_data(&self, id: &str, config: &DeviceGraph) -> Data {
         use chrono::Datelike;
+        if config.kind == Kind::Ranking {
+            let metric = config.metrics[0];
+            let mut ranking: Vec<_> = self.live.entries.iter().filter_map(|e| {
+                let v = ranking_value(e, metric)?;
+                let v = if metric == Metric::Temperature { temperature_in_unit(v, &self.settings.temperature_unit) } else { v };
+                Some((e.name.clone(), v.to_bits()))
+            }).collect();
+            ranking.sort_by(|a,b| f64::from_bits(b.1).total_cmp(&f64::from_bits(a.1)).then_with(|| a.0.cmp(&b.0)));
+            return Data { first: 0, daily: false, series: Vec::new(), ranking };
+        }
         let (_, live) = self.graph_device(id);
         let daily = config.metrics.first().is_some_and(|metric| metric.daily());
         let today = Local::now().date_naive();
@@ -537,7 +556,7 @@ impl AppModel {
             let current = live.iter().find(|(m, _)| *m == metric).and_then(|(_, value)| *value).filter(|v| v.is_finite()).map(|v| convert(metric, v));
             Series { metric, samples, current, estimated: false }
         }).collect();
-        Data { first, daily, series }
+        Data { first, daily, series, ranking: Vec::new() }
     }
 
     pub(super) fn open_device_graph(&mut self, raw_id: &str, index: Option<usize>) {
@@ -648,10 +667,12 @@ impl AppModel {
         let data = self.graph_data(&editor.id, config);
         let mut metrics = self.graph_metrics(&editor.id);
         for metric in &config.metrics { if !metrics.contains(metric) { metrics.push(*metric); } }
+        if config.kind == Kind::Ranking { metrics = ranking_metrics(); }
         let primary = config.metrics[0];
         let labels = metrics.iter().map(|m| tr(m.label()).to_owned()).collect::<Vec<_>>();
         let selected = metrics.iter().position(|&m| m == primary);
-        let kinds = Kind::ALL;
+        let mut kinds = Kind::ALL.to_vec();
+        if editor.id == device_graph::DEVICES_KEY { kinds.push(Kind::Ranking); }
         let kind_labels = kinds.iter().map(|kind| tr(kind.label()).to_owned()).collect::<Vec<_>>();
         let kind = kinds.iter().position(|&kind| kind == config.kind);
         let mut controls = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill)
@@ -659,6 +680,7 @@ impl AppModel {
             .push(widget::dropdown::dropdown(labels, selected, { let metrics = metrics.clone(); move |i| Message::EditDeviceGraph(Edit::Primary(metrics[i])) }))
             .push(widget::text::caption(tr("Graph type")))
             .push(widget::dropdown::dropdown(kind_labels, kind, move |i| Message::EditDeviceGraph(Edit::Kind(kinds[i]))));
+        if config.kind != Kind::Ranking {
         for metric in metrics.into_iter().filter(|&m| m != primary && primary.compatible(m)) {
             controls = controls.push(widget::checkbox(config.metrics.contains(&metric)).label(tr(metric.label()))
                 .on_toggle(move |checked| Message::EditDeviceGraph(Edit::Value(metric, checked))));
@@ -675,6 +697,7 @@ impl AppModel {
                     .on_press(Message::EditDeviceGraph(Edit::Range(long))));
             }
             controls = controls.push(range);
+        }
         }
         let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
             .push(widget::text::title3(title(config, language)))
@@ -707,64 +730,38 @@ impl AppModel {
     }
 }
 
-impl AppModel {
-    /// Rank current device observations, not historical totals or room averages.
-    pub(super) fn device_rankings(&self) -> Option<cosmic::Element<'static, Message>> {
-        use super::environment::TemperatureEntry;
-        let language = &self.settings.language;
-        let tr = |key| crate::i18n::tr(language, key);
-        let spacing = cosmic::theme::spacing();
-        let metrics: [(&str, &str, fn(&TemperatureEntry) -> Option<f64>); 7] = [
-            ("Consumption", "W", |e| e.power_w.map(|v| v as f64).filter(|v| *v >= 0.0)),
-            ("Temperature", temperature_unit_label(&self.settings.temperature_unit), |e| Some(e.temperature_c)),
-            ("Humidity", "%", |e| e.humidity_percent),
-            ("CO₂", "ppm", |e| e.co2_ppm),
-            ("Illuminance", "lx", |e| e.illuminance_lux),
-            ("Noise", "dB", |e| e.noise_db),
-            ("Pressure", "hPa", |e| e.pressure_hpa),
-        ];
-        let mut charts = widget::Column::new().spacing(spacing.space_s).width(Length::Fill);
-        let mut any = false;
-        let collapsed = self.settings.collapsed_menu_sections.contains("device-rankings");
-        for (label, unit, value) in metrics {
-            let mut rows: Vec<_> = self.live.entries.iter().filter_map(|entry| {
-                let v = value(entry).filter(|v| v.is_finite())?;
-                Some((entry.name.as_str(), v))
-            }).collect();
-            if rows.is_empty() { continue; }
-            any = true;
-            if collapsed { break; }
-            rows.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-            rows.truncate(5);
-            // Use a zero baseline for positive values, extending below zero
-            // when needed for temperature. Display actual values separately.
-            let low = rows.iter().map(|r| r.1).fold(0.0_f64, f64::min);
-            let high = rows.iter().map(|r| r.1).fold(0.0_f64, f64::max);
-            let mut chart = widget::Column::new().spacing(spacing.space_xxs)
-                .push(widget::text::caption(tr(label)));
-            for (name, raw) in rows {
-                let display = if label == "Temperature" {
-                    temperature_in_unit(raw, &self.settings.temperature_unit)
-                } else { raw };
-                let fraction = if high > low { ((raw - low) / (high - low)) as f32 } else { 0.0 };
-                chart = chart.push(widget::Row::new().spacing(spacing.space_xs)
-                    .align_y(Alignment::Center)
-                    .push(widget::container(widget::text::caption(name.to_owned())).width(Length::FillPortion(2)))
-                    .push(cosmic::iced::widget::ProgressBar::new(0.0..=1.0, fraction).length(Length::FillPortion(3)).girth(8))
-                    .push(widget::container(widget::text::caption(format!("{display:.1} {unit}")))
-                        .width(Length::Fixed(90.0)).align_x(Alignment::End)));
-            }
-            charts = charts.push(chart);
-        }
-        if !any { return None; }
-        let heading = super::widgets::popup_section_heading(
-            widget::Row::new().push(widget::text::body(tr("Device rankings")))
-                .push(widget::Space::new().width(Length::Fill)),
-            collapsed, Message::ToggleMenuSection("device-rankings".into()));
-        let mut content = widget::Column::new().push(heading);
-        if !collapsed {
-            content = content.push(widget::container(charts).padding([spacing.space_xxs, spacing.space_s]));
-        }
-        Some(content.into())
+
+fn ranking_metrics() -> Vec<Metric> {
+    vec![Metric::Power, Metric::Temperature, Metric::Humidity, Metric::Co2, Metric::Illuminance, Metric::Noise, Metric::Pressure]
+}
+
+fn ranking_value(e: &super::environment::TemperatureEntry, metric: Metric) -> Option<f64> {
+    match metric {
+        Metric::Power => e.power_w.map(|v| v as f64).filter(|v| *v >= 0.0),
+        Metric::Temperature => Some(e.temperature_c),
+        Metric::Humidity => e.humidity_percent,
+        Metric::Co2 => e.co2_ppm,
+        Metric::Illuminance => e.illuminance_lux,
+        Metric::Noise => e.noise_db,
+        Metric::Pressure => e.pressure_hpa,
+        _ => None,
+    }.filter(|v| v.is_finite())
+}
+
+fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+    let spacing = cosmic::theme::spacing();
+    let mut chart = widget::Column::new().spacing(spacing.space_xxs).width(Length::Fill);
+    let low = data.ranking.iter().map(|r| f64::from_bits(r.1)).fold(0.0_f64, f64::min);
+    let high = data.ranking.iter().map(|r| f64::from_bits(r.1)).fold(0.0_f64, f64::max);
+    for (name, bits) in data.ranking.iter().take(if large { usize::MAX } else { 5 }) {
+        let v = f64::from_bits(*bits);
+        let fraction = if high > low { ((v-low)/(high-low)) as f32 } else { 0.0 };
+        chart = chart.push(widget::Row::new().spacing(spacing.space_xs).align_y(Alignment::Center)
+            .push(widget::text::caption(name.clone()).width(Length::FillPortion(2)))
+            .push(cosmic::iced::widget::ProgressBar::new(0.0..=1.0, fraction).length(Length::FillPortion(3)).girth(8))
+            .push(widget::container(widget::text::caption(label(config.metrics[0], Some(v), unit, language, false)))
+                .width(Length::Fixed(76.0)).align_x(Alignment::End)));
     }
+    if data.ranking.is_empty() { chart = chart.push(widget::text::caption("—")); }
+    chart.into()
 }

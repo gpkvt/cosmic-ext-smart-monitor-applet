@@ -666,4 +666,5 @@ apply-color = Apply color
 
 initializing = Initializing…
 
-device-rankings = Device rankings
+device-ranking = Device ranking
+device-ranking-explanation = Devices are ranked by their current available readings, highest first.

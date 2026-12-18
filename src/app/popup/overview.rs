@@ -1295,7 +1295,6 @@ impl AppModel {
                         ));
                         if !collapsed {
                             if let Some(graphs) = self.device_graph_previews(crate::device_graph::DEVICES_KEY) { device_cards.push(graphs); }
-                            if let Some(rankings) = self.device_rankings() { device_cards.push(rankings); }
                             device_cards.push(device_sort_header(
                                 &self.settings.device_sort,
                                 self.settings.device_sort_descending,
