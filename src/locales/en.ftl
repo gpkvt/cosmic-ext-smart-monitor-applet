@@ -665,3 +665,5 @@ saturation = Saturation
 apply-color = Apply color
 
 initializing = Initializing…
+
+device-rankings = Device rankings
