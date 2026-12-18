@@ -561,9 +561,10 @@ impl AppModel {
     fn room_temperature_history(&self, name: &str) -> temperature_graph::History {
         let now = chrono::Utc::now().timestamp();
         let buckets = crate::energy_ledger::TEMPERATURE_BUCKETS_PER_DAY * if self.temperature_graph_72h { 3 } else { 1 };
+        let first = now.div_euclid(300) - buckets as i64 + 1;
         temperature_graph::History {
-            first: now.div_euclid(300) - buckets as i64 + 1,
-            samples: self.energy_ledger.room_temperatures(name, &self.settings, now, buckets),
+            first,
+            samples: self.energy_ledger.room_series(name, &self.settings, crate::device_graph::Metric::Temperature, first, buckets),
         }
     }
 
