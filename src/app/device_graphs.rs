@@ -15,7 +15,7 @@ pub(super) struct Editor {
 
 #[derive(Debug, Clone)]
 pub enum Edit {
-    Primary(Metric), Value(Metric, bool), Kind(Kind), Stacked(bool), Range(bool),
+    Primary(Metric), Value(Metric, bool), Kind(Kind), Stacked(bool), Range(bool), RankingLimit(usize),
 }
 
 impl Editor {
@@ -43,6 +43,7 @@ impl Editor {
             },
             Edit::Stacked(value) => self.config.stacked = value,
             Edit::Range(value) => self.config.long_range = value,
+            Edit::RankingLimit(value) => self.config.ranking_limit = value,
         }
         self.config.normalize();
     }
@@ -680,6 +681,14 @@ impl AppModel {
             .push(widget::dropdown::dropdown(labels, selected, { let metrics = metrics.clone(); move |i| Message::EditDeviceGraph(Edit::Primary(metrics[i])) }))
             .push(widget::text::caption(tr("Graph type")))
             .push(widget::dropdown::dropdown(kind_labels, kind, move |i| Message::EditDeviceGraph(Edit::Kind(kinds[i]))));
+        if config.kind == Kind::Ranking {
+            let mut limits = vec![0, 1, 3, 5, 10, 15, 20, 25, 50, 100];
+            if !limits.contains(&config.ranking_limit) { limits.push(config.ranking_limit); limits.sort_unstable(); }
+            let labels = limits.iter().map(|&n| if n == 0 { tr("All ranked devices").to_owned() } else { n.to_string() }).collect::<Vec<_>>();
+            let selected = limits.iter().position(|&n| n == config.ranking_limit);
+            controls = controls.push(widget::text::caption(tr("Maximum ranked devices")))
+                .push(widget::dropdown::dropdown(labels, selected, move |i| Message::EditDeviceGraph(Edit::RankingLimit(limits[i]))));
+        }
         if config.kind != Kind::Ranking {
         for metric in metrics.into_iter().filter(|&m| m != primary && primary.compatible(m)) {
             controls = controls.push(widget::checkbox(config.metrics.contains(&metric)).label(tr(metric.label()))
@@ -753,7 +762,7 @@ fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, 
     let mut chart = widget::Column::new().spacing(spacing.space_xxs).width(Length::Fill);
     let low = data.ranking.iter().map(|r| f64::from_bits(r.1)).fold(0.0_f64, f64::min);
     let high = data.ranking.iter().map(|r| f64::from_bits(r.1)).fold(0.0_f64, f64::max);
-    for (name, bits) in data.ranking.iter().take(if large { usize::MAX } else { 5 }) {
+    for (name, bits) in data.ranking.iter().take(if config.ranking_limit > 0 { config.ranking_limit } else if large { usize::MAX } else { 5 }) {
         let v = f64::from_bits(*bits);
         let fraction = if high > low { ((v-low)/(high-low)) as f32 } else { 0.0 };
         chart = chart.push(widget::Row::new().spacing(spacing.space_xs).align_y(Alignment::Center)
