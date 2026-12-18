@@ -765,13 +765,13 @@ fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, 
     for (name, bits) in data.ranking.iter().take(if config.ranking_limit > 0 { config.ranking_limit } else if large { usize::MAX } else { 5 }) {
         let v = f64::from_bits(*bits);
         let fraction = if high > low { ((v-low)/(high-low)) as f32 } else { 0.0 };
-        chart = chart.push(widget::Row::new().spacing(spacing.space_xs).align_y(Alignment::Center)
+        chart = chart.push(widget::Row::new().spacing(spacing.space_xxs).align_y(Alignment::Center)
             .push(widget::container(widget::text::caption(name.clone()))
                 .width(Length::FillPortion(2))
-                .padding([0, spacing.space_s, 0, 0]))
+                .padding([0, spacing.space_s + spacing.space_xxs, 0, 0]))
             .push(cosmic::iced::widget::ProgressBar::new(0.0..=1.0, fraction).length(Length::FillPortion(3)).girth(8))
             .push(widget::container(widget::text::caption(label(config.metrics[0], Some(v), unit, language, false)))
-                .width(Length::Fixed(76.0)).align_x(Alignment::End)));
+                .width(Length::Fixed(64.0)).align_x(Alignment::End)));
     }
     if data.ranking.is_empty() { chart = chart.push(widget::text::caption("—")); }
     chart.into()
