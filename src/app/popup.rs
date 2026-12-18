@@ -256,7 +256,6 @@ impl AppModel {
                         .width(cosmic::iced::Length::Fill)
                         .height(24)
                         .style(move |_| widget::container::Style::default().background(preview)))
-                    .push(widget::text::body(format!("#{:02X}{:02X}{:02X}", (r*255.0).round() as u8, (g*255.0).round() as u8, (b*255.0).round() as u8)))
                     .push(widget::text::caption(format!("{}: {:.0}°", tr("Hue angle"), self.hue_color_hue)))
                     .push(if enabled {
                         widget::slider(0.0..=360.0, self.hue_color_hue, Message::LightHue).on_release(Message::ApplyLightColor)
