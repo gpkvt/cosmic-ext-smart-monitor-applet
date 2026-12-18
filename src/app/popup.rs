@@ -233,41 +233,51 @@ impl AppModel {
                 super::LightTarget::Room(name) => name.clone(),
                 super::LightTarget::Light(id) => lights.iter().find(|light| &light.id == id).map(|light| light.name.clone()).unwrap_or_default(),
             };
-            let mut controls = widget::Column::new().spacing(spacing.space_s).padding(spacing.space_s)
+            let mut controls = widget::Column::new().spacing(spacing.space_xxs).padding(spacing.space_xs)
                 .width(cosmic::iced::Length::Fill)
                 .push(widget::Row::new().spacing(spacing.space_xs)
-                    .push(icon_action_button("go-previous-symbolic", tr("Back"), Message::CloseLightControls))
-                    .push(widget::text::title3(title)));
+                    .align_y(cosmic::iced::Alignment::Center)
+                    .push(widget::button::icon(widget::icon::from_name("go-previous-symbolic"))
+                        .padding(spacing.space_xxs).on_press(Message::CloseLightControls).tooltip(tr("Back")))
+                    .push(widget::text::body(title)));
             let enabled = !self.hue_loading && self.hue_pending.is_empty();
+            let slider_row = |label: &'static str, value: String, slider: Element<'static, Message>| {
+                widget::Row::new().spacing(spacing.space_xs)
+                    .align_y(cosmic::iced::Alignment::Center)
+                    .push(widget::text::caption(tr(label)).width(cosmic::iced::Length::Fixed(100.0)))
+                    .push(slider)
+                    .push(widget::container(widget::text::caption(value))
+                        .width(cosmic::iced::Length::Fixed(44.0))
+                        .align_x(cosmic::iced::Alignment::End))
+            };
             if lights.iter().any(|light| light.brightness.is_some()) {
-                controls = controls.push(widget::text::body(format!("{}: {:.0}%", tr("Brightness"), brightness)))
-                    .push(if enabled {
-                        widget::slider(1.0..=100.0, *brightness, Message::LightBrightness).on_release(Message::ApplyLightBrightness)
-                    } else {
-                        widget::slider(1.0..=100.0, *brightness, |_| Message::LightControlsBusy)
-                    });
+                let slider = if enabled {
+                    widget::slider(1.0..=100.0, *brightness, Message::LightBrightness).on_release(Message::ApplyLightBrightness)
+                } else {
+                    widget::slider(1.0..=100.0, *brightness, |_| Message::LightControlsBusy)
+                };
+                controls = controls.push(slider_row("Brightness", format!("{brightness:.0}%"), slider.into()));
             }
             if lights.iter().any(|light| light.color_supported) {
-                controls = controls.push(widget::text::body(tr("Color")));
                 let (r, g, b) = crate::hue::hs_to_rgb(self.hue_color_hue, self.hue_color_saturation);
                 let preview = cosmic::iced::Color::from_rgb(r as f32, g as f32, b as f32);
+                let hue = if enabled {
+                    widget::slider(0.0..=360.0, self.hue_color_hue, Message::LightHue).on_release(Message::ApplyLightColor)
+                } else {
+                    widget::slider(0.0..=360.0, self.hue_color_hue, |_| Message::LightControlsBusy)
+                };
+                let saturation = if enabled {
+                    widget::slider(0.0..=100.0, self.hue_color_saturation, Message::LightSaturation).on_release(Message::ApplyLightColor)
+                } else {
+                    widget::slider(0.0..=100.0, self.hue_color_saturation, |_| Message::LightControlsBusy)
+                };
                 controls = controls
                     .push(widget::container(widget::Space::new())
                         .width(cosmic::iced::Length::Fill)
-                        .height(24)
+                        .height(12)
                         .style(move |_| widget::container::Style::default().background(preview)))
-                    .push(widget::text::caption(format!("{}: {:.0}°", tr("Hue angle"), self.hue_color_hue)))
-                    .push(if enabled {
-                        widget::slider(0.0..=360.0, self.hue_color_hue, Message::LightHue).on_release(Message::ApplyLightColor)
-                    } else {
-                        widget::slider(0.0..=360.0, self.hue_color_hue, |_| Message::LightControlsBusy)
-                    })
-                    .push(widget::text::caption(format!("{}: {:.0}%", tr("Saturation"), self.hue_color_saturation)))
-                    .push(if enabled {
-                        widget::slider(0.0..=100.0, self.hue_color_saturation, Message::LightSaturation).on_release(Message::ApplyLightColor)
-                    } else {
-                        widget::slider(0.0..=100.0, self.hue_color_saturation, |_| Message::LightControlsBusy)
-                    });
+                    .push(slider_row("Hue angle", format!("{:.0}°", self.hue_color_hue), hue.into()))
+                    .push(slider_row("Saturation", format!("{:.0}%", self.hue_color_saturation), saturation.into()));
             }
             Some(widget::container(controls)
                 .width(cosmic::iced::Length::Fixed(320.0))
