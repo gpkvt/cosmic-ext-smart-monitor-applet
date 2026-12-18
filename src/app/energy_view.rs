@@ -392,6 +392,7 @@ pub(super) fn energy_flow_overview(
     flow: Option<EnergyFlow>,
     animation_frame: u8,
     language: &str,
+    waiting_status: Option<String>,
 ) -> Option<cosmic::Element<'static, Message>> {
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
@@ -434,7 +435,9 @@ pub(super) fn energy_flow_overview(
                 .fallback(Some(widget::icon::IconFallback::Names(vec!["network-server-symbolic".into()]))), "Grid", grid_value)));
     // Surplus comes from solar, not the home. The compensation setting
     // affects energy accounting, not the physical direction of live flow.
-    if export_active {
+    if let Some(status) = waiting_status {
+        content = content.push(widget::text::caption(status));
+    } else if export_active {
         content = content.push(widget::Row::new()
             .spacing(spacing.space_xs)
             .width(Length::Fill)

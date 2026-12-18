@@ -363,10 +363,18 @@ impl AppModel {
                 // and animation widgets are never displayed.
                 menu_cards.push(("0-summary".to_string(), widget::Space::new().into()));
             } else if show_summary {
+                let waiting_status = (!self.live.power.has_output && !self.live.power.has_input && self.startup_power_pending).then(|| {
+                    if let Some(watts) = cached.and_then(|snapshot| snapshot.output_w) {
+                        format!("{} W · {}", watts, crate::i18n::tr(&self.settings.language, "Cached reading · waiting for live data"))
+                    } else {
+                        crate::i18n::tr(&self.settings.language, "Waiting for first reading…").to_owned()
+                    }
+                });
                 let energy_flow = energy_flow_overview(
                     self.live.flow,
                     self.flow_animation_frame,
                     &self.settings.language,
+                    waiting_status,
                 );
                 let days = daily();
                 let today = chrono::Local::now().date_naive();
@@ -396,15 +404,6 @@ impl AppModel {
                 );
 
                 let mut summary = widget::Column::new().width(cosmic::iced::Length::Fill);
-                if !self.live.power.has_output && !self.live.power.has_input && self.startup_power_pending {
-                    if let Some(watts) = cached.and_then(|snapshot| snapshot.output_w) {
-                        summary = summary.push(widget::container(widget::text::caption(format!(
-                            "{} W · {}", watts, crate::i18n::tr(&self.settings.language, "Cached reading · waiting for live data"),
-                        ))).padding([spacing.space_xxs, spacing.space_s]));
-                    } else {
-                        summary = summary.push(waiting());
-                    }
-                }
                 summary = summary.push(summary_card);
                 if let Some(graphs) = self.device_graph_previews(crate::device_graph::CURRENT_POWER_KEY) {
                     summary = summary.push(graphs);
