@@ -615,7 +615,8 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
             // The router retains measurements while the notebook is asleep.
             // Fetch per-device history independently; unsupported devices
             // must not block fresh readings or the other devices' statistics.
-            let histories = futures::future::join_all(
+            let (histories, (device_info, wan_info), states) = tokio::join!(
+                async { futures::future::join_all(
                 fetched
                     .readings
                     .iter()
@@ -628,14 +629,10 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
                         .await
                     }),
             )
-            .await;
-            fetched.native_history = histories
-                .into_iter()
-                .filter_map(|result| result.ok().and_then(Result::ok))
-                .collect();
-            crate::diagnostics::debug("loading FRITZ system and WAN device information");
+            .await },
+                async { crate::diagnostics::debug("loading FRITZ system and WAN device information");
             let soap = FritzSoapClient::new(&client, &settings).await;
-            let (device_info, wan_info) = tokio::join!(
+            tokio::join!(
                 async {
                     let cache_key = format!("{}:{}", settings.url, settings.username);
                     let mut cache = ROUTER_INFO_CACHE.lock().await;
@@ -669,7 +666,20 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
                     info
                 },
                 tokio::time::timeout(Duration::from_secs(6), soap.wan_info()),
+            ) },
+                async { futures::future::join_all(fetched.readings.iter().map(|reading| async {
+                if reading.power_controllable {
+                    fetch_switch_state(&client, base, &sid, &reading.ain).await
+                } else {
+                    Ok(None)
+                }
+            }))
+            .await },
             );
+            fetched.native_history = histories
+                .into_iter()
+                .filter_map(|result| result.ok().and_then(Result::ok))
+                .collect();
             let wan_info = wan_info.ok().flatten();
             crate::diagnostics::debug("FRITZ system and WAN information request finished");
             fetched.internet_bandwidth = wan_info.as_ref().and_then(|wan| {
@@ -694,14 +704,6 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
                 }),
                 (None, None) => None,
             };
-            let states = futures::future::join_all(fetched.readings.iter().map(|reading| async {
-                if reading.power_controllable {
-                    fetch_switch_state(&client, base, &sid, &reading.ain).await
-                } else {
-                    Ok(None)
-                }
-            }))
-            .await;
             for (reading, state) in fetched.readings.iter_mut().zip(states) {
                 if reading.power_controllable {
                     if let Err(error) = &state {
