@@ -72,12 +72,12 @@ impl Metric {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Kind { #[default] Line, Bar, Area, Gauge, Number, Ranking }
+pub enum Kind { #[default] Line, Bar, Area, Gauge, Number, Ranking, Dot, Step, Pie, Donut }
 
 impl Kind {
-    pub const ALL: [Self; 5] = [Self::Line, Self::Bar, Self::Area, Self::Gauge, Self::Number];
+    pub const ALL: [Self; 9] = [Self::Line, Self::Bar, Self::Area, Self::Gauge, Self::Number, Self::Dot, Self::Step, Self::Pie, Self::Donut];
     pub fn label(self) -> &'static str {
-        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number", Self::Ranking => "Device ranking" }
+        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number", Self::Ranking => "Device ranking", Self::Dot => "Dot", Self::Step => "Step", Self::Pie => "Pie chart", Self::Donut => "Donut chart" }
     }
 }
 
