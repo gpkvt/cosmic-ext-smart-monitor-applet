@@ -38,8 +38,8 @@ impl Editor {
             }
             Edit::Kind(kind) => {
                 self.config.kind = kind;
-                if kind == Kind::Ranking && !ranking_metrics().contains(&self.config.metrics[0]) { self.config.metrics = vec![Metric::Power]; }
-                if kind != Kind::Ranking && matches!(self.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) && self.config.metrics[0] == Metric::Power { self.config.metrics = vec![Metric::Temperature]; }
+                if kind.ranking() && !ranking_metrics().contains(&self.config.metrics[0]) { self.config.metrics = vec![Metric::Power]; }
+                if !kind.ranking() && matches!(self.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) && self.config.metrics[0] == Metric::Power { self.config.metrics = vec![Metric::Temperature]; }
             },
             Edit::Stacked(value) => self.config.stacked = value,
             Edit::Range(value) => self.config.long_range = value,
@@ -310,7 +310,8 @@ fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, la
 
 fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
     if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }
-    if config.kind == Kind::Ranking { return ranking_chart(data, config, language, unit, large); }
+    if config.kind.ranking_share() { return ranking_share_chart(data, config, language, unit, large); }
+    if config.kind.ranking() { return ranking_chart(data, config, language, unit, large); }
     let height = if large { 260 } else { 92 };
     let (low, high) = data.bounds(config);
     if matches!(config.kind, Kind::Gauge | Kind::Number) {
@@ -348,7 +349,8 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
 
 fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str) -> cosmic::Element<'static, Message> {
     let tr = |key| crate::i18n::tr(language, key);
-    if config.kind == Kind::Ranking { return widget::text::caption(tr(if id == device_graph::ROOMS_KEY { "Rooms are ranked by current aggregated readings, highest first. Incomplete power totals are excluded." } else { "Devices are ranked by their current available readings, highest first." })).into(); }
+    if config.kind.ranking_share() { return widget::text::caption(tr("Shares of available ranked power readings. Remaining entries are combined as Other.")).into(); }
+    if config.kind.ranking() { return widget::text::caption(tr(if id == device_graph::ROOMS_KEY { "Rooms are ranked by current aggregated readings, highest first. Incomplete power totals are excluded." } else { "Devices are ranked by their current available readings, highest first." })).into(); }
     let mut notes = widget::Column::new().spacing(cosmic::theme::spacing().space_xs).width(Length::Fill);
     for &metric in &config.metrics {
         let description = match metric {
@@ -394,6 +396,7 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
         notes = notes.push(widget::text::caption(tr("Room energy totals use current group assignments and count parent and child devices only once. Missing measurements can make totals incomplete.")));
     }
     let kind = match config.kind {
+        Kind::RankingPie | Kind::RankingDonut => "Shares of available ranked power readings. Remaining entries are combined as Other.",
         Kind::Ranking => "Devices are ranked by their current available readings, highest first.",
         Kind::Dot => "Dots show individual historical samples.",
         Kind::Step => "Steps show changes between adjacent samples.",
@@ -567,7 +570,7 @@ impl AppModel {
 
     fn graph_data(&self, id: &str, config: &DeviceGraph) -> Data {
         use chrono::Datelike;
-        if config.kind == Kind::Ranking {
+        if config.kind.ranking() {
             let metric = config.metrics[0];
             let ranked_value = |name: String, entry: &super::environment::TemperatureEntry| {
                 let v = ranking_value(entry, metric)?;
@@ -742,12 +745,13 @@ impl AppModel {
         let data = self.graph_data(&editor.id, config);
         let mut metrics = self.graph_metrics(&editor.id);
         for metric in &config.metrics { if !metrics.contains(metric) { metrics.push(*metric); } }
-        if config.kind == Kind::Ranking { metrics = ranking_metrics(); }
+        if config.kind.ranking_share() { metrics = vec![Metric::Power]; }
+        else if config.kind.ranking() { metrics = ranking_metrics(); }
         let primary = config.metrics[0];
         let labels = metrics.iter().map(|m| tr(m.label()).to_owned()).collect::<Vec<_>>();
         let selected = metrics.iter().position(|&m| m == primary);
         let mut kinds = Kind::ALL.to_vec();
-        if matches!(editor.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) { kinds.push(Kind::Ranking); }
+        if matches!(editor.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) { kinds.extend([Kind::Ranking, Kind::RankingPie, Kind::RankingDonut]); }
         let kind_labels = kinds.iter().map(|kind| tr(if *kind == Kind::Ranking && editor.id == device_graph::ROOMS_KEY { "Room ranking" } else { kind.label() }).to_owned()).collect::<Vec<_>>();
         let kind = kinds.iter().position(|&kind| kind == config.kind);
         let mut controls = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill)
@@ -755,7 +759,7 @@ impl AppModel {
             .push(widget::dropdown::dropdown(labels, selected, { let metrics = metrics.clone(); move |i| Message::EditDeviceGraph(Edit::Primary(metrics[i])) }))
             .push(widget::text::caption(tr("Graph type")))
             .push(widget::dropdown::dropdown(kind_labels, kind, move |i| Message::EditDeviceGraph(Edit::Kind(kinds[i]))));
-        if config.kind == Kind::Ranking {
+        if config.kind.ranking() {
             let value = config.ranking_limit.to_string();
             controls = controls.push(widget::text::caption(tr(if editor.id == device_graph::ROOMS_KEY { "Maximum ranked rooms" } else { "Maximum ranked devices" })))
                 .push(widget::Row::new().spacing(spacing.space_xxs).align_y(Alignment::Center)
@@ -769,7 +773,7 @@ impl AppModel {
                             .on_press_maybe((config.ranking_limit > 0).then(|| Message::EditDeviceGraph(Edit::RankingLimit(config.ranking_limit.saturating_sub(1).to_string()))))))
                     .push(widget::text::caption(tr("All ranked devices"))));
         }
-        if config.kind != Kind::Ranking {
+        if !config.kind.ranking() {
         for metric in metrics.into_iter().filter(|&m| m != primary && primary.compatible(m)) {
             controls = controls.push(widget::checkbox(config.metrics.contains(&metric)).label(tr(metric.label()))
                 .on_toggle(move |checked| Message::EditDeviceGraph(Edit::Value(metric, checked))));
@@ -835,6 +839,28 @@ fn ranking_value(e: &super::environment::TemperatureEntry, metric: Metric) -> Op
         Metric::Pressure => e.pressure_hpa,
         _ => None,
     }.filter(|v| v.is_finite())
+}
+
+fn ranking_share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+    let mut entries: Vec<(String, f64)> = data.ranking.iter()
+        .map(|(name, bits)| (name.clone(), f64::from_bits(*bits)))
+        .filter(|(_, value)| value.is_finite() && *value > 0.0).collect();
+    let total: f64 = entries.iter().map(|(_, v)| v).sum();
+    if !total.is_finite() || total <= 0.0 { return widget::text::caption("—").into(); }
+    if config.ranking_limit > 0 && entries.len() > config.ranking_limit {
+        let other = entries.drain(config.ranking_limit..).map(|(_, v)| v).sum();
+        entries.push((crate::i18n::tr(language, "Other").to_owned(), other));
+    }
+    let mut column = widget::Column::new().spacing(4).width(Length::Fill)
+        .push(widget::Canvas::new(SharePlot { values: entries.iter().map(|(_, v)| *v).collect(), donut: config.kind == Kind::RankingDonut })
+            .width(Length::Fill).height(if large { 220 } else { 92 }));
+    for (i, (name, value)) in entries.iter().enumerate() {
+        column = column.push(widget::Row::new().spacing(4).align_y(Alignment::Center)
+            .push(widget::Canvas::new(SharePlot { values: (0..=i % 5).map(|j| if j == i % 5 { 1.0 } else { 0.0 }).collect(), donut: false }).width(12).height(12))
+            .push(widget::text::caption(format!("{name}: {} ({:.1}%)",
+                label(Metric::Power, Some(*value), unit, language, false), value / total * 100.0))));
+    }
+    column.into()
 }
 
 fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, _large: bool) -> cosmic::Element<'static, Message> {
