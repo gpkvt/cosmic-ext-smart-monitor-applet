@@ -687,8 +687,13 @@ impl AppModel {
         if config.kind == Kind::Ranking {
             let value = if config.ranking_limit == 0 { String::new() } else { config.ranking_limit.to_string() };
             controls = controls.push(widget::text::caption(tr("Maximum ranked devices")))
-                .push(widget::text_input(tr("All ranked devices"), value)
-                    .on_input(|value| Message::EditDeviceGraph(Edit::RankingLimit(value))));
+                .push(widget::Row::new().spacing(spacing.space_xs).align_y(Alignment::Center)
+                    .push(widget::button::text("−")
+                        .on_press_maybe((config.ranking_limit > 0).then(|| Message::EditDeviceGraph(Edit::RankingLimit(config.ranking_limit.saturating_sub(1).to_string())))))
+                    .push(widget::text_input(tr("All ranked devices"), value)
+                        .on_input(|value| Message::EditDeviceGraph(Edit::RankingLimit(value))))
+                    .push(widget::button::text("+")
+                        .on_press_maybe(config.ranking_limit.checked_add(1).map(|limit| Message::EditDeviceGraph(Edit::RankingLimit(limit.to_string()))))));
         }
         if config.kind != Kind::Ranking {
         for metric in metrics.into_iter().filter(|&m| m != primary && primary.compatible(m)) {
