@@ -63,3 +63,31 @@
 }
 .md-typeset h1 { font-weight: 700; letter-spacing: -.035em; }
 .md-typeset pre > code { border-radius: .5rem; }
+
+.md-typeset .product-facts ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0 2.5rem;
+}
+.md-typeset .product-facts li {
+  margin: 0;
+  padding: .8rem 0;
+  border-top: 2px solid var(--md-accent-fg-color);
+}
+.md-typeset .product-facts strong {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+.md-typeset .product-story h3 {
+  font-size: 1.3rem;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+.md-typeset .product-story p {
+  max-width: 46rem;
+  line-height: 1.7;
+}
