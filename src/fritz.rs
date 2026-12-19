@@ -525,15 +525,19 @@ static ROUTER_INFO_CACHE: std::sync::LazyLock<tokio::sync::Mutex<Option<(String,
     std::sync::LazyLock::new(|| tokio::sync::Mutex::new(None));
 
 pub async fn fetch_fritz_data(manual: bool) -> Result<FritzFetchResult, String> {
-    fetch_fritz_data_inner(manual, true).await
+    fetch_fritz_data_inner(manual, true, |_| {}).await
 }
 
 /// The diagnostic scan has just refreshed the address cache. Do not scan twice.
 pub async fn fetch_after_tasmota_discovery() -> Result<FritzFetchResult, String> {
-    fetch_fritz_data_inner(true, false).await
+    fetch_fritz_data_inner(true, false, |_| {}).await
 }
 
-async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<FritzFetchResult, String> {
+pub async fn fetch_fritz_progressive(progress: impl Fn(&[FritzReading]) + Send + Sync) -> Result<FritzFetchResult, String> {
+    fetch_fritz_data_inner(false, true, progress).await
+}
+
+async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: impl Fn(&[FritzReading]) + Send + Sync) -> Result<FritzFetchResult, String> {
     let _refresh_guard = crate::refresh_gate::FRITZ.enter_device(Duration::from_secs(10), manual).await;
     let settings = FritzSettings::load()?;
     let selected_ains = settings.ains.clone();
@@ -726,6 +730,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
                 }
             }
             result.fritz_error = fritz_error;
+            progress(&result.readings);
             result
         },
         async {
@@ -836,6 +841,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
                     }
                 }
             }
+            progress(&result.readings);
             result
         },
         async {
@@ -861,6 +867,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
                     result.missing_devices.push((id.clone(), name));
                 }
             }
+            progress(&result.readings);
             result
         },
     );

@@ -346,7 +346,7 @@ impl super::AppModel {
     pub(super) fn refresh_live_values(&mut self) {
         let readings = if self.error.is_none() { self.readings.as_slice() } else { &[] };
         let attributed_power = crate::energy::attributed_watts(readings, &self.settings);
-        let power = crate::energy::LivePower::from_watts(&attributed_power, &self.settings.input_ains);
+        let power = if self.startup_power_pending { crate::energy::LivePower::default() } else { crate::energy::LivePower::from_watts(&attributed_power, &self.settings.input_ains) };
         let primary = self.settings.ains.first().and_then(|id| {
             readings.iter().find(|r| crate::fritz::canonical_device_key(&r.ain) == crate::fritz::canonical_device_key(id))
         }).or_else(|| readings.first());
