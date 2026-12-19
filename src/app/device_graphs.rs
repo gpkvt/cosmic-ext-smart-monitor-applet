@@ -293,9 +293,9 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for SharePlot {
 
 fn share_legend(entries: impl IntoIterator<Item = (String, String)>, large: bool) -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
-    let columns = if large { 3 } else { 2 };
-    let mut grid = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
-    let mut row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+    let columns = if large { 4 } else { 3 };
+    let mut grid = widget::Column::new().spacing(spacing.space_xxxs).width(Length::Fill);
+    let mut row = widget::Row::new().spacing(spacing.space_xxxs).width(Length::Fill);
     let mut count = 0;
     for (i, (name, value)) in entries.into_iter().enumerate() {
         let marker = widget::Canvas::new(SharePlot {
@@ -304,13 +304,13 @@ fn share_legend(entries: impl IntoIterator<Item = (String, String)>, large: bool
         }).width(12).height(12);
         row = row.push(widget::Row::new().spacing(spacing.space_xxs).width(Length::Fill)
             .push(marker)
-            .push(widget::Column::new().width(Length::Fill)
+            .push(widget::Column::new().spacing(0).width(Length::Fill)
                 .push(widget::text::caption(name))
                 .push(widget::text::caption(value))));
         count += 1;
         if count == columns {
             grid = grid.push(row);
-            row = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill);
+            row = widget::Row::new().spacing(spacing.space_xxxs).width(Length::Fill);
             count = 0;
         }
     }
@@ -329,7 +329,7 @@ fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, la
     let total: f64 = values.iter().sum();
     let mut column = widget::Column::new().spacing(4).width(Length::Fill)
         .push(widget::Canvas::new(SharePlot { values: values.clone(), donut: config.kind == Kind::Donut })
-            .width(Length::Fill).height(if large { 220 } else { 92 }));
+            .width(Length::Fill).height(if large { 300 } else { 160 }));
     column = column.push(share_legend(data.series.iter().enumerate().map(|(i, series)| (
         crate::i18n::tr(language, series.metric.label()).to_owned(),
         format!("{} ({:.1}%)", label(series.metric, series.current, unit, language, series.estimated), values[i] / total * 100.0)
@@ -882,7 +882,7 @@ fn ranking_share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: 
     }
     let mut column = widget::Column::new().spacing(4).width(Length::Fill)
         .push(widget::Canvas::new(SharePlot { values: entries.iter().map(|(_, v)| *v).collect(), donut: config.kind == Kind::RankingDonut })
-            .width(Length::Fill).height(if large { 220 } else { 92 }));
+            .width(Length::Fill).height(if large { 300 } else { 160 }));
     column = column.push(share_legend(entries.iter().map(|(name, value)| (
         name.clone(), format!("{} ({:.1}%)", label(Metric::Power, Some(*value), unit, language, false), value / total * 100.0)
     )), large));
