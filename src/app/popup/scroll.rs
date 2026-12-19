@@ -1,4 +1,4 @@
-//! Smooth wheel and pixel scrolling with section snapping on the native scrollable.
+//! Smooth accelerated wheel and pixel scrolling on the native scrollable.
 use super::Message;
 use cosmic::{Element, Renderer, Theme};
 use cosmic::iced::{
@@ -8,8 +8,7 @@ use cosmic::iced::{
 use cosmic::iced::advanced::widget::operation::{Scrollable, scrollable::AbsoluteOffset};
 use cosmic::iced::time::{Duration, Instant};
 
-// Iced translates one line into 60 logical pixels. Scroll four times
-// that distance, easing the movement over successive redraws.
+// Accelerate wheel input while keeping movement smooth across redraws.
 const WHEEL_DISTANCE: f32 = 240.0;
 const PIXEL_SCROLL_MULTIPLIER: f32 = 2.5;
 const SNAP_DISTANCE: f32 = 80.0;
@@ -190,7 +189,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
             if let Some((last_input, origin, raw_target)) = motion.pixel_gesture {
                 if now.saturating_duration_since(last_input) >= GESTURE_IDLE {
                     let target = raw_target.clamp(0.0, position.maximum);
-                    motion.target = Some(self.snap_target(layout, origin, target, position.maximum, false));
+                    motion.target = Some(target);
                     motion.pixel_gesture = None;
                 }
             }
@@ -238,22 +237,10 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                             .map_or((before.offset, before.offset), |(_, start, raw)| (start, raw));
                         let raw_target = (raw_origin + delta).clamp(0.0, after.maximum);
                         motion.pixel_gesture = Some((now, gesture_origin, raw_target));
-                        self.snap_target(layout, origin, raw_target, after.maximum, true)
+                        raw_target
                     } else {
                         motion.pixel_gesture = None;
-                        let held = motion.wheel_snap.is_some_and(|(started, direction)| {
-                            now.saturating_duration_since(started) < WHEEL_SNAP_HOLD
-                                && direction * delta > 0.0
-                        });
-                        if held {
-                            origin
-                        } else {
-                            let raw_target = (origin + delta).clamp(0.0, after.maximum);
-                            let snapped = self.snap_target(layout, origin, raw_target, after.maximum, true);
-                            motion.wheel_snap = ((snapped - raw_target).abs() > 0.5)
-                                .then_some((now, delta.signum()));
-                            snapped
-                        }
+                        (origin + delta).clamp(0.0, after.maximum)
                     };
                     // A small immediate response avoids lag; ease the rest.
                     let initial = before.offset + (after.offset - before.offset) * if pixels { 0.65 } else { 0.2 };
