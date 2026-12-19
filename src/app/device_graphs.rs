@@ -767,9 +767,7 @@ impl AppModel {
             Message::ToggleMenuSection(section),
         );
         let mut rows = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill).push(heading);
-        if collapsed {
-            return Some(widget::container(rows).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into());
-        }
+        if collapsed { return Some(rows.into()); }
         let mut index = 0;
         let preview = |index: usize| {
             let config = graphs[index].clone();
