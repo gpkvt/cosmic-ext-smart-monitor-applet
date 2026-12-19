@@ -43,7 +43,7 @@ fn main() {
     };
 
     let display = match pr {
-        Some(number) => format!("{version}-pr{number}"),
+        Some(number) => format!("{version}-{number}"),
         None => version,
     };
     println!("cargo:rustc-env=APP_DISPLAY_VERSION={display}");
