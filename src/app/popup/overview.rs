@@ -1090,37 +1090,6 @@ impl AppModel {
                     ),
                 ));
             }
-            // The configured bridge is a device source even before its first
-            // snapshot; expose setup/connection state inside Devices.
-            if visible("devices") && !self.settings.hue_bridge_ip.trim().is_empty()
-                && self.hue_lights.is_empty()
-                && self.hue_sensors.is_empty()
-            {
-                let note = if self.hue_loading {
-                    "Loading Hue lights and sensors…".to_string()
-                } else if self.hue_error.is_some() {
-                    crate::i18n::tr(&self.settings.language, "Not available").to_owned()
-                } else {
-                    "No Hue devices found. Pair and refresh in Connection settings.".to_string()
-                };
-                menu_cards.push((
-                    "2-hue-bridge-placeholder".into(),
-                    widget::container(widget::text::caption(note))
-                        .padding([spacing.space_xs, spacing.space_s])
-                        .width(cosmic::iced::Length::Fill)
-                        .into(),
-                ));
-            }
-            if visible("devices") && !menu_cards.iter().any(|(key, _)| key.starts_with("2-")) {
-                let note = if self.startup_pending {
-                    "Waiting for first reading…"
-                } else {
-                    "No devices selected. Select devices in Settings."
-                };
-                menu_cards.push(("2-hue-bridge-placeholder".into(),
-                    widget::container(widget::text::caption(crate::i18n::tr(&self.settings.language, note)))
-                        .padding([spacing.space_xxs, spacing.space_s]).into()));
-            }
             menu_cards.retain(|(key, _)| {
                 let element = if key == "temperatures" {
                     "temperatures"
