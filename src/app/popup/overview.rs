@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
-use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, error_notice, action_button};
+use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
@@ -232,12 +232,6 @@ impl AppModel {
                         crate::i18n::tr(&self.settings.language, "Loading forecast…"),
                     ));
                 }
-                if let Some(error) = &self.weather_forecast_error {
-                    forecast_content = forecast_content.push(error_notice(
-                        crate::i18n::tr(&self.settings.language, "FORECAST UNAVAILABLE"),
-                        error,
-                    ));
-                }
                 if let Some(forecast) = &self.weather_forecast {
                     for day in &forecast.days {
                         let date_label =
@@ -294,12 +288,6 @@ impl AppModel {
                 }
                 weather_section = weather_section.push(forecast_content);
             }
-            if let Some(error) = self.weather_error.as_ref().filter(|_| !weather_collapsed) {
-                weather_section = weather_section.push(widget::container(error_notice(
-                    crate::i18n::tr(&self.settings.language, "WEATHER UNAVAILABLE"),
-                    error,
-                )).padding([spacing.space_xs, spacing.space_s]));
-            }
             if !weather_collapsed {
                 weather_section = weather_section.push(widget::divider::horizontal::default());
             }
@@ -316,11 +304,7 @@ impl AppModel {
                     collapsed, Message::ToggleMenuSection("weather-details".into()),
                 ));
             if !collapsed {
-                if let Some(error) = &self.weather_error {
-                    weather_section = weather_section.push(widget::container(error_notice(
-                        crate::i18n::tr(&self.settings.language, "WEATHER UNAVAILABLE"), error,
-                    )).padding([spacing.space_xxs, spacing.space_s]));
-                } else {
+                if self.weather_error.is_none() {
                     weather_section = weather_section.push(waiting());
                 }
                 if let Some(graphs) = self.device_graph_previews(crate::device_graph::WEATHER_KEY) {
@@ -1124,8 +1108,8 @@ impl AppModel {
             {
                 let note = if self.hue_loading {
                     "Loading Hue lights and sensors…".to_string()
-                } else if let Some(error) = &self.hue_error {
-                    format!("Hue Bridge unavailable: {error}")
+                } else if self.hue_error.is_some() {
+                    crate::i18n::tr(&self.settings.language, "Not available").to_owned()
                 } else {
                     "No Hue devices found. Pair and refresh in Connection settings.".to_string()
                 };
@@ -1296,19 +1280,6 @@ impl AppModel {
                                 &self.settings.temperature_unit,
                                 &self.settings.language,
                             ));
-                            if let Some(error) = &self.hue_error {
-                                device_cards.push(
-                                    widget::container(widget::text::caption(format!(
-                                        "Hue Bridge: {error}"
-                                    )))
-                                    .padding([spacing.space_xxs, spacing.space_s]).into(),
-                                );
-                            } else if let Some(warning) = &self.hue_sensor_warning {
-                                device_cards.push(
-                                    widget::container(widget::text::caption(warning.clone()))
-                                        .padding([spacing.space_xxs, spacing.space_s]).into(),
-                                );
-                            }
                         }
                         device_section_started = true;
                     }
@@ -1537,12 +1508,6 @@ impl AppModel {
             content = content.section(weather_card);
         }
 
-        if let Some(error) = &self.error {
-            content = content.section(widget::container(error_notice(
-                crate::i18n::tr(&self.settings.language, "CONNECTION ERROR"),
-                error,
-            )).padding([0, spacing.space_s]));
-        }
         let (content, indices) = content.finish();
         sections.extend(indices.into_iter().map(|index| SnapPoint::At(vec![index])));
         (content.spacing(spacing.space_s).width(cosmic::iced::Length::Fill).into(), sections)
