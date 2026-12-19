@@ -762,7 +762,7 @@ impl AppModel {
         let section = format!("graphs:{id}");
         let collapsed = self.settings.collapsed_menu_sections.contains(&section);
         let heading = super::widgets::popup_section_heading(
-            widget::Row::new().push(widget::text::body(crate::i18n::tr(&self.settings.language, "Graphs").to_owned()).width(Length::Fill)),
+            widget::Row::new().push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Graphs").to_owned()).width(Length::Fill)),
             collapsed,
             Message::ToggleMenuSection(section),
         );
@@ -783,10 +783,8 @@ impl AppModel {
                         .push(chart(data, config, language, unit, false)))
                         .padding(cosmic::theme::spacing().space_xs).width(Length::Fill).class(cosmic::theme::Button::Text)
                         .on_press(Message::OpenDeviceGraph(id.clone(), Some(*index)));
-                    widget::Row::new().width(Length::Fill).align_y(Alignment::Start).push(card)
-                        .push(widget::Column::new().width(Length::Fixed(24.0)).align_x(Alignment::Center)
-                            .padding([cosmic::theme::spacing().space_xs, 0, 0, 0])
-                            .push(arrow(language, id, *index, true)).push(arrow(language, id, *index, false))).into()
+                    widget::Row::new().width(Length::Fill).align_y(Alignment::Center).push(card)
+                        .push(widget::Column::new().push(arrow(language, id, *index, true)).push(arrow(language, id, *index, false))).into()
                 })).width(Length::Fill)
         };
         while index < graphs.len() {
@@ -801,7 +799,7 @@ impl AppModel {
                 index += 1;
             }
         }
-        Some(rows.into())
+        Some(widget::container(rows).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into())
     }
 
     pub(super) fn device_graph_title(&self, editor: &Editor) -> String {
