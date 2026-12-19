@@ -106,6 +106,25 @@ impl AppModel {
     }
 
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
+        let was_wide = self.device_graph_editor.is_some() || self.daily_graph.is_some();
+        let previous_popup = self.popup;
+        let task = self.handle_message_inner(message);
+        let wide = self.device_graph_editor.is_some() || self.daily_graph.is_some();
+        if was_wide != wide && previous_popup == self.popup {
+            if let (Some(old), Some(main)) = (self.popup, self.core.main_window_id()) {
+                let id = Id::unique();
+                self.popup = Some(id);
+                return Task::batch([task, destroy_popup(old).chain(
+                    cosmic::iced::window::monitor_size(main).map(move |size| {
+                        cosmic::Action::App(Message::PopupMonitorSize(id, size.map(|size| size.height)))
+                    })
+                )]);
+            }
+        }
+        task
+    }
+
+    fn handle_message_inner(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         if crate::diagnostics::enabled() {
             APPLET_UPDATE_COUNT.fetch_add(1, Ordering::Relaxed);
         }
@@ -2621,11 +2640,12 @@ impl AppModel {
                 };
                 let max_height = popup_available_height(monitor_height, source_panel_height);
                 self.popup_max_height = Some(max_height);
+                let width = if self.device_graph_editor.is_some() || self.daily_graph.is_some() { 1440 } else { 720 };
                 settings.positioner.size =
-                    Some((720, max_height.ceil().clamp(1.0, u32::MAX as f32) as u32));
+                    Some((width, max_height.ceil().clamp(1.0, u32::MAX as f32) as u32));
                 settings.positioner.size_limits = Limits::NONE
-                    .max_width(1440.0)
-                    .min_width(720.0)
+                    .max_width(width as f32)
+                    .min_width(width as f32)
                     .max_height(max_height);
                 // libcosmic defaults to slide/flip only (bits 0..3). ResizeY
                 // (bit 5) is necessary when a dock or another panel reduces
