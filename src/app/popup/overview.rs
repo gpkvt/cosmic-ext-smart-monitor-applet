@@ -988,21 +988,18 @@ impl AppModel {
                         } else if !sort.0.is_empty() {
                             groups.sort_by(|a,b| compare(&a.totals, &b.totals));
                         }
-                        for columns in [
-                            [("NAME", "name"), ("W", "power"), ("°C", "temperature"), ("Humidity", "humidity")],
-                            [("CO₂", "co2"), ("Illuminance", "lux"), ("Noise", "noise"), ("Pressure", "pressure")],
+                        let mut sort_row = widget::Row::new().spacing(spacing.space_xxxs).width(cosmic::iced::Length::Fill);
+                        for (label, column) in [
+                            (crate::i18n::tr(&self.settings.language, "NAME"), "name"),
+                            ("W", "power"),
+                            (if self.settings.temperature_unit == "F" { "°F" } else { "°C" }, "temperature"),
+                            ("%", "humidity"), ("CO₂", "co2"), ("lx", "lux"), ("dB", "noise"), ("hPa", "pressure"),
                         ] {
-                            let mut sort_row = widget::Row::new().spacing(spacing.space_xxs).width(cosmic::iced::Length::Fill);
-                            for (label, column) in columns {
-                                let label = if column == "temperature" {
-                                    if self.settings.temperature_unit == "F" { "°F" } else { "°C" }
-                                } else { crate::i18n::tr(&self.settings.language, label) };
-                                sort_row = sort_row.push(super::super::widgets::table_sort_button(
-                                    label, column, sort, cosmic::iced::Length::Fill, column == "name",
-                                    Message::SortTable("rooms", column)));
-                            }
-                            rows = rows.push(sort_row);
+                            sort_row = sort_row.push(super::super::widgets::table_sort_button(
+                                label, column, sort, cosmic::iced::Length::Fill, column == "name",
+                                Message::SortTable("rooms", column)));
                         }
+                        rows = rows.push(sort_row);
                         for group in groups {
                             let expanded = self.settings.expanded_groups.contains(&group.name);
                             let name = if group.name.is_empty() {
