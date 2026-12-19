@@ -799,7 +799,7 @@ impl AppModel {
                 index += 1;
             }
         }
-        Some(widget::container(rows).width(Length::Fill).padding([spacing.space_xs, spacing.space_s]).into())
+        Some(rows.into())
     }
 
     pub(super) fn device_graph_title(&self, editor: &Editor) -> String {
