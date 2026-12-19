@@ -8,14 +8,14 @@ use cosmic::iced::{
 use cosmic::iced::advanced::widget::operation::{Scrollable, scrollable::AbsoluteOffset};
 use cosmic::iced::time::{Duration, Instant};
 
-// Iced translates one line into 60 logical pixels. Preserve the existing
-// doubled wheel speed, but ease the movement over successive redraws.
-const WHEEL_DISTANCE: f32 = 120.0;
+// Iced translates one line into 60 logical pixels. Scroll four times
+// that distance, easing the movement over successive redraws.
+const WHEEL_DISTANCE: f32 = 240.0;
 const SNAP_DISTANCE: f32 = 48.0;
-const WHEEL_EASE_SECONDS: f32 = 0.09;
+const WHEEL_EASE_SECONDS: f32 = 0.055;
 const PIXEL_EASE_SECONDS: f32 = 0.035;
 const GESTURE_IDLE: Duration = Duration::from_millis(120);
-const WHEEL_SNAP_HOLD: Duration = Duration::from_millis(110);
+const WHEEL_SNAP_HOLD: Duration = Duration::from_millis(60);
 
 // Paths are relative to the native scrollable's content layout. Only real
 // section boundaries are registered, never arbitrary rows of controls.
