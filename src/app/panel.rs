@@ -217,13 +217,7 @@ impl AppModel {
             .width(cosmic::iced::Length::Shrink)
             .spacing(f32::from(self.settings.panel_item_spacing))
             .align_y(cosmic::iced::Alignment::Center);
-        if let Some(started) = self.startup_started_at.filter(|_| self.startup_pending) {
-            let frame = super::refresh_spinner_frame(started);
-            let label = crate::i18n::tr(&self.settings.language, "Initializing…");
-            content = content.push(panel_item(label.to_owned(),
-                Some(super::widgets::refresh_spinner_icon(frame.trim_start_matches("refresh-rotating-"))),
-                panel_value(label.to_owned()), false));
-        }
+
         let mut panel_items: Vec<(&str, cosmic::Element<'static, Message>)> = Vec::new();
 
         let power_pair_width = pair_width(&power, input_power.as_deref().unwrap_or_default());
