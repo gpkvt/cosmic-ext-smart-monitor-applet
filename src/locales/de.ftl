@@ -693,3 +693,5 @@ ranking-other = Andere
 ranking-share-note = Anteile der verfügbaren Leistungswerte. Übrige Einträge werden als Andere zusammengefasst.
 
 integration-warning-notification = Eine Integration benötigt Aufmerksamkeit. Details unter Einstellungen → Diagnose.
+
+graph-section-title = Diagramme
