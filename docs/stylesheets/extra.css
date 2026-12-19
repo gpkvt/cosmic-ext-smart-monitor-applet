@@ -1,0 +1,65 @@
+:root {
+  --md-text-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --md-code-font: ui-monospace, monospace;
+}
+.md-typeset .hero {
+  padding: clamp(1.5rem, 5vw, 3.5rem);
+  margin: 0 0 2rem;
+  border: 1px solid #287f7a55;
+  border-radius: 1rem;
+  background: linear-gradient(125deg, #102c36, #164c4c);
+  color: #f4fbfb;
+}
+.md-typeset .hero h2 {
+  color: inherit;
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  font-weight: 750;
+  letter-spacing: -.045em;
+  line-height: 1.12;
+  margin: .7rem 0 1rem;
+}
+.md-typeset .hero p { max-width: 42rem; }
+.md-typeset .hero .eyebrow {
+  color: #a4e7db;
+  font-size: .65rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+.md-typeset .hero .md-button {
+  color: #fff;
+  border-color: #a4e7db;
+  border-radius: .45rem;
+  margin: .25rem .25rem .25rem 0;
+}
+.md-typeset .hero .md-button--primary {
+  background: #a4e7db;
+  color: #102c36;
+}
+.md-typeset .hero .md-button:hover,
+.md-typeset .hero .md-button:focus-visible {
+  background: #fff;
+  color: #102c36;
+}
+.md-typeset .grid.cards > ul > li {
+  border-radius: .75rem;
+  padding: 1rem;
+}
+.md-typeset .grid.cards > ul > li > p:first-child {
+  font-size: .95rem;
+}
+.md-typeset .integration-list ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.md-typeset .integration-list li {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 2rem;
+  padding: .35rem .8rem;
+  margin: 0;
+}
+.md-typeset h1 { font-weight: 700; letter-spacing: -.035em; }
+.md-typeset pre > code { border-radius: .5rem; }
