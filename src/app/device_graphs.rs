@@ -759,7 +759,15 @@ impl AppModel {
         let graphs = self.settings.device_graphs.get(&id)?;
         if graphs.is_empty() { return None; }
         let spacing = cosmic::theme::spacing();
-        let mut rows = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
+        let section = format!("graphs:{id}");
+        let collapsed = self.settings.collapsed_menu_sections.contains(&section);
+        let heading = super::widgets::popup_section_heading(
+            widget::Row::new().push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Graphs").to_owned()).width(Length::Fill)),
+            collapsed,
+            Message::ToggleMenuSection(section),
+        );
+        let mut rows = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill).push(heading);
+        if collapsed { return Some(rows.into()); }
         let mut index = 0;
         let preview = |index: usize| {
             let config = graphs[index].clone();
