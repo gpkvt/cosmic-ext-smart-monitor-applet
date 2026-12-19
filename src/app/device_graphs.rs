@@ -73,12 +73,34 @@ impl Hash for Series {
 #[derive(Clone, Hash)]
 struct Data {
     first: i64,
+    stride: usize,
     daily: bool,
     series: Vec<Series>,
     ranking: Vec<(String, u64)>,
 }
 
 impl Data {
+    fn aggregated(&self, large: bool) -> Self {
+        let stride = if self.daily { 1 } else if self.count() > 288 {
+            if large { 3 } else { 6 }
+        } else if large { 1 } else { 3 };
+        if stride == 1 { return self.clone(); }
+        let mut data = self.clone();
+        let offset = self.first.rem_euclid(stride as i64) as usize;
+        data.first -= offset as i64;
+        data.stride = stride;
+        for series in &mut data.series {
+            let aligned: Vec<_> = std::iter::repeat(None).take(offset)
+                .chain(series.samples.iter().copied()).collect();
+            series.samples = aligned.chunks(stride).map(|bucket| {
+                let (sum, count) = bucket.iter().flatten().filter(|v| v.is_finite())
+                    .fold((0.0, 0usize), |(sum, count), v| (sum + v, count + 1));
+                (count > 0).then(|| sum / count as f64)
+            }).collect();
+        }
+        data
+    }
+
     fn count(&self) -> usize { self.series.first().map_or(0, |s| s.samples.len()) }
 
     fn timestamp(&self, index: usize, short: bool) -> String {
@@ -86,8 +108,8 @@ impl Data {
             chrono::NaiveDate::from_num_days_from_ce_opt((self.first + index as i64) as i32)
                 .map(|date| date.format(if short { "%d" } else { "%d.%m.%Y" }).to_string()).unwrap_or_default()
         } else {
-            Local.timestamp_opt((self.first + index as i64) * 300, 0).single()
-                .map(|date| date.format(if short && self.count() > 288 { "%d.%m." } else if short { "%H:%M" } else { "%d.%m. %H:%M" }).to_string()).unwrap_or_default()
+            Local.timestamp_opt((self.first + (index * self.stride) as i64) * 300, 0).single()
+                .map(|date| date.format(if short && self.count() * self.stride > 288 { "%d.%m." } else if short { "%H:%M" } else { "%d.%m. %H:%M" }).to_string()).unwrap_or_default()
         }
     }
 
@@ -341,6 +363,11 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
     if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }
     if config.kind.ranking_share() { return ranking_share_chart(data, config, language, unit, large); }
     if config.kind.ranking() { return ranking_chart(data, config, language, unit, large); }
+    let aggregated;
+    let data = if matches!(config.kind, Kind::Gauge | Kind::Number) { data } else {
+        aggregated = data.aggregated(large);
+        &aggregated
+    };
     let height = if large { 260 } else { 92 };
     let (low, high) = data.bounds(config);
     if matches!(config.kind, Kind::Gauge | Kind::Number) {
@@ -615,7 +642,7 @@ impl AppModel {
                 self.live.entries.iter().filter_map(|entry| ranked_value(entry.name.clone(), entry)).collect()
             };
             ranking.sort_by(|a,b| f64::from_bits(b.1).total_cmp(&f64::from_bits(a.1)).then_with(|| a.0.cmp(&b.0)));
-            return Data { first: 0, daily: false, series: Vec::new(), ranking };
+            return Data { first: 0, stride: 1, daily: false, series: Vec::new(), ranking };
         }
         let (_, live) = self.graph_device(id);
         let daily = config.metrics.first().is_some_and(|metric| metric.daily());
@@ -663,7 +690,7 @@ impl AppModel {
             let current = live.iter().find(|(m, _)| *m == metric).and_then(|(_, value)| *value).filter(|v| v.is_finite()).map(|v| convert(metric, v));
             Series { metric, samples, current, estimated: false }
         }).collect();
-        Data { first, daily, series, ranking: Vec::new() }
+        Data { first, stride: 1, daily, series, ranking: Vec::new() }
     }
 
     pub(super) fn open_device_graph(&mut self, raw_id: &str, index: Option<usize>) {
