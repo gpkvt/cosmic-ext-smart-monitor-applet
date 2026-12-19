@@ -1,5 +1,5 @@
 site_name: COSMIC SmartEnergy Monitor
-site_description: User handbook for COSMIC SmartEnergy Monitor
+site_description: Energy, solar and smart home monitoring for COSMIC Desktop
 site_url: https://gpkvt.github.io/cosmic-ext-smart-monitor-applet/
 repo_url: https://github.com/gpkvt/cosmic-ext-smart-monitor-applet
 repo_name: GitHub
@@ -46,18 +46,21 @@ plugins:
   - search
 nav:
   - Home: index.md
-  - Getting started:
-      - Installation: installation.md
-      - First launch: first-launch.md
-      - Integrations: integrations.md
-  - Using the applet:
-      - Panel and popup: usage.md
-      - Energy and groups: energy.md
-      - Weather and sensors: weather.md
-      - Refresh intervals: refresh.md
-  - Monitoring:
-      - Prometheus exporter: prometheus.md
-      - Headless mode: headless.md
-  - Help:
-      - Privacy and security: security.md
-      - Troubleshooting: troubleshooting.md
+  - Features: features.md
+  - Compatibility: compatibility.md
+  - Documentation:
+      - Getting started:
+          - Installation: installation.md
+          - First launch: first-launch.md
+          - Integrations: integrations.md
+      - Using the applet:
+          - Panel and popup: usage.md
+          - Energy and groups: energy.md
+          - Weather and sensors: weather.md
+          - Refresh intervals: refresh.md
+      - Monitoring:
+          - Prometheus exporter: prometheus.md
+          - Headless mode: headless.md
+      - Help:
+          - Privacy and security: security.md
+          - Troubleshooting: troubleshooting.md
