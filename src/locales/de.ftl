@@ -685,3 +685,8 @@ device-graph-dot-note = Punkte zeigen einzelne historische Messwerte.
 device-graph-step-note = Stufen zeigen Änderungen zwischen benachbarten Messwerten.
 device-graph-share-note = Anteile zeigen aktuelle ergänzende Messgrößen.
 device-graph-share-empty = Ergänzende Messgrößen mit verfügbaren nichtnegativen Werten auswählen.
+
+ranking-pie = Kreis-Rangliste
+ranking-donut = Ring-Rangliste
+ranking-other = Andere
+ranking-share-note = Anteile der verfügbaren Leistungswerte. Übrige Einträge werden als Andere zusammengefasst.
