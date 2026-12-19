@@ -158,11 +158,6 @@ impl AppModel {
             );
             weather_section = weather_section.push(weather_heading);
             if !weather_collapsed {
-                if let Some(graphs) = self.device_graph_previews(crate::device_graph::WEATHER_KEY) {
-                    weather_section = weather_section.push(graphs);
-                }
-            }
-            if !weather_collapsed {
                 let mut location_row = widget::Row::new()
                     .spacing(spacing.space_xs)
                     .align_y(cosmic::iced::Alignment::Center)
@@ -185,8 +180,11 @@ impl AppModel {
                             .width(cosmic::iced::Length::Fill)
                             .padding([spacing.space_xs, spacing.space_s])
                             .into(),
-                    ))
-                    .push(
+                    ));
+                if let Some(graphs) = self.device_graph_previews(crate::device_graph::WEATHER_KEY) {
+                    weather_section = weather_section.push(graphs);
+                }
+                weather_section = weather_section.push(
                         popup_section_heading(
                             widget::Row::new()
                                 .push(widget::text::body(crate::i18n::tr(
