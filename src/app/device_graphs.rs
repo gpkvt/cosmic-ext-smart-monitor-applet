@@ -784,7 +784,8 @@ impl AppModel {
                         .padding(cosmic::theme::spacing().space_xs).width(Length::Fill).class(cosmic::theme::Button::Text)
                         .on_press(Message::OpenDeviceGraph(id.clone(), Some(*index)));
                     widget::Row::new().width(Length::Fill).align_y(Alignment::Center).push(card)
-                        .push(widget::Column::new().push(arrow(language, id, *index, true)).push(arrow(language, id, *index, false))).into()
+                        .push(widget::Column::new().width(Length::Fixed(24.0)).align_x(Alignment::Center)
+                            .push(arrow(language, id, *index, true)).push(arrow(language, id, *index, false))).into()
                 })).width(Length::Fill)
         };
         while index < graphs.len() {
