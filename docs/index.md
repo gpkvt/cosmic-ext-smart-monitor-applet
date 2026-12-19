@@ -8,100 +8,83 @@ hide:
 
 <div class="hero" markdown>
 
-<span class="eyebrow">OPEN SOURCE · NATIVE COSMIC APPLET</span>
+<span class="eyebrow">OPEN SOURCE · BUILT FOR COSMIC</span>
 
-## Your smart home. At a glance.
+## Understand your home's energy.
 
-Monitor energy, solar production and environmental readings, and control supported smart home devices — directly from your COSMIC desktop.
+See what your home consumes, what your solar panels generate and how your indoor environment changes — without leaving your desktop.
 
-[Get started](installation.md){ .md-button .md-button--primary }
-[View on GitHub](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet){ .md-button }
+[Discover features](features.md){ .md-button .md-button--primary }
+[Get the applet](installation.md){ .md-button }
 
 </div>
 
-## Everything in one place
+<div class="product-facts" markdown>
+
+- **Live** power and sensor readings
+- **72 hours** of recent sensor history
+- **365 days** of retained solar totals
+- **7** supported integration families
+
+</div>
+
+## From a quick glance to a deeper understanding
+
+<div class="product-story" markdown>
+
+### Know where your energy goes
+
+See consumption and generation independently, follow estimated flows between solar, household and grid, and identify the devices or rooms using the most energy. Historical graphs help reveal recurring patterns.
+
+### Make your desktop your dashboard
+
+Choose which readings appear in the COSMIC panel. Open the popup for detailed measurements, sortable device lists and configurable graphs. Arrange the information around your own priorities rather than a fixed dashboard.
+
+### Understand your indoor environment
+
+Combine supported temperature, humidity, CO₂, light and other environmental sensors. Compare rooms, distinguish indoor and outdoor readings, and receive optional threshold notifications.
+
+</div>
+
+[Explore all features](features.md)
+
+## One applet, many devices
 
 <div class="grid cards" markdown>
 
--   **Live energy**
+-   **FRITZ!Box · Tasmota · TP-Link Kasa**
 
-    ---
+    Power and energy readings from compatible meters, plus supported switching.
 
-    Track input and output power, daily energy and solar production. Native meter counters are preferred; estimates are identified.
+-   **Philips Hue**
 
-    [Explore energy monitoring](energy.md)
+    Control compatible lights and read available environmental and motion sensors.
 
--   **Smart home control**
+-   **Netatmo · Blink**
 
-    ---
+    Environmental station readings and supported last-reported camera sensor data.
 
-    Search, sort and organize devices. Control compatible switches and lights, and organize readings by room or group.
+-   **OpenWeatherMap**
 
-    [Explore integrations](integrations.md)
-
--   **Graphs and history**
-
-    ---
-
-    Explore configurable graphs, historical energy totals and sensor readings in the popup.
-
-    [Explore the applet](usage.md)
-
--   **Weather and environment**
-
-    ---
-
-    See temperature, humidity, air quality, forecasts and supported environmental sensors.
-
-    [Explore weather and sensors](weather.md)
-
--   **Unattended monitoring**
-
-    ---
-
-    Export cached measurements to Prometheus or run without the graphical applet.
-
-    [Explore headless mode](headless.md) · [Prometheus](prometheus.md)
-
--   **Native desktop experience**
-
-    ---
-
-    Configurable panel metrics, saved disclosure states, independent integrations and accessible controls.
-
-    [Configure your applet](first-launch.md)
+    Current weather, forecasts and outdoor air quality.
 
 </div>
 
-## Connect your devices
+[See compatibility and limitations](compatibility.md)
 
-<div class="integration-list" markdown>
+## Designed to fit your home
 
-- FRITZ!Box Smart Home
-- Tasmota
-- TP-Link Kasa
-- Philips Hue
-- Blink
-- Netatmo
-- OpenWeatherMap
+- **Independent integrations:** enable only the services you use.
+- **Local-first monitoring:** supported LAN devices communicate locally; optional cloud integrations require Internet access.
+- **Transparent measurements:** measured values, estimates and missing readings are distinguished.
+- **Flexible operation:** use the desktop applet or optional headless monitoring and Prometheus export.
 
-</div>
+## Make your energy visible
 
-[Integration setup guide](integrations.md)
+COSMIC SmartEnergy Monitor is a free, independent community project, written in Rust for COSMIC Desktop.
 
-> **Measurement accuracy:** Hue lights and Netatmo weather stations do not measure watts or contribute to energy totals. Input and output power are independent; unavailable readings are not presented as fresh measurements.
-
-## Get started
-
-Build from source on [COSMIC Desktop](https://system76.com/cosmic). Follow the [installation guide](installation.md) for prerequisites.
-
-```bash
-git clone https://github.com/gpkvt/cosmic-ext-smart-monitor-applet.git
-cd cosmic-ext-smart-monitor-applet
-make install
-```
-
-[First launch](first-launch.md) · [Troubleshooting](troubleshooting.md) · [Privacy and security](security.md)
+[Install from source](installation.md){ .md-button .md-button--primary }
+[GitHub repository](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet){ .md-button }
 
 ## License and trademarks
 
