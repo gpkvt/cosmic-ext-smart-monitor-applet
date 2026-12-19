@@ -284,32 +284,27 @@ impl AppModel {
                 .width(cosmic::iced::Length::Fixed(320.0))
                 .class(cosmic::theme::Container::Card).into())
         } else { None };
-        let (content, sections) = if self.settings_open {
+        let content = if self.settings_open {
             self.settings_content()
         } else if let Some(editor) = &self.device_graph_editor {
-            (self.device_graph_detail(editor), vec![scroll::SnapPoint::Children(vec![0])])
+            self.device_graph_detail(editor)
         } else if let Some(graph) = &self.daily_graph {
             let has_solar = crate::energy::has_input_device(&self.settings);
             if graph.metric == super::daily_graphs::DailyMetric::GroupTemperature {
                 let history = self.room_temperature_history(graph.group.as_deref().unwrap_or_default());
-                (super::temperature_graph::detail(&self.settings.language, &self.settings.temperature_unit, &history), vec![scroll::SnapPoint::Children(vec![0])])
+                super::temperature_graph::detail(&self.settings.language, &self.settings.temperature_unit, &history)
             } else if let Some(name) = &graph.group {
                 let history = self.menu_energy_cache.groups.read(name).unwrap_or_default();
-                (super::daily_graphs::detail(&self.settings.language, graph, &history, None, None, has_solar), vec![scroll::SnapPoint::Children(vec![0])])
+                super::daily_graphs::detail(&self.settings.language, graph, &history, None, None, has_solar)
             } else {
                 let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
                 let (imports, exports) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
-                (super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar.then_some(&exports), has_solar), vec![scroll::SnapPoint::Children(vec![0])])
+                super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar.then_some(&exports), has_solar)
             }
         } else {
             self.overview_content()
         };
 
-        // Keep the popup content transparent so COSMIC can render its
-        // compositor-backed frosted-glass surface behind the complete menu.
-        // Only the main-menu title bar stays outside the scrollable area.
-        // This keeps the applet name and toolbar actions visible while the device
-        // cards scroll independently beneath it.
         let scroll_page = if self.settings_open {
             if self.settings.setup_completed {
                 format!("settings:{}", self.settings.settings_section)
@@ -330,7 +325,7 @@ impl AppModel {
                 "popup-overview-scroll"
             }))
             .width(cosmic::iced::Length::Fill)
-            .height(cosmic::iced::Length::Fill), sections, scroll_page);
+            .height(cosmic::iced::Length::Fill), scroll_page);
 
         let popup_content = if self.settings_open {
             let (title, back) = if self.settings.setup_completed && !self.settings.settings_section.is_empty() {
