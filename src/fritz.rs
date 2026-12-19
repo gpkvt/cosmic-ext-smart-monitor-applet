@@ -558,7 +558,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
         return Err("Select at least one device to monitor".into());
     }
 
-    let mut result = FritzFetchResult {
+    let empty_result = || FritzFetchResult {
         readings: Vec::new(),
         missing_devices: Vec::new(),
         device_diagnostics: HashMap::new(),
@@ -568,291 +568,312 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool) -> Result<F
         system_info: None,
         native_history: Vec::new(),
     };
-    let mut fritz_error = None;
-
-    if !selected_fritz.is_empty() {
-        let fritz_result = async {
-            let (client, sid) = authenticated_client(&settings).await?;
-            let base = settings.url.trim_end_matches('/');
-            let mut devices_xml = fetch_device_list_xml(&client, base, &sid).await;
-            // Retry transport failures as well as absent individual readings.
-            for _retry in 1..3 {
-                if devices_xml.is_ok() {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(350)).await;
-                devices_xml = fetch_device_list_xml(&client, base, &sid).await;
-            }
-            let mut fetched = parse_fetch_result_xml(&devices_xml?, &selected_fritz)?;
-            crate::diagnostics::debug(format!(
-                "FRITZ device list parsed (readings: {}, missing: {})",
-                fetched.readings.len(),
-                fetched.missing_devices.len()
-            ));
-            // Re-read only absent devices (two retries after the first check).
-            // Healthy readings remain valid even if a subsequent request fails.
-            for _retry in 1..3 {
-                if fetched.missing_devices.is_empty() {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(350)).await;
-                if let Ok(xml) = fetch_device_list_xml(&client, base, &sid).await {
-                    let absent_ids: Vec<String> = fetched
-                        .missing_devices
-                        .iter()
-                        .map(|(ain, _)| ain.clone())
-                        .collect();
-                    if let Ok(retried) = parse_fetch_result_xml(&xml, &absent_ids) {
-                        for id in &absent_ids {
-                            fetched.device_diagnostics.remove(&normalize_ain_for_selection(id));
+    let (mut result, tasmota, kasa) = tokio::join!(
+        async {
+            let mut result = empty_result();
+            let mut fritz_error = None;
+            if !selected_fritz.is_empty() {
+                let fritz_result = async {
+                    let (client, sid) = authenticated_client(&settings).await?;
+                    let base = settings.url.trim_end_matches('/');
+                    let mut devices_xml = fetch_device_list_xml(&client, base, &sid).await;
+                    // Retry transport failures as well as absent individual readings.
+                    for _retry in 1..3 {
+                        if devices_xml.is_ok() {
+                            break;
                         }
-                        fetched.device_diagnostics.extend(retried.device_diagnostics);
-                        fetched.readings.extend(retried.readings);
-                        fetched.missing_devices = retried.missing_devices;
+                        tokio::time::sleep(Duration::from_millis(350)).await;
+                        devices_xml = fetch_device_list_xml(&client, base, &sid).await;
                     }
-                }
-            }
-            // The router retains measurements while the notebook is asleep.
-            // Fetch per-device history independently; unsupported devices
-            // must not block fresh readings or the other devices' statistics.
-            let (histories, (device_info, wan_info), states) = tokio::join!(
-                async { futures::future::join_all(
-                fetched
-                    .readings
-                    .iter()
-                    .filter(|reading| reading.has_power_meter)
-                    .map(|reading| async {
-                        tokio::time::timeout(
-                            Duration::from_secs(5),
-                            fetch_native_device_history(&client, base, &sid, &reading.ain),
-                        )
-                        .await
-                    }),
-            )
-            .await },
-                async { crate::diagnostics::debug("loading FRITZ system and WAN device information");
-            let soap = FritzSoapClient::new(&client, &settings).await;
-            tokio::join!(
-                async {
-                    let cache_key = format!("{}:{}", settings.url, settings.username);
-                    let mut cache = ROUTER_INFO_CACHE.lock().await;
-                    if !manual {
-                        if let Some((key, fetched_at, info)) = cache.as_ref() {
-                            if key == &cache_key && fetched_at.elapsed() < crate::monitoring::cloud_refresh_delay(settings.router_info_refresh_interval_minutes) {
-                                return Some(info.clone());
+                    let mut fetched = parse_fetch_result_xml(&devices_xml?, &selected_fritz)?;
+                    crate::diagnostics::debug(format!(
+                        "FRITZ device list parsed (readings: {}, missing: {})",
+                        fetched.readings.len(),
+                        fetched.missing_devices.len()
+                    ));
+                    // Re-read only absent devices (two retries after the first check).
+                    // Healthy readings remain valid even if a subsequent request fails.
+                    for _retry in 1..3 {
+                        if fetched.missing_devices.is_empty() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(350)).await;
+                        if let Ok(xml) = fetch_device_list_xml(&client, base, &sid).await {
+                            let absent_ids: Vec<String> = fetched
+                                .missing_devices
+                                .iter()
+                                .map(|(ain, _)| ain.clone())
+                                .collect();
+                            if let Ok(retried) = parse_fetch_result_xml(&xml, &absent_ids) {
+                                for id in &absent_ids {
+                                    fetched.device_diagnostics.remove(&normalize_ain_for_selection(id));
+                                }
+                                fetched.device_diagnostics.extend(retried.device_diagnostics);
+                                fetched.readings.extend(retried.readings);
+                                fetched.missing_devices = retried.missing_devices;
                             }
                         }
                     }
-                    let mut info = tokio::time::timeout(Duration::from_secs(6), soap.device_info()).await.ok().flatten();
-                    if info.as_ref().is_none_or(|value| value.model.is_none() || value.software_version.is_none()) {
-                        let fallback = tokio::time::timeout(Duration::from_secs(3), fetch_box_info(&client, base)).await.ok().flatten();
-                        if let Some(fallback) = fallback {
-                            if let Some(current) = info.as_mut() {
-                                current.model = current.model.take().or(fallback.model);
-                                current.software_version = current.software_version.take().or(fallback.software_version);
+                    // The router retains measurements while the notebook is asleep.
+                    // Fetch per-device history independently; unsupported devices
+                    // must not block fresh readings or the other devices' statistics.
+                    let (histories, (device_info, wan_info), states) = tokio::join!(
+                        async { futures::future::join_all(
+                        fetched
+                            .readings
+                            .iter()
+                            .filter(|reading| reading.has_power_meter)
+                            .map(|reading| async {
+                                tokio::time::timeout(
+                                    Duration::from_secs(5),
+                                    fetch_native_device_history(&client, base, &sid, &reading.ain),
+                                )
+                                .await
+                            }),
+                    )
+                    .await },
+                        async { crate::diagnostics::debug("loading FRITZ system and WAN device information");
+                    let soap = FritzSoapClient::new(&client, &settings).await;
+                    tokio::join!(
+                        async {
+                            let cache_key = format!("{}:{}", settings.url, settings.username);
+                            let mut cache = ROUTER_INFO_CACHE.lock().await;
+                            if !manual {
+                                if let Some((key, fetched_at, info)) = cache.as_ref() {
+                                    if key == &cache_key && fetched_at.elapsed() < crate::monitoring::cloud_refresh_delay(settings.router_info_refresh_interval_minutes) {
+                                        return Some(info.clone());
+                                    }
+                                }
+                            }
+                            let mut info = tokio::time::timeout(Duration::from_secs(6), soap.device_info()).await.ok().flatten();
+                            if info.as_ref().is_none_or(|value| value.model.is_none() || value.software_version.is_none()) {
+                                let fallback = tokio::time::timeout(Duration::from_secs(3), fetch_box_info(&client, base)).await.ok().flatten();
+                                if let Some(fallback) = fallback {
+                                    if let Some(current) = info.as_mut() {
+                                        current.model = current.model.take().or(fallback.model);
+                                        current.software_version = current.software_version.take().or(fallback.software_version);
+                                    } else {
+                                        info = Some(fallback);
+                                    }
+                                }
+                            }
+                            if info.as_ref().is_none_or(|value| value.uptime_seconds.is_none()) {
+                                crate::diagnostics::debug("FRITZ DeviceInfo did not provide router uptime; no uptime inferred");
+                            }
+                            if let Some(info) = &info {
+                                *cache = Some((cache_key, Instant::now(), info.clone()));
                             } else {
-                                info = Some(fallback);
+                                *cache = None;
+                            }
+                            info
+                        },
+                        tokio::time::timeout(Duration::from_secs(6), soap.wan_info()),
+                    ) },
+                        async { futures::future::join_all(fetched.readings.iter().map(|reading| async {
+                        if reading.power_controllable {
+                            fetch_switch_state(&client, base, &sid, &reading.ain).await
+                        } else {
+                            Ok(None)
+                        }
+                    }))
+                    .await },
+                    );
+                    fetched.native_history = histories
+                        .into_iter()
+                        .filter_map(|result| result.ok().and_then(Result::ok))
+                        .collect();
+                    let wan_info = wan_info.ok().flatten();
+                    crate::diagnostics::debug("FRITZ system and WAN information request finished");
+                    fetched.internet_bandwidth = wan_info.as_ref().and_then(|wan| {
+                        Some(FritzInternetBandwidth {
+                            download_bits_per_second: wan.download_bits_per_second?,
+                            upload_bits_per_second: wan.upload_bits_per_second?,
+                        })
+                    });
+                    fetched.system_info = match (device_info, wan_info) {
+                        (Some(mut info), wan) => {
+                            info.wan = wan;
+                            Some(info)
+                        }
+                        (None, Some(wan)) => Some(FritzBoxSystemInfo {
+                            manufacturer: None,
+                            model: None,
+                            product_class: None,
+                            hardware_version: None,
+                            software_version: None,
+                            uptime_seconds: None,
+                            wan: Some(wan),
+                        }),
+                        (None, None) => None,
+                    };
+                    for (reading, state) in fetched.readings.iter_mut().zip(states) {
+                        if reading.power_controllable {
+                            if let Err(error) = &state {
+                                fetched.device_diagnostics.insert(normalize_ain_for_selection(&reading.ain), error.clone());
+                            }
+                            reading.power_state = state.unwrap_or(None);
+                        }
+                    }
+                    Ok::<FritzFetchResult, String>(fetched)
+                }
+                .await;
+                match fritz_result {
+                    Ok(fetched) => result = fetched,
+                    Err(error) => {
+                        crate::diagnostics::warn("FRITZ device request failed; see applet diagnostics");
+                        fritz_error = Some(error);
+                    }
+                }
+            }
+            result.fritz_error = fritz_error;
+            result
+        },
+        async {
+            let mut result = empty_result();
+            if !selected_tasmota.is_empty() {
+                // Periodic discovery also refreshes healthy address mappings after DHCP changes.
+                let scanned = if recover_tasmota && settings.tasmota_subnet_scan {
+                    match crate::tasmota::refresh_subnet_if_due(
+                        settings.tasmota_username.clone(), settings.tasmota_password.clone(), settings.url.clone(),
+                    ).await {
+                        Ok(scanned) => scanned,
+                        Err(error) => {
+                            crate::diagnostics::warn(format!("Periodic Tasmota discovery: {error}"));
+                            true
+                        }
+                    }
+                } else { false };
+                let wanted: HashSet<_> = selected_tasmota.iter()
+                    .map(|id| crate::device::DeviceId::parse(id)).collect();
+                let devices: Vec<_> = crate::tasmota::known_devices().into_iter()
+                    .filter(|device| wanted.contains(&crate::device::DeviceId::parse(&device.id)))
+                    .collect();
+                let (mut readings, errors) = crate::tasmota::fetch_readings(
+                    &devices, &settings.tasmota_username, &settings.tasmota_password,
+                ).await;
+                let mut errors: HashMap<_, _> = errors.into_iter()
+                    .map(|(id, name, error)| (crate::device::DeviceId::parse(&id), (name, error)))
+                    .collect();
+                let mut unresolved = wanted.clone();
+                for reading in &readings {
+                    unresolved.remove(&crate::device::DeviceId::parse(&reading.id));
+                }
+                if recover_tasmota && !scanned && !unresolved.is_empty() {
+                    match crate::tasmota::refresh_addresses_for_recovery(
+                        settings.tasmota_username.clone(),
+                        settings.tasmota_password.clone(),
+                        settings.url.clone(),
+                        settings.tasmota_subnet_scan,
+                        manual,
+                    ).await {
+                        Ok(discovered) => {
+                            let retry: Vec<_> = discovered.into_iter().filter(|device| {
+                                unresolved.contains(&crate::device::DeviceId::parse(&device.id))
+                            }).collect();
+                            if !retry.is_empty() {
+                                let (recovered, failures) = crate::tasmota::fetch_readings(
+                                    &retry, &settings.tasmota_username, &settings.tasmota_password,
+                                ).await;
+                                for reading in &recovered {
+                                    let id = crate::device::DeviceId::parse(&reading.id);
+                                    unresolved.remove(&id);
+                                    errors.remove(&id);
+                                }
+                                readings.extend(recovered);
+                                errors.extend(failures.into_iter().map(|(id, name, error)| {
+                                    (crate::device::DeviceId::parse(&id), (name, error))
+                                }));
                             }
                         }
-                    }
-                    if info.as_ref().is_none_or(|value| value.uptime_seconds.is_none()) {
-                        crate::diagnostics::debug("FRITZ DeviceInfo did not provide router uptime; no uptime inferred");
-                    }
-                    if let Some(info) = &info {
-                        *cache = Some((cache_key, Instant::now(), info.clone()));
-                    } else {
-                        *cache = None;
-                    }
-                    info
-                },
-                tokio::time::timeout(Duration::from_secs(6), soap.wan_info()),
-            ) },
-                async { futures::future::join_all(fetched.readings.iter().map(|reading| async {
-                if reading.power_controllable {
-                    fetch_switch_state(&client, base, &sid, &reading.ain).await
-                } else {
-                    Ok(None)
-                }
-            }))
-            .await },
-            );
-            fetched.native_history = histories
-                .into_iter()
-                .filter_map(|result| result.ok().and_then(Result::ok))
-                .collect();
-            let wan_info = wan_info.ok().flatten();
-            crate::diagnostics::debug("FRITZ system and WAN information request finished");
-            fetched.internet_bandwidth = wan_info.as_ref().and_then(|wan| {
-                Some(FritzInternetBandwidth {
-                    download_bits_per_second: wan.download_bits_per_second?,
-                    upload_bits_per_second: wan.upload_bits_per_second?,
-                })
-            });
-            fetched.system_info = match (device_info, wan_info) {
-                (Some(mut info), wan) => {
-                    info.wan = wan;
-                    Some(info)
-                }
-                (None, Some(wan)) => Some(FritzBoxSystemInfo {
-                    manufacturer: None,
-                    model: None,
-                    product_class: None,
-                    hardware_version: None,
-                    software_version: None,
-                    uptime_seconds: None,
-                    wan: Some(wan),
-                }),
-                (None, None) => None,
-            };
-            for (reading, state) in fetched.readings.iter_mut().zip(states) {
-                if reading.power_controllable {
-                    if let Err(error) = &state {
-                        fetched.device_diagnostics.insert(normalize_ain_for_selection(&reading.ain), error.clone());
-                    }
-                    reading.power_state = state.unwrap_or(None);
-                }
-            }
-            Ok::<FritzFetchResult, String>(fetched)
-        }
-        .await;
-        match fritz_result {
-            Ok(fetched) => result = fetched,
-            Err(error) => {
-                crate::diagnostics::warn("FRITZ device request failed; see applet diagnostics");
-                fritz_error = Some(error);
-            }
-        }
-    }
-
-    if !selected_tasmota.is_empty() {
-        // Periodic discovery also refreshes healthy address mappings after DHCP changes.
-        let scanned = if recover_tasmota && settings.tasmota_subnet_scan {
-            match crate::tasmota::refresh_subnet_if_due(
-                settings.tasmota_username.clone(), settings.tasmota_password.clone(), settings.url.clone(),
-            ).await {
-                Ok(scanned) => scanned,
-                Err(error) => {
-                    crate::diagnostics::warn(format!("Periodic Tasmota discovery: {error}"));
-                    true
-                }
-            }
-        } else { false };
-        let wanted: HashSet<_> = selected_tasmota.iter()
-            .map(|id| crate::device::DeviceId::parse(id)).collect();
-        let devices: Vec<_> = crate::tasmota::known_devices().into_iter()
-            .filter(|device| wanted.contains(&crate::device::DeviceId::parse(&device.id)))
-            .collect();
-        let (mut readings, errors) = crate::tasmota::fetch_readings(
-            &devices, &settings.tasmota_username, &settings.tasmota_password,
-        ).await;
-        let mut errors: HashMap<_, _> = errors.into_iter()
-            .map(|(id, name, error)| (crate::device::DeviceId::parse(&id), (name, error)))
-            .collect();
-        let mut unresolved = wanted.clone();
-        for reading in &readings {
-            unresolved.remove(&crate::device::DeviceId::parse(&reading.id));
-        }
-        if recover_tasmota && !scanned && !unresolved.is_empty() {
-            match crate::tasmota::refresh_addresses_for_recovery(
-                settings.tasmota_username.clone(),
-                settings.tasmota_password.clone(),
-                settings.url.clone(),
-                settings.tasmota_subnet_scan,
-                manual,
-            ).await {
-                Ok(discovered) => {
-                    let retry: Vec<_> = discovered.into_iter().filter(|device| {
-                        unresolved.contains(&crate::device::DeviceId::parse(&device.id))
-                    }).collect();
-                    if !retry.is_empty() {
-                        let (recovered, failures) = crate::tasmota::fetch_readings(
-                            &retry, &settings.tasmota_username, &settings.tasmota_password,
-                        ).await;
-                        for reading in &recovered {
-                            let id = crate::device::DeviceId::parse(&reading.id);
-                            unresolved.remove(&id);
-                            errors.remove(&id);
+                        Err(error) => {
+                            result.tasmota_error = Some(error);
                         }
-                        readings.extend(recovered);
-                        errors.extend(failures.into_iter().map(|(id, name, error)| {
-                            (crate::device::DeviceId::parse(&id), (name, error))
-                        }));
                     }
                 }
-                Err(error) => {
-                    result.tasmota_error = Some(error);
-                }
-            }
-        }
-        for reading in readings {
-            if let Some(date) = reading.energy_date {
-                let mut daily_wh = Vec::new();
-                if let Some(value) = reading.energy_today_wh {
-                    daily_wh.push((date, value));
-                }
-                if let Some(previous) = date.pred_opt()
-                    && let Some(value) = reading.energy_yesterday_wh
-                {
-                    daily_wh.push((previous, value));
-                }
-                if !daily_wh.is_empty() {
-                    result.native_history.push(FritzNativeHistory {
-                        ain: normalize_ain_for_selection(&reading.id),
-                        daily_wh,
-                        power_history: Vec::new(),
+                for reading in readings {
+                    if let Some(date) = reading.energy_date {
+                        let mut daily_wh = Vec::new();
+                        if let Some(value) = reading.energy_today_wh {
+                            daily_wh.push((date, value));
+                        }
+                        if let Some(previous) = date.pred_opt()
+                            && let Some(value) = reading.energy_yesterday_wh
+                        {
+                            daily_wh.push((previous, value));
+                        }
+                        if !daily_wh.is_empty() {
+                            result.native_history.push(FritzNativeHistory {
+                                ain: normalize_ain_for_selection(&reading.id),
+                                daily_wh,
+                                power_history: Vec::new(),
+                            });
+                        }
+                    }
+                    result.readings.push(FritzReading {
+                        ain: reading.id,
+                        name: reading.name,
+                        power_w: reading.power_w,
+                        has_power_meter: true,
+                        temperature_c: f64::NAN,
+                        power_state: reading.power_state,
+                        power_controllable: true,
+                        power_toggle_allowed: true,
                     });
                 }
-            }
-            result.readings.push(FritzReading {
-                ain: reading.id,
-                name: reading.name,
-                power_w: reading.power_w,
-                has_power_meter: true,
-                temperature_c: f64::NAN,
-                power_state: reading.power_state,
-                power_controllable: true,
-                power_toggle_allowed: true,
-            });
-        }
-        for ain in &selected_tasmota {
-            let id = crate::device::DeviceId::parse(ain);
-            if !unresolved.contains(&id) { continue; }
-            if let Some((name, error)) = errors.remove(&id) {
-                result.device_diagnostics.insert(normalize_ain_for_selection(ain), error);
-                result.missing_devices.push((ain.clone(), name));
-            } else {
-                // A missing address is not proof of an offline device.
-                result.device_diagnostics.insert(normalize_ain_for_selection(ain),
-                    "Device absent from Tasmota address cache".into());
-                if result.tasmota_error.is_none() {
-                    result.tasmota_error = Some("Could not resolve all selected Tasmota device addresses".into());
+                for ain in &selected_tasmota {
+                    let id = crate::device::DeviceId::parse(ain);
+                    if !unresolved.contains(&id) { continue; }
+                    if let Some((name, error)) = errors.remove(&id) {
+                        result.device_diagnostics.insert(normalize_ain_for_selection(ain), error);
+                        result.missing_devices.push((ain.clone(), name));
+                    } else {
+                        // A missing address is not proof of an offline device.
+                        result.device_diagnostics.insert(normalize_ain_for_selection(ain),
+                            "Device absent from Tasmota address cache".into());
+                        if result.tasmota_error.is_none() {
+                            result.tasmota_error = Some("Could not resolve all selected Tasmota device addresses".into());
+                        }
+                    }
                 }
             }
-        }
-    }
-
-    if !selected_kasa.is_empty() {
-        let kasa_result = if settings.kasa_enabled {
-            crate::kasa::fetch(&settings, &selected_kasa, manual).await
-        } else { Err("Kasa is disabled".into()) };
-        let errors = match kasa_result {
-            Ok((readings, history, errors)) => {
-                result.readings.extend(readings);
-                result.native_history.extend(history);
-                errors
+            result
+        },
+        async {
+            let mut result = empty_result();
+            if !selected_kasa.is_empty() {
+                let kasa_result = if settings.kasa_enabled {
+                    crate::kasa::fetch(&settings, &selected_kasa, manual).await
+                } else { Err("Kasa is disabled".into()) };
+                let errors = match kasa_result {
+                    Ok((readings, history, errors)) => {
+                        result.readings.extend(readings);
+                        result.native_history.extend(history);
+                        errors
+                    }
+                    Err(error) => selected_kasa.iter().map(|id| (id.clone(), error.clone())).collect(),
+                };
+                for id in &selected_kasa {
+                    if result.readings.iter().any(|reading| reading.ain == *id) { continue; }
+                    let name = settings.known_devices.iter().find(|device| device.ain == *id)
+                        .map(|device| device.name.clone()).unwrap_or_else(|| id.clone());
+                    let error = errors.get(id).cloned().unwrap_or_else(|| "Kasa device unavailable".into());
+                    result.device_diagnostics.insert(normalize_ain_for_selection(id), error);
+                    result.missing_devices.push((id.clone(), name));
+                }
             }
-            Err(error) => selected_kasa.iter().map(|id| (id.clone(), error.clone())).collect(),
-        };
-        for id in &selected_kasa {
-            if result.readings.iter().any(|reading| reading.ain == *id) { continue; }
-            let name = settings.known_devices.iter().find(|device| device.ain == *id)
-                .map(|device| device.name.clone()).unwrap_or_else(|| id.clone());
-            let error = errors.get(id).cloned().unwrap_or_else(|| "Kasa device unavailable".into());
-            result.device_diagnostics.insert(normalize_ain_for_selection(id), error);
-            result.missing_devices.push((id.clone(), name));
+            result
+        },
+    );
+    for provider in [tasmota, kasa] {
+        result.readings.extend(provider.readings);
+        result.missing_devices.extend(provider.missing_devices);
+        result.device_diagnostics.extend(provider.device_diagnostics);
+        result.native_history.extend(provider.native_history);
+        if provider.tasmota_error.is_some() {
+            result.tasmota_error = provider.tasmota_error;
         }
     }
-    result.fritz_error = fritz_error.clone();
+    let fritz_error = result.fritz_error.clone();
     if let Some(error) = fritz_error.as_ref()
         && !result.readings.is_empty()
         && !selected_fritz.is_empty()
