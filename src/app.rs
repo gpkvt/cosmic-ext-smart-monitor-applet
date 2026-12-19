@@ -193,6 +193,7 @@ pub enum Message {
     StartupPanelCacheLoaded(Option<Box<panel_cache::Snapshot>>),
     PanelCacheSaved,
 
+    StartupReadings(Vec<crate::fritz::FritzReading>),
     Updated(Box<Result<FritzFetchResult, String>>),
     SetDevicePower(String, bool),
     PowerCommandFinished(String, bool, Result<(), String>),
@@ -1003,9 +1004,25 @@ impl cosmic::Application for AppModel {
         // Device discovery is intentionally user-initiated from Settings → Devices.
         // The saved inventory is restored synchronously above; startup only fetches
         // readings for the already configured selection.
-        let mut tasks = vec![Task::perform(fetch_fritz_data(false), |result| {
-            cosmic::Action::App(Message::Updated(Box::new(result)))
-        })];
+        let mut tasks = vec![Task::run(cosmic::iced::stream::channel(8, |mut output: futures::channel::mpsc::Sender<Message>| async move {
+            let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+            let fetch = crate::fritz::fetch_fritz_progressive(move |readings| {
+                if !readings.is_empty() { let _ = sender.send(readings.to_vec()); }
+            });
+            tokio::pin!(fetch);
+            loop {
+                tokio::select! {
+                    biased;
+                    Some(readings) = receiver.recv() => {
+                        if output.send(Message::StartupReadings(readings)).await.is_err() { return; }
+                    }
+                    result = &mut fetch => {
+                        let _ = output.send(Message::Updated(Box::new(result))).await;
+                        break;
+                    }
+                }
+            }
+        }), cosmic::Action::App)];
         if !setup_assistant {
             tasks.push(Task::perform(async {
                 tokio::task::spawn_blocking(panel_cache::Snapshot::load).await.ok().flatten().map(Box::new)
@@ -1171,7 +1188,7 @@ impl cosmic::Application for AppModel {
 
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
         let refresh_live = matches!(&message,
-            Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
+            Message::StartupReadings(_) | Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
             | Message::HueSnapshotLoaded(_) | Message::HueGroupSwitchFinished(..) | Message::HueSceneCycleFinished(..) | Message::NetatmoLoaded(..)
             | Message::BlinkLoaded(..) | Message::BlinkEnabledChanged(_) | Message::ToggleBlinkVisible(..)
             | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_)
@@ -1203,7 +1220,7 @@ impl cosmic::Application for AppModel {
             }
         }
         let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok());
-        let source_update = matches!(&message, Message::Updated(_) | Message::HueSnapshotLoaded(_)
+        let source_update = matches!(&message, Message::StartupReadings(_) | Message::Updated(_) | Message::HueSnapshotLoaded(_)
             | Message::NetatmoLoaded(..) | Message::BlinkLoaded(..));
         let fresh_source = fresh_power
             || matches!(&message, Message::HueSnapshotLoaded(Ok(_)))
@@ -1244,7 +1261,7 @@ impl cosmic::Application for AppModel {
             self.energy_ledger.prune_device_samples(chrono::Utc::now().timestamp());
             self.energy_ledger.queue_save();
         }
-        if publish_metrics { self.publish_metrics(); }
+        if publish_metrics && !self.startup_power_pending { self.publish_metrics(); }
         let sources_pending = self.refresh_started_at.is_some() || self.hue_loading
             || self.netatmo_loading || self.blink_loading;
         if self.startup_pending && !sources_pending {

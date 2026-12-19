@@ -467,6 +467,11 @@ impl AppModel {
                     }
                 }
             }
+            Message::StartupReadings(readings) => {
+                if self.startup_power_pending {
+                    self.readings.extend(readings.into_iter().filter(|reading| self.settings.ains.contains(&reading.ain)));
+                }
+            }
             Message::Updated(result) => {
                 if !self.devices_loading {
                     for diagnostic in crate::tasmota::take_discovery_diagnostics() {
