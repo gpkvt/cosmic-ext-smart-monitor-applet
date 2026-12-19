@@ -39,7 +39,7 @@ impl Editor {
             Edit::Kind(kind) => {
                 self.config.kind = kind;
                 if kind == Kind::Ranking && !ranking_metrics().contains(&self.config.metrics[0]) { self.config.metrics = vec![Metric::Power]; }
-                if kind != Kind::Ranking && self.id == device_graph::DEVICES_KEY && self.config.metrics[0] == Metric::Power { self.config.metrics = vec![Metric::Temperature]; }
+                if kind != Kind::Ranking && matches!(self.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) && self.config.metrics[0] == Metric::Power { self.config.metrics = vec![Metric::Temperature]; }
             },
             Edit::Stacked(value) => self.config.stacked = value,
             Edit::Range(value) => self.config.long_range = value,
@@ -288,7 +288,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
 
 fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str) -> cosmic::Element<'static, Message> {
     let tr = |key| crate::i18n::tr(language, key);
-    if config.kind == Kind::Ranking { return widget::text::caption(tr("Devices are ranked by their current available readings, highest first.")).into(); }
+    if config.kind == Kind::Ranking { return widget::text::caption(tr(if id == device_graph::ROOMS_KEY { "Rooms are ranked by current aggregated readings, highest first. Incomplete power totals are excluded." } else { "Devices are ranked by their current available readings, highest first." })).into(); }
     let mut notes = widget::Column::new().spacing(cosmic::theme::spacing().space_xs).width(Length::Fill);
     for &metric in &config.metrics {
         let description = match metric {
@@ -449,7 +449,7 @@ impl AppModel {
     }
 
     fn graph_metrics(&self, id: &str) -> Vec<Metric> {
-        if id == device_graph::DEVICES_KEY { return ranking_metrics().into_iter().filter(|m| *m != Metric::Power).collect(); }
+        if matches!(id, device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) { return ranking_metrics().into_iter().filter(|m| *m != Metric::Power).collect(); }
         if device_graph::power_section(id) {
             let mut metrics = vec![Metric::HomePower, Metric::HomeEnergy];
             if crate::energy::has_input_device(&self.settings) {
@@ -506,11 +506,19 @@ impl AppModel {
         use chrono::Datelike;
         if config.kind == Kind::Ranking {
             let metric = config.metrics[0];
-            let mut ranking: Vec<_> = self.live.entries.iter().filter_map(|e| {
-                let v = ranking_value(e, metric)?;
+            let ranked_value = |name: String, entry: &super::environment::TemperatureEntry| {
+                let v = ranking_value(entry, metric)?;
                 let v = if metric == Metric::Temperature { temperature_in_unit(v, &self.settings.temperature_unit) } else { v };
-                Some((e.name.clone(), v.to_bits()))
-            }).collect();
+                Some((name, v.to_bits()))
+            };
+            let mut ranking: Vec<_> = if id == device_graph::ROOMS_KEY {
+                self.live.groups.iter().filter(|group| metric != Metric::Power || (!group.incomplete_power && !self.startup_power_pending))
+                    .filter_map(|group| ranked_value(if group.name.is_empty() {
+                        crate::i18n::tr(&self.settings.language, "Unassigned").to_owned()
+                    } else { group.name.clone() }, &group.totals)).collect()
+            } else {
+                self.live.entries.iter().filter_map(|entry| ranked_value(entry.name.clone(), entry)).collect()
+            };
             ranking.sort_by(|a,b| f64::from_bits(b.1).total_cmp(&f64::from_bits(a.1)).then_with(|| a.0.cmp(&b.0)));
             return Data { first: 0, daily: false, series: Vec::new(), ranking };
         }
@@ -676,8 +684,8 @@ impl AppModel {
         let labels = metrics.iter().map(|m| tr(m.label()).to_owned()).collect::<Vec<_>>();
         let selected = metrics.iter().position(|&m| m == primary);
         let mut kinds = Kind::ALL.to_vec();
-        if editor.id == device_graph::DEVICES_KEY { kinds.push(Kind::Ranking); }
-        let kind_labels = kinds.iter().map(|kind| tr(kind.label()).to_owned()).collect::<Vec<_>>();
+        if matches!(editor.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) { kinds.push(Kind::Ranking); }
+        let kind_labels = kinds.iter().map(|kind| tr(if *kind == Kind::Ranking && editor.id == device_graph::ROOMS_KEY { "Room ranking" } else { kind.label() }).to_owned()).collect::<Vec<_>>();
         let kind = kinds.iter().position(|&kind| kind == config.kind);
         let mut controls = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill)
             .push(widget::text::caption(tr("Graph value")))
@@ -686,7 +694,7 @@ impl AppModel {
             .push(widget::dropdown::dropdown(kind_labels, kind, move |i| Message::EditDeviceGraph(Edit::Kind(kinds[i]))));
         if config.kind == Kind::Ranking {
             let value = config.ranking_limit.to_string();
-            controls = controls.push(widget::text::caption(tr("Maximum ranked devices")))
+            controls = controls.push(widget::text::caption(tr(if editor.id == device_graph::ROOMS_KEY { "Maximum ranked rooms" } else { "Maximum ranked devices" })))
                 .push(widget::Row::new().spacing(spacing.space_xxs).align_y(Alignment::Center)
                     .push(widget::text_input("0", value)
                         .width(Length::Fixed(56.0))

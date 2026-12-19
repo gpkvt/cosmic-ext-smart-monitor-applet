@@ -672,3 +672,7 @@ device-ranking-explanation = Geräte werden nach ihren aktuell verfügbaren Mess
 
 maximum-ranked-devices = Maximale Anzahl an Geräten
 all-ranked-devices = Unbegrenzt (0)
+
+room-ranking = Raum-Rangliste
+maximum-ranked-rooms = Maximale Anzahl an Räumen
+room-ranking-explanation = Räume werden nach ihren aktuell zusammengefassten Messwerten absteigend sortiert. Unvollständige Leistungswerte werden ausgeschlossen.
