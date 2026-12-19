@@ -41,27 +41,18 @@ impl AppModel {
                 })
                 .unwrap_or_else(|| "—".into());
             let current_date = crate::i18n::system_date(chrono::Local::now().date_naive());
-            let date_row = widget::Row::new()
-                .align_y(cosmic::iced::Alignment::Center)
-                .push(widget::text::caption(current_date))
-                .push(widget::Space::new().width(cosmic::iced::Length::Fill));
             let weather_summary = widget::Row::new()
-                .spacing(spacing.space_s)
+                .spacing(spacing.space_xs)
                 .align_y(cosmic::iced::Alignment::Center)
                 .push(widget::icon::from_name(weather.icon_name()).size(36))
-                .push(
-                    widget::Column::new()
-                        .spacing(spacing.space_xxxs)
-                        .push(widget::text::body(weather.description.clone()))
-                        .push(widget::text::caption(format!(
-                            "{} {}",
-                            crate::i18n::tr(&self.settings.language, "Feels like"),
-                            format_temperature(
-                                weather.feels_like_c,
-                                &self.settings.temperature_unit
-                            )
-                        ))),
-                );
+                .push(widget::Column::new()
+                    .spacing(spacing.space_xxxs)
+                    .push(widget::text::title3(weather.description.clone()))
+                    .push(widget::text::body(format!(
+                        "{} {}",
+                        crate::i18n::tr(&self.settings.language, "Feels like"),
+                        format_temperature(weather.feels_like_c, &self.settings.temperature_unit)
+                    ))));
             // OpenWeatherMap and optional Netatmo measurements share one
             // four-column metric grid with identical text and spacing.
             let mut weather_metric_tiles = vec![
@@ -161,8 +152,12 @@ impl AppModel {
                 let mut location_row = widget::Row::new()
                     .spacing(spacing.space_xs)
                     .align_y(cosmic::iced::Alignment::Center)
-                    .push(widget::text::caption(weather.location_name.clone()))
-                    .push(widget::Space::new().width(cosmic::iced::Length::Fill));
+                    .push(widget::Column::new()
+                        .spacing(spacing.space_xxxs)
+                        .push(widget::text::caption(weather.location_name.clone()))
+                        .push(widget::text::caption(current_date)))
+                    .push(widget::Space::new().width(cosmic::iced::Length::Fill))
+                    .push(weather_summary);
                 if let Some(info) = weather_image_info(&weather.icon_code, &self.settings.language) {
                     location_row = location_row.push(info);
                 }
@@ -170,8 +165,6 @@ impl AppModel {
                     .spacing(spacing.space_s)
                     .width(cosmic::iced::Length::Fill)
                     .push(location_row)
-                    .push(date_row)
-                    .push(weather_summary)
                     .push(weather_metric_grid);
                 weather_section = weather_section
                     .push(weather_background(
