@@ -12,6 +12,13 @@ Follow live power in watts and accumulated energy in watt-hours. See generation 
 
 Compare seven days of energy totals and explore a full year of solar production with a daily heatmap. Rank devices and rooms to identify larger consumers. These views describe monitored devices, not necessarily every load in the building.
 
+<figure class="concept-preview" markdown>
+
+[![Illustrative power graph](assets/concepts/graphs.svg)](assets/concepts/graphs.svg)
+
+<figcaption>Concept preview · example graph with fictional readings.</figcaption>
+</figure>
+
 ## Your own dashboard
 
 Choose readings for the panel and organize the popup around your priorities. Add configurable graphs for supported measurements, compare compatible series, choose graph types and open interactive detail views with hover values and statistics. Recent sensor history covers up to 72 hours; gaps indicate unavailable observations.
@@ -19,6 +26,13 @@ Choose readings for the panel and organize the popup around your priorities. Add
 ## Rooms, devices and environment
 
 Group devices by room, compare available power and environmental readings, and switch supported devices. See indoor and outdoor sensor averages, weather conditions, forecasts and outdoor air pollution. Optional temperature and CO₂ alerts help identify changes without keeping the popup open.
+
+<figure class="concept-preview" markdown>
+
+[![Illustrative room and device controls](assets/concepts/devices.svg)](assets/concepts/devices.svg)
+
+<figcaption>Concept preview · example room and device layout, not an actual screenshot.</figcaption>
+</figure>
 
 ## Monitoring beyond the desktop
 
