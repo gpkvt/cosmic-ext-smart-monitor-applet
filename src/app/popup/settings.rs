@@ -459,7 +459,7 @@ impl AppModel {
                 .add(widget::text::caption(tr("Credentials are used locally; leave empty for older devices."))));
             content = content.section(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
-                    crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Pair by pressing its physical link button, then choose Pair. Hue lights provide on/off state, not measured W or temperature."),
+                    crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature."),
                 ))
                 .push(widget::text::body(crate::i18n::tr(&self.settings.language, "Bridge IP address")))
                 .push(
@@ -517,19 +517,7 @@ impl AppModel {
                                 .on_press(Message::RefreshHueLights),
                         ),
                 )
-                .push(widget::text::caption(
-                    if self.hue_pairing {
-                        "Pairing is active for 30 seconds. Press the physical button on the Hue Bridge now.".to_string()
-                    } else if self.hue_pair_after_discovery {
-                        "Searching for the bridge. Pairing will start automatically when exactly one is found.".to_string()
-                    } else if let Some(error) = &self.hue_error {
-                        format!("Hue Bridge: {error}")
-                    } else if !self.hue_lights.is_empty() {
-                        format!("Hue Bridge paired · {} light(s) found", self.hue_lights.len())
-                    } else {
-                        "Press the physical bridge button, then Pair Hue Bridge. Pairing also waits for button presses after you click.".to_string()
-                    },
-                ))
+                .push(if let Some(error) = &self.hue_error { widget::text::caption(format!("Hue Bridge: {error}")).into() } else { widget::Space::new().height(0).into() })
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Hue's bridge certificate uses a bridge ID instead of its IP. The Hue-only LAN connection skips TLS certificate checks; use a trusted local network."),
                 ))
