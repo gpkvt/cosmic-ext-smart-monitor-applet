@@ -11,11 +11,9 @@ use cosmic::iced::time::{Duration, Instant};
 // Accelerate wheel input while keeping movement smooth across redraws.
 const WHEEL_DISTANCE: f32 = 240.0;
 const PIXEL_SCROLL_MULTIPLIER: f32 = 2.5;
-const SNAP_DISTANCE: f32 = 80.0;
 const WHEEL_EASE_SECONDS: f32 = 0.055;
 const PIXEL_EASE_SECONDS: f32 = 0.025;
 const GESTURE_IDLE: Duration = Duration::from_millis(120);
-const WHEEL_SNAP_HOLD: Duration = Duration::from_millis(60);
 
 // Paths are relative to the native scrollable's content layout. Only real
 // section boundaries are registered, never arbitrary rows of controls.
@@ -104,42 +102,7 @@ impl SmoothWheel<'_> {
         position
     }
 
-    fn snap_target(&self, layout: Layout<'_>, origin: f32, target: f32, maximum: f32, crossed: bool) -> f32 {
-        if self.sections.is_empty() || (target - origin).abs() < 1.0 {
-            return target;
-        }
-        let Some(content) = layout.children().next() else { return target; };
-        let direction = (target - origin).signum();
-        let reference = if crossed { origin } else { target };
-        let mut nearest: Option<f32> = None;
-        let mut consider = |section: Layout<'_>| {
-            let anchor = section.bounds().y - content.bounds().y;
-            if anchor >= 0.0 && anchor <= maximum
-                && (anchor - origin) * direction > 2.0
-                && (if crossed {
-                    (anchor - target) * direction <= SNAP_DISTANCE
-                } else {
-                    (anchor - target).abs() <= SNAP_DISTANCE
-                })
-                && nearest.is_none_or(|old| (anchor - reference).abs() < (old - reference).abs())
-            {
-                nearest = Some(anchor);
-            }
-        };
-        for point in &self.sections {
-            let path = match point {
-                SnapPoint::At(path) | SnapPoint::Children(path) => path,
-            };
-            let Some(section) = path.iter().try_fold(content, |node, &index| node.children().nth(index)) else {
-                continue;
-            };
-            match point {
-                SnapPoint::At(_) => consider(section),
-                SnapPoint::Children(_) => section.children().for_each(&mut consider),
-            }
-        }
-        nearest.unwrap_or(target)
-    }
+
 }
 
 // Preserve native layout, input routing, scrollbars, overlays and accessibility.
@@ -186,7 +149,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
             && (motion.target.is_some() || motion.pixel_gesture.is_some()) {
             let position = self.position(native, layout, renderer, None);
-            if let Some((last_input, origin, raw_target)) = motion.pixel_gesture {
+            if let Some((last_input, _origin, raw_target)) = motion.pixel_gesture {
                 if now.saturating_duration_since(last_input) >= GESTURE_IDLE {
                     let target = raw_target.clamp(0.0, position.maximum);
                     motion.target = Some(target);
