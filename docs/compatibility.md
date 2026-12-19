@@ -20,7 +20,7 @@ Use one integration or combine several. Available readings and controls depend o
 
 ## What you need
 
-The graphical applet requires COSMIC Desktop. Installation is from source using Rust and Cargo, GNU Make and libcosmic's native development dependencies. The optional headless mode does not require COSMIC.
+The graphical applet requires COSMIC Desktop. New releases provide an amd64 Debian package built on Ubuntu 24.04. Other systems can build from source using Rust and Cargo, GNU Make and libcosmic's native development dependencies. The optional headless mode does not require COSMIC.
 
 ## Important limits
 
