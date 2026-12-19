@@ -685,15 +685,18 @@ impl AppModel {
             .push(widget::text::caption(tr("Graph type")))
             .push(widget::dropdown::dropdown(kind_labels, kind, move |i| Message::EditDeviceGraph(Edit::Kind(kinds[i]))));
         if config.kind == Kind::Ranking {
-            let value = if config.ranking_limit == 0 { String::new() } else { config.ranking_limit.to_string() };
+            let value = config.ranking_limit.to_string();
             controls = controls.push(widget::text::caption(tr("Maximum ranked devices")))
-                .push(widget::Row::new().spacing(spacing.space_xs).align_y(Alignment::Center)
-                    .push(widget::button::text("−")
-                        .on_press_maybe((config.ranking_limit > 0).then(|| Message::EditDeviceGraph(Edit::RankingLimit(config.ranking_limit.saturating_sub(1).to_string())))))
-                    .push(widget::text_input(tr("All ranked devices"), value)
+                .push(widget::Row::new().spacing(spacing.space_xxs).align_y(Alignment::Center)
+                    .push(widget::text_input("0", value)
+                        .width(Length::Fixed(56.0))
                         .on_input(|value| Message::EditDeviceGraph(Edit::RankingLimit(value))))
-                    .push(widget::button::text("+")
-                        .on_press_maybe(config.ranking_limit.checked_add(1).map(|limit| Message::EditDeviceGraph(Edit::RankingLimit(limit.to_string()))))));
+                    .push(widget::Column::new().spacing(0)
+                        .push(widget::button::text("+").padding(spacing.space_xxxs)
+                            .on_press_maybe(config.ranking_limit.checked_add(1).map(|limit| Message::EditDeviceGraph(Edit::RankingLimit(limit.to_string())))))
+                        .push(widget::button::text("−").padding(spacing.space_xxxs)
+                            .on_press_maybe((config.ranking_limit > 0).then(|| Message::EditDeviceGraph(Edit::RankingLimit(config.ranking_limit.saturating_sub(1).to_string()))))))
+                    .push(widget::text::caption(tr("All ranked devices"))));
         }
         if config.kind != Kind::Ranking {
         for metric in metrics.into_iter().filter(|&m| m != primary && primary.compatible(m)) {
