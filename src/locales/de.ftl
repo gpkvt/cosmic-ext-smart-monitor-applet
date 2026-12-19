@@ -691,3 +691,5 @@ ranking-pie = Kreis-Rangliste
 ranking-donut = Ring-Rangliste
 ranking-other = Andere
 ranking-share-note = Anteile der verfügbaren Leistungswerte. Übrige Einträge werden als Andere zusammengefasst.
+
+integration-warning-notification = Eine Integration benötigt Aufmerksamkeit. Details unter Einstellungen → Diagnose.
