@@ -12,6 +12,16 @@ use cosmic::prelude::*;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+async fn pair_hue_with_notification(address: String, language: String) -> Result<String, String> {
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = notify_rust::Notification::new()
+            .summary(crate::i18n::tr(&language, "Pair Hue Bridge"))
+            .body(crate::i18n::tr(&language, "Press the physical link button on the Hue Bridge now. Pairing waits for up to 30 seconds."))
+            .show();
+    }).await;
+    crate::hue::pair(address).await
+}
+
 // The native clipboard write has no success result. Read it back after
 // giving the Wayland selection a moment to settle, and retry at most once.
 fn copy_and_check_summary(started: Instant, text: String, retried: bool) -> Task<cosmic::Action<Message>> {
@@ -1687,11 +1697,9 @@ impl AppModel {
                             } else {
                                 self.hue_pairing = true;
                                 self.hue_error = None;
-                                self.hue_discovery_note = Some(
-                                    "Bridge found. Pairing for 30 seconds — press its physical link button now.".into()
-                                );
+                                self.hue_discovery_note = None;
                                 return Task::perform(
-                                    crate::hue::pair(self.settings.hue_bridge_ip.clone()),
+                                    pair_hue_with_notification(self.settings.hue_bridge_ip.clone(), self.settings.language.clone()),
                                     |result| cosmic::Action::App(Message::HueBridgePaired(result)),
                                 );
                             }
@@ -1720,7 +1728,7 @@ impl AppModel {
                 self.settings.hue_bridge_ip = ip.clone();
                 self.hue_error = None;
                 self.hue_discovery_note = Some(format!(
-                    "Using Hue Bridge {ip}. Press its physical link button and select Pair Hue Bridge."
+                    "Using Hue Bridge {ip}."
                 ));
                 self.persist_settings();
             }
@@ -1748,7 +1756,7 @@ impl AppModel {
                         self.hue_pair_after_discovery = true;
                         self.hue_error = None;
                         self.hue_discovery_note = Some(
-                            "Finding a Hue Bridge, then pairing automatically. Press the physical link button now.".into()
+                            "Finding a Hue Bridge, then pairing automatically.".into()
                         );
                         if !self.hue_discovering {
                             self.hue_discovering = true;
@@ -1762,11 +1770,9 @@ impl AppModel {
                 self.hue_pair_after_discovery = false;
                 self.hue_pairing = true;
                 self.hue_error = None;
-                self.hue_discovery_note = Some(
-                    "Pairing for up to 30 seconds. Press the physical link button on the Hue Bridge now.".into()
-                );
+                self.hue_discovery_note = None;
                 return Task::perform(
-                    crate::hue::pair(self.settings.hue_bridge_ip.clone()),
+                    pair_hue_with_notification(self.settings.hue_bridge_ip.clone(), self.settings.language.clone()),
                     |result| cosmic::Action::App(Message::HueBridgePaired(result)),
                 );
             }
