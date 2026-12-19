@@ -671,3 +671,7 @@ device-ranking-explanation = Devices are ranked by their current available readi
 
 maximum-ranked-devices = Maximum ranked devices
 all-ranked-devices = Unlimited (0)
+
+room-ranking = Room ranking
+maximum-ranked-rooms = Maximum ranked rooms
+room-ranking-explanation = Rooms are ranked by current aggregated readings, highest first. Incomplete power totals are excluded.
