@@ -24,7 +24,7 @@ use crate::device::DeviceId;
 use crate::energy::has_input_device;
 use crate::fritz::{
     FritzBoxSystemInfo, FritzDevice, FritzFetchResult, FritzInternetBandwidth, FritzReading,
-    FritzSettings, fetch_fritz_data,
+    FritzSettings,
 };
 use crate::hue::{HueLight, HueSensor, HueSnapshot};
 use crate::netatmo::{NetatmoSensor, NetatmoSnapshot};
