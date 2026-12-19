@@ -72,12 +72,14 @@ impl Metric {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Kind { #[default] Line, Bar, Area, Gauge, Number, Ranking, Dot, Step, Pie, Donut }
+pub enum Kind { #[default] Line, Bar, Area, Gauge, Number, Ranking, Dot, Step, Pie, Donut, RankingPie, RankingDonut }
 
 impl Kind {
+    pub fn ranking(self) -> bool { matches!(self, Self::Ranking | Self::RankingPie | Self::RankingDonut) }
+    pub fn ranking_share(self) -> bool { matches!(self, Self::RankingPie | Self::RankingDonut) }
     pub const ALL: [Self; 9] = [Self::Line, Self::Bar, Self::Area, Self::Gauge, Self::Number, Self::Dot, Self::Step, Self::Pie, Self::Donut];
     pub fn label(self) -> &'static str {
-        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number", Self::Ranking => "Device ranking", Self::Dot => "Dot", Self::Step => "Step", Self::Pie => "Pie chart", Self::Donut => "Donut chart" }
+        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number", Self::Ranking => "Device ranking", Self::Dot => "Dot", Self::Step => "Step", Self::Pie => "Pie chart", Self::Donut => "Donut chart", Self::RankingPie => "Pie ranking", Self::RankingDonut => "Donut ranking" }
     }
 }
 
@@ -104,7 +106,8 @@ impl DeviceGraph {
         let Some(first) = self.metrics.first().copied() else { return false; };
         let mut seen = std::collections::HashSet::new();
         self.metrics.retain(|metric| first.compatible(*metric) && seen.insert(*metric));
-        if self.kind == Kind::Ranking { self.metrics.truncate(1); self.long_range = false; }
+        if self.kind.ranking_share() { self.metrics = vec![Metric::Power]; }
+        if self.kind.ranking() { self.metrics.truncate(1); self.long_range = false; }
         self.stacked &= Metric::stackable(&self.metrics) && matches!(self.kind, Kind::Area | Kind::Bar);
         true
     }
