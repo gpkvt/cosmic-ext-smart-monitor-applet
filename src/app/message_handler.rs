@@ -118,7 +118,17 @@ impl AppModel {
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         let was_wide = self.device_graph_editor.is_some() || self.daily_graph.is_some();
         let previous_popup = self.popup;
+        let previous_errors = [self.error.is_some(), self.weather_error.is_some(), self.weather_forecast_error.is_some(), self.hue_error.is_some(), self.hue_sensor_warning.is_some(), self.netatmo_error.is_some(), self.blink_error.is_some()];
         let task = self.handle_message_inner(message);
+        let errors = [("FRITZ!Box / Tasmota", self.error.is_some()), ("OpenWeatherMap", self.weather_error.is_some()), ("Open-Meteo", self.weather_forecast_error.is_some()), ("Philips Hue", self.hue_error.is_some()), ("Philips Hue sensors", self.hue_sensor_warning.is_some()), ("Netatmo", self.netatmo_error.is_some()), ("Blink", self.blink_error.is_some())];
+        for ((source, failed), was_failed) in errors.into_iter().zip(previous_errors) {
+            if failed && !was_failed && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("integration:{source}"), Instant::now()) {
+                let body = crate::i18n::tr(&self.settings.language, "An integration needs attention. See Settings → Diagnostics for details.").to_owned();
+                tokio::task::spawn_blocking(move || {
+                    let _ = notify_rust::Notification::new().summary(source).body(&body).show();
+                });
+            }
+        }
         let wide = self.device_graph_editor.is_some() || self.daily_graph.is_some();
         if was_wide != wide && previous_popup == self.popup {
             if let (Some(old), Some(main)) = (self.popup, self.core.main_window_id()) {

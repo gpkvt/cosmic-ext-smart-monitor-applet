@@ -517,7 +517,6 @@ impl AppModel {
                                 .on_press(Message::RefreshHueLights),
                         ),
                 )
-                .push(if let Some(error) = &self.hue_error { widget::text::caption(format!("Hue Bridge: {error}")).into() } else { widget::Space::new().height(0).into() })
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Hue's bridge certificate uses a bridge ID instead of its IP. The Hue-only LAN connection skips TLS certificate checks; use a trusted local network."),
                 ))
@@ -550,8 +549,8 @@ impl AppModel {
                 } else {
                     crate::i18n::tr(&self.settings.language, "Connect / Refresh Netatmo")
                 }).on_press(Message::RefreshNetatmo))
-                .push(widget::text::caption(if let Some(error) = &self.netatmo_error {
-                    format!("Netatmo: {error}")
+                .push(widget::text::caption(if self.netatmo_error.is_some() {
+                    tr("Not available").to_owned()
                 } else if self.netatmo_loading {
                     "Contacting Netatmo's OAuth and Weather Station API…".to_owned()
                 } else {
@@ -568,8 +567,8 @@ impl AppModel {
             if self.settings.blink_enabled {
                 let status = if self.blink_loading {
                     tr("Loading Blink devices…").to_owned()
-                } else if let Some(error) = &self.blink_error {
-                    format!("{} · {error}", tr("Blink connection failed"))
+                } else if self.blink_error.is_some() {
+                    tr("Blink connection failed").to_owned()
                 } else if self.blink_up {
                     format!("{}: {}", tr("Devices"), self.blink_cameras.len())
                 } else { tr("Not configured").to_owned() };
@@ -1111,10 +1110,7 @@ impl AppModel {
             }
             if !self.settings.hue_bridge_ip.trim().is_empty() {
                 content = content.push(widget::divider::horizontal::default());
-                if let Some(error) = &self.hue_error {
-                    content =
-                        content.push(widget::text::caption(format!("Hue Bridge: {error}")));
-                } else if self.hue_lights.is_empty() && self.hue_sensors.is_empty() {
+                if self.hue_error.is_none() && self.hue_lights.is_empty() && self.hue_sensors.is_empty() {
                     content = content.push(widget::text::caption(
                         if self.hue_loading {
                             crate::i18n::tr(&self.settings.language, "Loading Hue devices from the bridge…")
@@ -1122,9 +1118,6 @@ impl AppModel {
                             crate::i18n::tr(&self.settings.language, "No Hue devices discovered. Pair the bridge in Connection and scan again.")
                         },
                     ));
-                }
-                if let Some(warning) = &self.hue_sensor_warning {
-                    content = content.push(widget::text::caption(warning.clone()));
                 }
                 content = content.push(action_button(
                     "view-refresh-symbolic",

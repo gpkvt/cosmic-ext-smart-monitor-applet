@@ -690,3 +690,5 @@ ranking-pie = Pie ranking
 ranking-donut = Donut ranking
 ranking-other = Other
 ranking-share-note = Shares of available ranked power readings. Remaining entries are combined as Other.
+
+integration-warning-notification = An integration needs attention. See Settings → Diagnostics for details.
