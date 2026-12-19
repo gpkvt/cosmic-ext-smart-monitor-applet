@@ -492,7 +492,18 @@ impl AppModel {
                     .on_scroll(|_| Message::LightControlsBusy),
             ));
         }
-        let popup_content: Element<'_, Message> = stack.into();
+        let popup_content: Element<'_, Message> = if self.device_graph_editor.is_some() || self.daily_graph.is_some() {
+            widget::container(stack)
+                .width(cosmic::iced::Length::Fill)
+                .height(cosmic::iced::Length::Fill)
+                .style(|theme| {
+                    let background: cosmic::iced::Color = theme.cosmic().bg_color().into();
+                    widget::container::Style::default().background(cosmic::iced::Color { a: 0.96, ..background })
+                })
+                .into()
+        } else {
+            stack.into()
+        };
         self.core
             .applet
             .popup_container(
