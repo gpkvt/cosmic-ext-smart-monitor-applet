@@ -103,13 +103,13 @@ impl Data {
 
     fn count(&self) -> usize { self.series.first().map_or(0, |s| s.samples.len()) }
 
-    fn timestamp(&self, index: usize, short: bool) -> String {
+    fn timestamp(&self, index: usize, short: bool, axis: bool) -> String {
         if self.daily {
             chrono::NaiveDate::from_num_days_from_ce_opt((self.first + index as i64) as i32)
                 .map(|date| date.format(if short { "%d" } else { "%d.%m.%Y" }).to_string()).unwrap_or_default()
         } else {
             Local.timestamp_opt((self.first + (index * self.stride) as i64) * 300, 0).single()
-                .map(|date| date.format(if short && self.count() * self.stride > 288 { "%d.%m." } else if short { "%H:%M" } else { "%d.%m. %H:%M" }).to_string()).unwrap_or_default()
+                .map(|date| date.format(if axis && self.count().saturating_sub(1) * self.stride <= 288 { "%H:%M" } else if short { "%d.%m." } else { "%d.%m. %H:%M" }).to_string()).unwrap_or_default()
         }
     }
 
@@ -264,7 +264,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let panel = canvas::Path::rounded_rectangle(Point::new(left, 0.0), Size::new(width, height), 4.0.into());
         frame.fill(&panel, Color { a: 1.0, ..bg });
         frame.stroke(&panel, canvas::Stroke::default().with_color(Color { a: 0.4, ..fg }));
-        frame.fill_text(canvas::Text { content: self.data.timestamp(index, false), position: Point::new(left + 6.0, 4.0),
+        frame.fill_text(canvas::Text { content: self.data.timestamp(index, false, false), position: Point::new(left + 6.0, 4.0),
             size: Pixels(12.0), color: fg, max_width: (width - 12.0).max(1.0), ..Default::default() });
         for (i, series) in self.data.series.iter().enumerate() {
             let y = 21.0 + 17.0 * i as f32;
@@ -397,7 +397,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
     let mut times = widget::Row::new().width(Length::Fill);
     for tick in 0..=if large { 4 } else { 2 } {
         let index = tick * data.count().saturating_sub(1) / if large { 4 } else { 2 };
-        times = times.push(widget::text::caption(data.timestamp(index, !large)).width(Length::Fill).align_x(Alignment::Center));
+        times = times.push(widget::text::caption(data.timestamp(index, !large, true)).width(Length::Fill).align_x(Alignment::Center));
     }
     widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(image).push(times)).into()
