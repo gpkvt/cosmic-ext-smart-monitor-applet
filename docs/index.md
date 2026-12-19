@@ -15,7 +15,7 @@ hide:
 See what your home consumes, what your solar panels generate and how your indoor environment changes — without leaving your desktop.
 
 [Discover features](features.md){ .md-button .md-button--primary }
-[Get the applet](installation.md){ .md-button }
+[Download / install](installation.md){ .md-button }
 
 </div>
 
@@ -90,8 +90,8 @@ Combine supported temperature, humidity, CO₂, light and other environmental se
 
 COSMIC SmartEnergy Monitor is a free, independent community project, written in Rust for COSMIC Desktop.
 
-[Install from source](installation.md){ .md-button .md-button--primary }
-[GitHub repository](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet){ .md-button }
+[Download / install](installation.md){ .md-button .md-button--primary }
+[GitHub Releases](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/releases){ .md-button }
 
 ## License and trademarks
 
