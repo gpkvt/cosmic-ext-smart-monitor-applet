@@ -1,6 +1,7 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Graphs", "graph-section-title"),
     ("An integration needs attention. See Settings → Diagnostics for details.", "integration-warning-notification"),
     ("Apparent outdoor temperature reported by the weather provider.", "section-graph-5"),
     ("Visibility reported by the weather provider in kilometers.", "section-graph-4"),
