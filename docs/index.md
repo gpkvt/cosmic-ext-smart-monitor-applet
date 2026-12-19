@@ -19,6 +19,13 @@ See what your home consumes, what your solar panels generate and how your indoor
 
 </div>
 
+<figure class="concept-preview" markdown>
+
+[![Illustrative energy overview](assets/concepts/overview.svg)](assets/concepts/overview.svg)
+
+<figcaption>Concept preview · illustrative interface and sample values, not an actual screenshot.</figcaption>
+</figure>
+
 <div class="product-facts" markdown>
 
 - **Live** power and sensor readings
