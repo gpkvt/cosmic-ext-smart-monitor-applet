@@ -2624,7 +2624,7 @@ impl AppModel {
                 settings.positioner.size =
                     Some((720, max_height.ceil().clamp(1.0, u32::MAX as f32) as u32));
                 settings.positioner.size_limits = Limits::NONE
-                    .max_width(720.0)
+                    .max_width(1440.0)
                     .min_width(720.0)
                     .max_height(max_height);
                 // libcosmic defaults to slide/flip only (bits 0..3). ResizeY
@@ -2632,7 +2632,7 @@ impl AppModel {
                 // the compositor's usable popup rectangle. This lets Wayland
                 // fit the menu to the actual available space rather than
                 // guessing the dock's height from its configuration.
-                settings.positioner.constraint_adjustment |= 1 << 5;
+                settings.positioner.constraint_adjustment |= (1 << 4) | (1 << 5);
                 // XDG popup grabs let the compositor dismiss the menu on
                 // an actual pointer click outside its surface. Panel hover
                 // is deliberately not an opening/closing event.
