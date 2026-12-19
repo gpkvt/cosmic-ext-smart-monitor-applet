@@ -671,4 +671,4 @@ device-ranking = Geräte-Rangliste
 device-ranking-explanation = Geräte werden nach ihren aktuell verfügbaren Messwerten absteigend sortiert.
 
 maximum-ranked-devices = Maximale Anzahl an Geräten
-all-ranked-devices = Alle Geräte
+all-ranked-devices = Unbegrenzt (0)
