@@ -675,3 +675,12 @@ all-ranked-devices = Unlimited (0)
 room-ranking = Room ranking
 maximum-ranked-rooms = Maximum ranked rooms
 room-ranking-explanation = Rooms are ranked by current aggregated readings, highest first. Incomplete power totals are excluded.
+
+device-graph-dot = Dot
+device-graph-step = Step
+device-graph-pie = Pie chart
+device-graph-donut = Donut chart
+device-graph-dot-note = Dots show individual historical samples.
+device-graph-step-note = Steps show changes between adjacent samples.
+device-graph-share-note = Shares show current complementary measurements.
+device-graph-share-empty = Select complementary measurements with available nonnegative values.

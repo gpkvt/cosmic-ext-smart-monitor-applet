@@ -201,7 +201,9 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
                     let top = self.y(value + base, height);
                     let bottom = self.y(base, height).clamp(2.0, (height - 2.0).max(2.0));
                     let point = Point::new(x, top);
-                    if self.config.kind == Kind::Bar {
+                    if self.config.kind == Kind::Dot {
+                        frame.fill(&canvas::Path::circle(point, 2.0), tint);
+                    } else if self.config.kind == Kind::Bar {
                         let group = if self.config.stacked { 1.0 } else { self.data.series.len() as f32 };
                         let bar = step * 0.85 / group;
                         let offset = if self.config.stacked { 0.0 } else { bar * (s as f32 - (group - 1.0) / 2.0) };
@@ -214,7 +216,13 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
                             });
                             frame.fill(&path, Color { a: if self.config.stacked { 0.65 } else { 0.28 }, ..tint });
                         }
-                        frame.stroke(&canvas::Path::line(last, point), canvas::Stroke::default().with_color(tint).with_width(1.5));
+                        if self.config.kind == Kind::Step {
+                            let corner = Point::new(point.x, last.y);
+                            frame.stroke(&canvas::Path::line(last, corner), canvas::Stroke::default().with_color(tint).with_width(1.5));
+                            frame.stroke(&canvas::Path::line(corner, point), canvas::Stroke::default().with_color(tint).with_width(1.5));
+                        } else {
+                            frame.stroke(&canvas::Path::line(last, point), canvas::Stroke::default().with_color(tint).with_width(1.5));
+                        }
                     } else {
                         frame.fill(&canvas::Path::circle(point, 1.8), tint);
                     }
@@ -249,7 +257,59 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
     }
 }
 
+struct SharePlot {
+    values: Vec<f64>,
+    donut: bool,
+}
+
+impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for SharePlot {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &cosmic::Renderer, _: &cosmic::Theme,
+        bounds: Rectangle, _: mouse::Cursor) -> Vec<canvas::Geometry<cosmic::Renderer>> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let center = Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let radius = (bounds.width.min(bounds.height) / 2.0 - 2.0).max(0.0);
+        let inner = if self.donut { radius * 0.58 } else { 0.0 };
+        let total: f64 = self.values.iter().sum();
+        let mut start = -std::f64::consts::FRAC_PI_2;
+        for (i, value) in self.values.iter().enumerate() {
+            if *value <= 0.0 { continue; }
+            let sweep = value / total * std::f64::consts::TAU;
+            let steps = ((sweep * 32.0).ceil() as usize).max(1);
+            let at = |angle: f64, r: f32| Point::new(center.x + r * angle.cos() as f32, center.y + r * angle.sin() as f32);
+            let path = canvas::Path::new(|p| {
+                p.move_to(at(start, radius));
+                for j in 1..=steps { p.line_to(at(start + sweep * j as f64 / steps as f64, radius)); }
+                for j in (0..=steps).rev() { p.line_to(at(start + sweep * j as f64 / steps as f64, inner)); }
+                p.close();
+            });
+            frame.fill(&path, color(i));
+            start += sweep;
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+    let values = data.series.iter().map(|s| s.current.filter(|v| v.is_finite() && *v >= 0.0)).collect::<Option<Vec<_>>>();
+    let Some(values) = values.filter(|v| Metric::stackable(&config.metrics) && v.iter().sum::<f64>().is_finite() && v.iter().sum::<f64>() > 0.0) else {
+        return widget::text::caption(crate::i18n::tr(language, "Select complementary measurements with available nonnegative values.")).into();
+    };
+    let total: f64 = values.iter().sum();
+    let mut column = widget::Column::new().spacing(4).width(Length::Fill)
+        .push(widget::Canvas::new(SharePlot { values: values.clone(), donut: config.kind == Kind::Donut })
+            .width(Length::Fill).height(if large { 220 } else { 92 }));
+    for (i, series) in data.series.iter().enumerate() {
+        column = column.push(widget::text::caption(format!("{}: {} ({:.1}%)",
+            crate::i18n::tr(language, series.metric.label()),
+            label(series.metric, series.current, unit, language, series.estimated), values[i] / total * 100.0)));
+    }
+    column.into()
+}
+
 fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+    if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }
     if config.kind == Kind::Ranking { return ranking_chart(data, config, language, unit, large); }
     let height = if large { 260 } else { 92 };
     let (low, high) = data.bounds(config);
@@ -335,6 +395,9 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
     }
     let kind = match config.kind {
         Kind::Ranking => "Devices are ranked by their current available readings, highest first.",
+        Kind::Dot => "Dots show individual historical samples.",
+        Kind::Step => "Steps show changes between adjacent samples.",
+        Kind::Pie | Kind::Donut => "Shares show current complementary measurements.",
         Kind::Line => "The line connects available historical samples to show changes over time.",
         Kind::Bar => "Each bar represents the value of one time interval. Multiple selected measurements are displayed side by side unless stacking is enabled.",
         Kind::Area => "The area below the plotted values emphasizes their development over time.",
@@ -715,7 +778,7 @@ impl AppModel {
             controls = controls.push(widget::checkbox(config.stacked).label(tr("Stack values"))
                 .on_toggle(|checked| Message::EditDeviceGraph(Edit::Stacked(checked))));
         }
-        if !data.daily {
+        if !data.daily && !matches!(config.kind, Kind::Pie | Kind::Donut) {
             let mut range = widget::Row::new().spacing(spacing.space_xs);
             for (label, long) in [("24h", false), ("72h", true)] {
                 range = range.push(widget::button::text(label)
