@@ -762,7 +762,7 @@ impl AppModel {
         let section = format!("graphs:{id}");
         let collapsed = self.settings.collapsed_menu_sections.contains(&section);
         let heading = super::widgets::popup_section_heading(
-            widget::Row::new().push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Graphs").to_owned()).width(Length::Fill)),
+            widget::Row::new().push(widget::text::body(crate::i18n::tr(&self.settings.language, "Graphs").to_owned()).width(Length::Fill)),
             collapsed,
             Message::ToggleMenuSection(section),
         );
