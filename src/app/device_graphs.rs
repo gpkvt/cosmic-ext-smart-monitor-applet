@@ -713,16 +713,22 @@ impl AppModel {
                 self.settings.expanded_devices.insert(id.clone());
             }
             self.device_graph_editor = Some(Editor { id, index, config });
+            if index.is_none() { self.save_device_graph(); }
         }
     }
 
     pub(super) fn save_device_graph(&mut self) {
-        let Some(mut editor) = self.device_graph_editor.take() else { return; };
+        let Some(editor) = self.device_graph_editor.as_mut() else { return; };
         if !editor.config.normalize() { return; }
-        let graphs = self.settings.device_graphs.entry(editor.id).or_default();
+        let graphs = self.settings.device_graphs.entry(editor.id.clone()).or_default();
         if let Some(index) = editor.index {
-            if let Some(graph) = graphs.get_mut(index) { *graph = editor.config; }
-        } else { graphs.push(editor.config); }
+            let Some(graph) = graphs.get_mut(index) else { return; };
+            if *graph == editor.config { return; }
+            *graph = editor.config.clone();
+        } else {
+            editor.index = Some(graphs.len());
+            graphs.push(editor.config.clone());
+        }
         self.schedule_settings_save();
     }
 
@@ -867,11 +873,8 @@ impl AppModel {
             }
             content = content.push(stats);
         }
-        let mut actions = widget::Row::new().spacing(spacing.space_s).align_y(Alignment::Center)
-            .push(widget::button::suggested(tr("Save")).on_press(Message::SaveDeviceGraph));
-        if editor.index.is_some() {
-            actions = actions.push(widget::button::destructive(tr("Delete graph")).on_press(Message::DeleteDeviceGraph));
-        }
+        let actions = widget::Row::new().spacing(spacing.space_s).align_y(Alignment::Center)
+            .push(widget::button::destructive(tr("Delete graph")).on_press(Message::DeleteDeviceGraph));
         content.push(widget::divider::horizontal::default()).push(controls).push(actions)
             .push(widget::divider::horizontal::default())
             .push(graph_explanation(&editor.id, config, &data, language))
