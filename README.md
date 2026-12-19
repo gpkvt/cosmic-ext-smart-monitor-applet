@@ -6,6 +6,8 @@ Supports FRITZ!Box Smart Home, Tasmota, TP-Link Kasa, Philips Hue, Blink, Netatm
 
 ## Install
 
+Download an amd64 Debian package when available from [GitHub Releases](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/releases), or build from source as described below. See the [installation guide](docs/installation.md) for package installation and upgrades.
+
 Requires Rust/Cargo (Rust 2024 edition), GNU Make, libcosmic's native development dependencies and COSMIC Desktop for the graphical applet.
 
 ```bash

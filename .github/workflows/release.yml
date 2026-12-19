@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   release:
-    name: Publish source release
+    name: Build and publish release
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -37,6 +37,11 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkgconf libexpat1-dev libfontconfig-dev libfreetype-dev libxkbcommon-dev libwayland-dev libudev-dev libdbus-1-dev libgbm-dev libclang-dev dpkg-dev
+
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
@@ -51,6 +56,13 @@ jobs:
             echo "::error::Release v$version already exists"
             exit 1
           fi
+
+      - name: Build Debian package
+        run: |
+          cargo build --release --locked
+          bash packaging/build-deb.sh
+          cd dist
+          sha256sum *.deb > SHA256SUMS
 
       - name: Publish version, tag and release
         shell: bash
@@ -84,16 +96,16 @@ jobs:
           body = "\n".join(notes).strip()
           if not body:
               print(f"::warning::No release notes for {tag}; publishing without a changelog entry", file=sys.stderr)
-              body = f"Source release {tag}. No version-specific changelog entry is available."
+              body = f"Release {tag}. No version-specific changelog entry is available."
           print(body)
           PY
           git commit -m "chore(release): $TAG"
           git tag -a "$TAG" -m "COSMIC SmartEnergy Monitor $TAG"
-          # Push the version and tag together together.
+          # Push the version and tag together.
           git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG:refs/tags/$TAG"
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --verify-tag --title "$TAG" \
-              --notes-file "$RUNNER_TEMP/release-notes.md"
+              --notes-file "$RUNNER_TEMP/release-notes.md" dist/*.deb dist/SHA256SUMS
           fi
           gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
