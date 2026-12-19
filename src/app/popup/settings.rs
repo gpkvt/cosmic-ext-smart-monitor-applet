@@ -7,7 +7,7 @@ use super::super::lifecycle::inactive_saved_device_ids;
 use crate::device::DeviceId;
 use crate::energy::has_input_device;
 use cosmic::widget;
-use super::scroll::{SectionColumn, SnapPoint};
+use super::scroll::SectionColumn;
 
 impl AppModel {
     fn temperature_location_button(&self, id: &str) -> cosmic::Element<'static, Message> {
@@ -21,7 +21,7 @@ impl AppModel {
         ).into()
     }
 
-    pub(super) fn settings_content(&self) -> (cosmic::Element<'_, Message>, Vec<SnapPoint>) {
+    pub(super) fn settings_content(&self) -> cosmic::Element<'_, Message> {
         let has_input_device = has_input_device(&self.settings);
         let spacing = cosmic::theme::spacing();
         let mut content = SectionColumn::default();
@@ -167,7 +167,7 @@ impl AppModel {
                 for (title, section) in sections {
                     category = category.add(settings_section_header(title, section, &self.settings.language));
                 }
-                content = content.section(category);
+                content = content.push(category);
             }
         }
 
@@ -184,7 +184,7 @@ impl AppModel {
             let selected_language = language_options
                 .iter()
                 .position(|(_, code)| *code == self.settings.language);
-            content = content.section(widget::settings::section().add(
+            content = content.push(widget::settings::section().add(
                 widget::settings::item::builder(crate::i18n::tr(&self.settings.language, "Interface language"))
                     .description(crate::i18n::tr(&self.settings.language, "System follows your desktop language. Available languages: English and German."))
                     .control(widget::dropdown::dropdown(language_labels, selected_language,
@@ -193,7 +193,7 @@ impl AppModel {
         }
         if self.settings.settings_section == "panel" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
-            content = content.section(widget::settings::section()
+            content = content.push(widget::settings::section()
                 .title(tr("Appearance"))
                 .add(widget::settings::item(tr("TEMPERATURE UNIT"),
                     widget::dropdown::dropdown(vec!["°C".to_owned(), "°F".to_owned()],
@@ -216,7 +216,7 @@ impl AppModel {
                     .description(tr("Display a separate refresh button beside the applet in the panel."))
                     .toggler(self.settings.panel_refresh_button, Message::PanelRefreshButtonChanged)));
             content = content
-                .section(widget::text::title4(tr("Panel items")))
+                .push(widget::text::title4(tr("Panel items")))
                 .push(widget::text::caption(tr("Choose which readings appear in the panel and arrange their order. Changes are saved automatically.")));
             let visible_panel_order: Vec<_> = self
                 .settings
@@ -332,12 +332,12 @@ impl AppModel {
                         ));
                     }
                 }
-                content = content.section(widget::settings::section::with_column(section));
+                content = content.push(widget::settings::section::with_column(section));
             }
         }
 
         if self.settings.settings_section == "notifications" {
-            content = content.section(widget::settings::section().add(
+            content = content.push(widget::settings::section().add(
                 widget::settings::item::builder(crate::i18n::tr(&self.settings.language, "Mute notifications"))
                     .description(crate::i18n::tr(&self.settings.language, "Alerts trigger only on threshold crossings, at most once per 15 minutes per device and alert type."))
                     .toggler(self.settings.notifications_muted, Message::NotificationsMutedChanged)
@@ -345,7 +345,7 @@ impl AppModel {
         }
 
         if self.settings.settings_section == "refresh" {
-            content = content.section(widget::settings::section()
+            content = content.push(widget::settings::section()
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                 .push(widget::text::body(format!(
                     "{} · {}",
@@ -402,7 +402,7 @@ impl AppModel {
 
         if self.settings.settings_section == "weather" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
-            content = content.section(widget::settings::section()
+            content = content.push(widget::settings::section()
                 .add(widget::settings::item::builder(tr("Enable weather"))
                     .toggler(self.settings.weather_enabled, Message::WeatherEnabledChanged))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
@@ -421,7 +421,7 @@ impl AppModel {
 
         if self.settings.settings_section == "connection" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
-            content = content.section(widget::settings::section().title("FRITZ!Box")
+            content = content.push(widget::settings::section().title("FRITZ!Box")
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("FRITZ!Box URL")))
                     .push(widget::text_input(tr("https://fritz.box"), &self.settings.url).on_input(Message::UrlChanged)))
@@ -438,7 +438,7 @@ impl AppModel {
                 .add(widget::settings::item::builder(tr("Allow invalid TLS certificates (FRITZ!Box only)"))
                     .description(tr("Unsafe: disables certificate verification only for FRITZ!Box HTTPS. Prefer a trusted CA certificate. Other integrations have separate TLS policies."))
                     .toggler(self.settings.allow_invalid_certs, Message::AllowInvalidCertsChanged)));
-            content = content.section(widget::settings::section().title(tr("Tasmota devices"))
+            content = content.push(widget::settings::section().title(tr("Tasmota devices"))
                 .add(widget::text::caption(tr("Shared credentials used by all Tasmota devices. These are independent of your FRITZ!Box login.")))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Tasmota username")))
@@ -446,7 +446,7 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Tasmota password")))
                     .push(widget::secure_input(tr("Tasmota password"), &self.settings.tasmota_password, None, true).on_input(Message::TasmotaPasswordChanged))));
-            content = content.section(widget::settings::section().title(tr("Kasa devices"))
+            content = content.push(widget::settings::section().title(tr("Kasa devices"))
                 .add(widget::settings::item::builder(tr("Enable Kasa"))
                     .description(tr("Requires the optional python-kasa backend. Discover devices in Settings → Devices."))
                     .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged))
@@ -457,7 +457,7 @@ impl AppModel {
                     .push(widget::text::body(tr("TP-Link account password")))
                     .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
                 .add(widget::text::caption(tr("Credentials are used locally; leave empty for older devices."))));
-            content = content.section(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
+            content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature."),
                 ))
@@ -521,7 +521,7 @@ impl AppModel {
                     crate::i18n::tr(&self.settings.language, "Hue's bridge certificate uses a bridge ID instead of its IP. The Hue-only LAN connection skips TLS certificate checks; use a trusted local network."),
                 ))
                 ));
-            content = content.section(widget::settings::section().title(tr("Netatmo Weather Stations")).add(widget::Column::new().spacing(spacing.space_xs)
+            content = content.push(widget::settings::section().title(tr("Netatmo Weather Stations")).add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Read-only Netatmo cloud API. Create an application and generate a refresh token with read_station scope at dev.netatmo.com. These credentials are saved locally (owner-only); readings are refreshed every five minutes."),
                 ))
@@ -576,8 +576,8 @@ impl AppModel {
                     .push(widget::button::text(tr("Connect / Refresh Blink")).on_press(Message::RefreshBlink))
                     .push(widget::text::caption(status)));
             }
-            content = content.section(blink);
-            content = content.section(widget::settings::section().title(tr("Prometheus exporter"))
+            content = content.push(blink);
+            content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
                 .add(widget::Column::new().spacing(spacing.space_xs)
@@ -655,7 +655,7 @@ impl AppModel {
                     }));
                 section = section.add(widget::settings::item::builder(label).control(row));
             }
-            content = content.section(section);
+            content = content.push(section);
         }
 
         if self.settings.settings_section == "relationships" {
@@ -696,7 +696,7 @@ impl AppModel {
             }
             content = content
                 .push(widget::text::caption(tr("Select the upstream meter for each child. Only meters with the same input/output role can be linked.")))
-                .section(section);
+                .push(section);
         }
 
         if self.settings.settings_section == "temperatures" {
@@ -723,7 +723,7 @@ impl AppModel {
                 }
                 groups = groups.add(row);
             }
-            content = content.section(groups);
+            content = content.push(groups);
             let mut assignments = widget::settings::section().title(tr("Devices"));
             let devices = self.ordered_group_devices();
             let device_count = devices.len();
@@ -752,7 +752,7 @@ impl AppModel {
                 }
                 assignments = assignments.add(row);
             }
-            content = content.section(assignments);
+            content = content.push(assignments);
         }
 
         if self.settings.settings_section == "device" {
@@ -763,7 +763,7 @@ impl AppModel {
                     .description(tr("For balcony solar: only simultaneous self-consumption reduces estimated grid imports. Surplus is not credited against later consumption."))
                     .toggler(self.settings.solar_uncompensated_export, Message::SolarUncompensatedExportChanged));
             }
-            content = content.section(preferences.add(widget::settings::item::builder(tr("Scan the local subnet"))
+            content = content.push(preferences.add(widget::settings::item::builder(tr("Scan the local subnet"))
                 .description(tr("Also scan the FRITZ!Box /24 network every 15 minutes while Tasmota devices are monitored, and during discovery and recovery."))
                 .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged)));
             content = content.push(action_button(
@@ -862,7 +862,7 @@ impl AppModel {
                                 true,
                             );
                             if !expanded {
-                                content = content.section(surface_card(row.into(), 8));
+                                content = content.push(surface_card(row.into(), 8));
                                 continue;
                             }
                             let normalized_ain =
@@ -911,7 +911,7 @@ impl AppModel {
                                     &self.settings.temperature_unit,
                                 ));
                             }
-                            content = content.section(surface_card(device_row.into(), 8));
+                            content = content.push(surface_card(device_row.into(), 8));
                         }
                         SettingsDeviceEntry::HueLight(light) => {
                             let id = hue_device_id("light", &light.id);
@@ -939,7 +939,7 @@ impl AppModel {
                                 widget::toggler(light.on.unwrap_or(false)).width(cosmic::iced::Length::Shrink).into()
                             };
                             let location = self.temperature_location_button(&id);
-                            content = content.section(hue_settings_card(
+                            content = content.push(hue_settings_card(
                                 id,
                                 light.name.clone(),
                                 visible,
@@ -960,7 +960,7 @@ impl AppModel {
                                 false,
                             );
                             if !expanded {
-                                content = content.section(surface_card(row.into(), 8));
+                                content = content.push(surface_card(row.into(), 8));
                                 continue;
                             }
                             let mut details = widget::Column::new().spacing(spacing.space_xs).push(row)
@@ -970,7 +970,7 @@ impl AppModel {
                             if camera.temperature_c.is_some() || alert.is_some() {
                                 details = details.push(temperature_alert_controls(id, alert, &self.settings.language, &self.settings.temperature_unit));
                             }
-                            content = content.section(surface_card(details.into(), 8));
+                            content = content.push(surface_card(details.into(), 8));
                         }
                         SettingsDeviceEntry::Netatmo(sensor) => {
                             let id = format!("NETATMO:{}", sensor.id);
@@ -983,7 +983,7 @@ impl AppModel {
                                 false,
                             );
                             if !expanded {
-                                content = content.section(surface_card(row.into(), 8));
+                                content = content.push(surface_card(row.into(), 8));
                                 continue;
                             }
                             let mut details = widget::Column::new().spacing(spacing.space_xs).push(row).push(
@@ -1045,7 +1045,7 @@ impl AppModel {
                                     &self.settings.temperature_unit,
                                 ));
                             }
-                            content = content.section(surface_card(details.into(), 8));
+                            content = content.push(surface_card(details.into(), 8));
                         }
                         SettingsDeviceEntry::HueSensor(sensor) => {
                             let id = hue_device_id("sensor", &sensor.id);
@@ -1083,7 +1083,7 @@ impl AppModel {
                             let alert_key = crate::fritz::normalize_ain_for_selection(&id);
                             let thresholds =
                                 self.settings.temperature_alerts.get(&DeviceId::parse(&alert_key)).copied();
-                            content = content.section(hue_settings_card(
+                            content = content.push(hue_settings_card(
                                 id.clone(),
                                 sensor.name.clone(),
                                 visible,
@@ -1154,7 +1154,7 @@ impl AppModel {
                 .push(action_button("view-refresh-symbolic", tr("Reload now"), Message::Refresh));
             for provider in ["FRITZ!Box", "Tasmota", "Kasa"] {
                 if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
-                content = content.section(widget::text::title3(provider));
+                content = content.push(widget::text::title3(provider));
                 let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
                 let missing = self.missing_device_ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
@@ -1204,7 +1204,7 @@ impl AppModel {
                     content = content.push(widget::text::body(device.name.clone())).push(widget::text::caption(detail));
                 }
             }
-            content = content.push(widget::divider::horizontal::default()).section(widget::text::title3("Philips Hue"));
+            content = content.push(widget::divider::horizontal::default()).push(widget::text::title3("Philips Hue"));
             let (detail, ok) = if crate::monitoring::hue_configured(&self.settings) {
                 status(self.hue_loading, self.hue_error.as_deref(), !self.hue_lights.is_empty() || !self.hue_sensors.is_empty())
             } else { (tr("Not configured").to_owned(), None) };
@@ -1238,7 +1238,7 @@ impl AppModel {
                 let detail = if !sensor.reachable { tr("Unreachable").to_owned() } else if values.is_empty() { tr("No device readings available").to_owned() } else { values.join(" · ") };
                 content = content.push(widget::text::body(sensor.name.clone())).push(widget::text::caption(detail));
             }
-            content = content.push(widget::divider::horizontal::default()).section(widget::text::title3("Netatmo"));
+            content = content.push(widget::divider::horizontal::default()).push(widget::text::title3("Netatmo"));
             let available = self.netatmo_sensors.iter().filter(|s| s.reachable && s.diagnostic.is_none()).count();
             let (detail, ok) = if crate::monitoring::netatmo_configured(&self.settings) {
                 if !self.netatmo_loading && self.netatmo_error.is_none() && !self.netatmo_sensors.is_empty() && available < self.netatmo_sensors.len() {
@@ -1271,7 +1271,7 @@ impl AppModel {
                 content = content.push(widget::text::body(sensor.name.clone()))
                     .push(widget::text::caption(if let Some(reason) = reason { reason.clone() } else if values.is_empty() { tr("No device readings available").to_owned() } else { values.join(" · ") }));
             }
-            content = content.push(widget::divider::horizontal::default()).section(widget::text::title3("Blink"));
+            content = content.push(widget::divider::horizontal::default()).push(widget::text::title3("Blink"));
             if self.settings.blink_enabled {
                 let (detail, ok) = status(self.blink_loading, self.blink_error.as_deref(), self.blink_up);
                 content = content.push(diagnostic_status_row(tr("Connection"), detail, ok))
@@ -1279,7 +1279,7 @@ impl AppModel {
             } else {
                 content = content.push(widget::text::caption(tr("Not configured")));
             }
-            content = content.push(widget::divider::horizontal::default()).section(widget::text::title3(tr("Weather")));
+            content = content.push(widget::divider::horizontal::default()).push(widget::text::title3(tr("Weather")));
             if self.settings.weather_enabled {
                 let (detail, ok) = status(self.weather_request_in_flight, self.weather_error.as_deref(), self.weather.is_some());
                 content = content.push(diagnostic_status_row("OpenWeatherMap", detail, ok));
@@ -1289,7 +1289,7 @@ impl AppModel {
             } else {
                 content = content.push(widget::text::caption(tr("Not configured")));
             }
-            content = content.push(widget::divider::horizontal::default()).section(widget::text::title3(tr("Diagnostics")))
+            content = content.push(widget::divider::horizontal::default()).push(widget::text::title3(tr("Diagnostics")))
                 .push(action_button("document-save-symbolic", tr("Write debug.txt"), Message::WriteDebugFile))
                 .push(action_button("preferences-system-notifications-symbolic", tr("Send test notification"), Message::TestNotification));
             if let Some(status) = &self.settings_status {
@@ -1297,7 +1297,7 @@ impl AppModel {
             }
             content = content
                 .push(widget::divider::horizontal::default())
-                .section(diagnostic_section_heading(
+                .push(diagnostic_section_heading(
                     crate::i18n::tr(&self.settings.language, "Application & updates"),
                     crate::i18n::tr(
                         &self.settings.language,
@@ -1370,10 +1370,8 @@ impl AppModel {
 
 
         }
-        let (content, sections) = content.finish();
-        let points = sections.into_iter().map(|index| SnapPoint::At(vec![index])).collect();
-        (content.spacing(spacing.space_s)
+        content.finish().spacing(spacing.space_s)
             .padding(spacing.space_s)
-            .width(cosmic::iced::Length::Fill).into(), points)
+            .width(cosmic::iced::Length::Fill).into()
     }
 }
