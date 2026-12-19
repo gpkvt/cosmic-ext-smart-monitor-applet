@@ -684,3 +684,8 @@ device-graph-dot-note = Dots show individual historical samples.
 device-graph-step-note = Steps show changes between adjacent samples.
 device-graph-share-note = Shares show current complementary measurements.
 device-graph-share-empty = Select complementary measurements with available nonnegative values.
+
+ranking-pie = Pie ranking
+ranking-donut = Donut ranking
+ranking-other = Other
+ranking-share-note = Shares of available ranked power readings. Remaining entries are combined as Other.
