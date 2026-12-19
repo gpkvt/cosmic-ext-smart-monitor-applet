@@ -11,9 +11,10 @@ use cosmic::iced::time::{Duration, Instant};
 // Iced translates one line into 60 logical pixels. Scroll four times
 // that distance, easing the movement over successive redraws.
 const WHEEL_DISTANCE: f32 = 240.0;
-const SNAP_DISTANCE: f32 = 48.0;
+const PIXEL_SCROLL_MULTIPLIER: f32 = 2.5;
+const SNAP_DISTANCE: f32 = 80.0;
 const WHEEL_EASE_SECONDS: f32 = 0.055;
-const PIXEL_EASE_SECONDS: f32 = 0.035;
+const PIXEL_EASE_SECONDS: f32 = 0.025;
 const GESTURE_IDLE: Duration = Duration::from_millis(120);
 const WHEEL_SNAP_HOLD: Duration = Duration::from_millis(60);
 
@@ -76,14 +77,19 @@ struct ScrollPosition {
     offset: f32,
     maximum: f32,
     move_to: Option<f32>,
+    found: bool,
 }
 
 impl widget::Operation for ScrollPosition {
-    fn traverse(&mut self, _operate: &mut dyn FnMut(&mut dyn widget::Operation)) {}
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+        if !self.found { operate(self); }
+    }
 
     fn scrollable(&mut self, _id: Option<&widget::Id>, bounds: Rectangle,
         content_bounds: Rectangle, translation: Vector, state: &mut dyn Scrollable,
     ) {
+        if self.found { return; }
+        self.found = true;
         self.maximum = (content_bounds.height - bounds.height).max(0.0);
         self.offset = translation.y.clamp(0.0, self.maximum);
         if let Some(target) = self.move_to {
@@ -220,7 +226,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                 // Preserve Iced's event routing, including nested controls.
                 self.content.as_widget_mut().update(native, event, layout, cursor, renderer, clipboard, shell, viewport);
                 let after = self.position(native, layout, renderer, None);
-                let delta = -y * if pixels { 1.0 } else { WHEEL_DISTANCE };
+                let delta = -y * if pixels { PIXEL_SCROLL_MULTIPLIER } else { WHEEL_DISTANCE };
                 if (after.offset - before.offset) * delta > 0.0 {
                     let origin = motion.target.filter(|target| (*target - before.offset) * delta > 0.0)
                         .unwrap_or(before.offset);
@@ -232,7 +238,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                             .map_or((before.offset, before.offset), |(_, start, raw)| (start, raw));
                         let raw_target = (raw_origin + delta).clamp(0.0, after.maximum);
                         motion.pixel_gesture = Some((now, gesture_origin, raw_target));
-                        self.snap_target(layout, gesture_origin, raw_target, after.maximum, false)
+                        self.snap_target(layout, origin, raw_target, after.maximum, true)
                     } else {
                         motion.pixel_gesture = None;
                         let held = motion.wheel_snap.is_some_and(|(started, direction)| {
