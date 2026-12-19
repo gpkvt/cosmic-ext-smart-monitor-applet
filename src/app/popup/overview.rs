@@ -999,7 +999,7 @@ impl AppModel {
                                 label, column, sort, cosmic::iced::Length::Fill, column == "name",
                                 Message::SortTable("rooms", column)));
                         }
-                        rows = rows.push(sort_row);
+                        rows = rows.push(widget::container(sort_row).padding([0, spacing.space_s, 0, 0]));
                         for group in groups {
                             let expanded = self.settings.expanded_groups.contains(&group.name);
                             let name = if group.name.is_empty() {
