@@ -86,6 +86,6 @@ Consistency by implementation, not imitation: equivalent UI elements must share 
 
 - Push changes, create a focused pull request and merge it without waiting for CI, subject to repository permissions and required checks.
 - Investigate and fix relevant build, workflow, security and repository errors encountered during the task.
-- Keep end-user documentation concise and accurate. Maintain the offline MkDocs handbook in `docs/` and keep the README focused on installation and documentation entry points. Do not commit generated `site/` output or publish a documentation website. Remove obsolete files, assets, workflows, settings and documentation when removing functionality.
+- Keep end-user documentation concise and accurate. Maintain the offline MkDocs handbook in `docs/` and keep the README focused on installation and documentation entry points. Publish the MkDocs handbook through GitHub Pages using GitHub Actions while preserving offline builds. Do not commit generated `site/` output. Remove obsolete files, assets, workflows, settings and documentation when removing functionality.
 - Do not claim that changes were implemented, merged, compiled or verified unless they actually were.
 - Report implemented changes, merged pull requests, limitations, unverified behavior and any required user actions. Disclose assumptions and material decisions not specified by the maintainer.

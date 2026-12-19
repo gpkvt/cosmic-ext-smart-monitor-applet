@@ -1,6 +1,8 @@
 # COSMIC SmartEnergy Monitor
 
-COSMIC SmartEnergy Monitor is an independent, native [COSMIC](https://system76.com/cosmic) panel applet for monitoring compatible FRITZ!Box Smart Home meters, switches, temperature sensors and thermostats, plus Tasmota power meters, controlling supported devices, and viewing optional Philips Hue, Netatmo and weather data.
+COSMIC SmartEnergy Monitor is an independent, native [COSMIC](https://system76.com/cosmic) panel applet for monitoring compatible FRITZ!Box Smart Home meters, switches, temperature sensors and thermostats, plus Tasmota and TP-Link Kasa devices, controlling supported devices, and viewing optional Philips Hue, Blink, Netatmo and weather data.
+
+[Install the applet](installation.md) · [Configure integrations](integrations.md) · [Source code and releases](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet)
 
 ## Highlights
 
