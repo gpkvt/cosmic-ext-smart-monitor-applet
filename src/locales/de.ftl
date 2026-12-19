@@ -676,3 +676,12 @@ all-ranked-devices = Unbegrenzt (0)
 room-ranking = Raum-Rangliste
 maximum-ranked-rooms = Maximale Anzahl an Räumen
 room-ranking-explanation = Räume werden nach ihren aktuell zusammengefassten Messwerten absteigend sortiert. Unvollständige Leistungswerte werden ausgeschlossen.
+
+device-graph-dot = Punkte
+device-graph-step = Stufen
+device-graph-pie = Kreisdiagramm
+device-graph-donut = Ringdiagramm
+device-graph-dot-note = Punkte zeigen einzelne historische Messwerte.
+device-graph-step-note = Stufen zeigen Änderungen zwischen benachbarten Messwerten.
+device-graph-share-note = Anteile zeigen aktuelle ergänzende Messgrößen.
+device-graph-share-empty = Ergänzende Messgrößen mit verfügbaren nichtnegativen Werten auswählen.
