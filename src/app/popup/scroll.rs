@@ -15,18 +15,10 @@ const WHEEL_EASE_SECONDS: f32 = 0.055;
 const PIXEL_EASE_SECONDS: f32 = 0.025;
 const GESTURE_IDLE: Duration = Duration::from_millis(120);
 
-// Paths are relative to the native scrollable's content layout. Only real
-// section boundaries are registered, never arbitrary rows of controls.
-pub(super) enum SnapPoint {
-    At(Vec<usize>),
-    Children(Vec<usize>),
-}
-
-/// Collect native column children and record section starts as they are built.
+/// Collect native column children for a native Iced column.
 #[derive(Default)]
 pub(super) struct SectionColumn<'a> {
     children: Vec<Element<'a, Message>>,
-    sections: Vec<usize>,
 }
 
 impl<'a> SectionColumn<'a> {
@@ -35,24 +27,18 @@ impl<'a> SectionColumn<'a> {
         self
     }
 
-    pub(super) fn section(mut self, child: impl Into<Element<'a, Message>>) -> Self {
-        self.sections.push(self.children.len());
-        self.push(child)
-    }
-
-    pub(super) fn finish(self) -> (cosmic::widget::Column<'a, Message, Theme, Renderer>, Vec<usize>) {
+    pub(super) fn finish(self) -> cosmic::widget::Column<'a, Message, Theme, Renderer> {
         // Preserve native Column::push sizing; from_vec skips child size hints.
-        (cosmic::widget::Column::with_children(self.children), self.sections)
+        cosmic::widget::Column::with_children(self.children)
     }
 }
 
-pub(super) fn smooth_wheel<'a>(content: impl Into<Element<'a, Message>>, sections: Vec<SnapPoint>, page: String) -> Element<'a, Message> {
-    Element::new(SmoothWheel { content: content.into(), sections, page })
+pub(super) fn smooth_wheel<'a>(content: impl Into<Element<'a, Message>>, page: String) -> Element<'a, Message> {
+    Element::new(SmoothWheel { content: content.into(), page })
 }
 
 struct SmoothWheel<'a> {
     content: Element<'a, Message>,
-    sections: Vec<SnapPoint>,
     page: String,
 }
 

@@ -5,13 +5,11 @@ use super::super::environment::{temperature_unit_label, format_temperature, neta
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
 use crate::energy::{energy_for_calendar_days, has_input_device};
 use cosmic::widget;
-use super::scroll::{SectionColumn, SnapPoint};
+use super::scroll::SectionColumn;
 use std::collections::HashMap;
 
 impl AppModel {
-    pub(super) fn overview_content(&self) -> (cosmic::Element<'_, Message>, Vec<SnapPoint>) {
-        let mut sections = Vec::new();
-        let mut room_sections = Vec::new();
+    pub(super) fn overview_content(&self) -> cosmic::Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         let has_input_device = has_input_device(&self.settings);
         let mut content = SectionColumn::default();
@@ -1008,7 +1006,7 @@ impl AppModel {
                                     enabled.then(|| Message::LightOff(super::super::LightTarget::Room(group.name.clone()))),
                                 ))
                             };
-                            rows = rows.section(graph_section_heading_with_action(
+                            rows = rows.push(graph_section_heading_with_action(
                                 self.device_graph_add_button(&graph_key), heading, !expanded,
                                 Message::ToggleGroup(group.name.clone()), action,
                             ));
@@ -1039,18 +1037,17 @@ impl AppModel {
                                 if let Some(previews) = super::super::daily_graphs::group_previews(
                                     &self.settings, &group.name, &history, today, &temperature,
                                 ) {
-                                    rows = rows.section(widget::container(previews)
+                                    rows = rows.push(widget::container(previews)
                                         .width(cosmic::iced::Length::Fill)
                                         .padding([0, spacing.space_s, 0, 0]));
                                 }
                                 if let Some(previews) = self.device_graph_previews(&graph_key) {
-                                    rows = rows.section(previews);
+                                    rows = rows.push(previews);
                                 }
                             }
                         }
                     }
-                    let (rows, indices) = rows.finish();
-                    room_sections = indices;
+                    let rows = rows.finish();
                     menu_cards.push(("temperatures".into(), rows.spacing(spacing.space_xxs)
                         .width(cosmic::iced::Length::Fill)
                         .padding([spacing.space_xxs, 0, spacing.space_xxs, spacing.space_xxxs]).into()));
@@ -1252,7 +1249,6 @@ impl AppModel {
                 if key.starts_with("2-") {
                     if !device_section_started {
                         let collapsed = self.settings.collapsed_menu_sections.contains("devices");
-                        sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
                         device_cards.push(graph_section_heading(
                             self.device_graph_add_button(crate::device_graph::DEVICES_KEY),
                             widget::Row::new()
@@ -1279,7 +1275,6 @@ impl AppModel {
                     if !self.settings.collapsed_menu_sections.contains("devices") {
                         if key.starts_with("2-inactive-") && !inactive_section_started {
                             device_cards.push(widget::divider::horizontal::default().into());
-                            sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
                             device_cards.push(
                                     widget::Row::new()
                                         .spacing(spacing.space_xs)
@@ -1304,7 +1299,6 @@ impl AppModel {
                             inactive_section_started = true;
                         }
                         if key != "2-hue-bridge-placeholder" {
-                            sections.push(SnapPoint::At(vec![0, 0, device_cards.len()]));
                         }
                         device_cards.push(card);
                     }
@@ -1312,20 +1306,14 @@ impl AppModel {
                 }
                 if key.starts_with("3-") || key.starts_with("4-") || key.starts_with("5-") {
                     // Daily energy contains independently ordered graph/table rows.
-                    let index = device_cards.len();
-                    sections.push(SnapPoint::At(vec![0, 0, index]));
                     if key == "5-history" && !self.settings.collapsed_menu_sections.contains("daily-energy-history") {
-                        sections.push(SnapPoint::Children(vec![0, 0, index, 1, 0]));
                     }
                     device_cards.push(card);
                     continue;
                 }
                 // Weather owns its disclosure header and forecast controls.
                 if key == "1-weather" {
-                    let index = device_cards.len();
-                    sections.push(SnapPoint::At(vec![0, 0, index]));
                     if self.weather.is_some() && !self.settings.collapsed_menu_sections.contains("weather-details") {
-                        sections.push(SnapPoint::At(vec![0, 0, index, 2]));
                     }
                     device_cards.push(card);
                     continue;
@@ -1415,10 +1403,7 @@ impl AppModel {
                         if let Some(graphs) = self.device_graph_previews(graph_key) { section_column = section_column.push(graphs); }
                     }
                 }
-                let index = device_cards.len();
-                sections.push(SnapPoint::At(vec![0, 0, index]));
                 if key == "temperatures" && !collapsed {
-                    sections.extend(room_sections.iter().map(|&row| SnapPoint::At(vec![0, 0, index, 1, row])));
                 }
                 device_cards.push(section_column.into());
             }
@@ -1498,11 +1483,9 @@ impl AppModel {
         }
 
         if let Some(weather_card) = weather_menu_card.take() {
-            content = content.section(weather_card);
+            content = content.push(weather_card);
         }
 
-        let (content, indices) = content.finish();
-        sections.extend(indices.into_iter().map(|index| SnapPoint::At(vec![index])));
-        (content.spacing(spacing.space_s).width(cosmic::iced::Length::Fill).into(), sections)
+        content.finish().spacing(spacing.space_s).width(cosmic::iced::Length::Fill).into()
     }
 }
