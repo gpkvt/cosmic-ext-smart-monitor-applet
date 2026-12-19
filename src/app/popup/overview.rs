@@ -152,12 +152,12 @@ impl AppModel {
                 let mut location_row = widget::Row::new()
                     .spacing(spacing.space_xs)
                     .align_y(cosmic::iced::Alignment::Center)
+                    .push(weather_summary)
+                    .push(widget::Space::new().width(cosmic::iced::Length::Fill))
                     .push(widget::Column::new()
                         .spacing(spacing.space_xxxs)
                         .push(widget::text::caption(weather.location_name.clone()))
-                        .push(widget::text::caption(current_date)))
-                    .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-                    .push(weather_summary);
+                        .push(widget::text::caption(current_date)));
                 if let Some(info) = weather_image_info(&weather.icon_code, &self.settings.language) {
                     location_row = location_row.push(info);
                 }
