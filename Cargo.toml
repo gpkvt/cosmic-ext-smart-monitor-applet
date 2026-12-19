@@ -1,6 +1,6 @@
 [package]
 name = "cosmic-smartenergy-monitor"
-version = "0.22.9"
+version = "0.22.10"
 edition = "2024"
 description = "COSMIC panel applet for power, energy and environmental monitoring"
 license = "MIT"
