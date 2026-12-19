@@ -328,7 +328,6 @@ pub enum Message {
     ToggleDeviceDetails(String),
     OpenDeviceGraph(String, Option<usize>),
     EditDeviceGraph(device_graphs::Edit),
-    SaveDeviceGraph,
     DeleteDeviceGraph,
     CloseDeviceGraph,
     DeviceGraphPressed(String, usize, bool),
