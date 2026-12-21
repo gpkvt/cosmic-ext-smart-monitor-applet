@@ -315,6 +315,8 @@ impl AppModel {
             format!("device-graph:{}:{:?}", editor.id, editor.index)
         } else if let Some(graph) = &self.daily_graph {
             format!("graph:{graph:?}")
+        } else if self.scroll_to_new_graph {
+            "overview:new-graph".to_owned()
         } else {
             "overview".to_owned()
         };
