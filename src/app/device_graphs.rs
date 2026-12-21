@@ -10,6 +10,7 @@ use std::hash::{Hash, Hasher};
 pub(super) struct Editor {
     pub(super) id: String,
     pub(super) index: Option<usize>,
+    pub(super) new_graph: bool,
     config: DeviceGraph,
 }
 
@@ -712,7 +713,8 @@ impl AppModel {
             } else {
                 self.settings.expanded_devices.insert(id.clone());
             }
-            self.device_graph_editor = Some(Editor { id, index, config });
+            self.device_graph_editor = Some(Editor { id, index, new_graph: index.is_none(), config });
+            self.scroll_to_new_graph = false;
             if index.is_none() { self.save_device_graph(); }
         }
     }
