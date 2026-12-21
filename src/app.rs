@@ -64,6 +64,7 @@ pub struct AppModel {
     daily_graph: Option<daily_graphs::DailyGraph>,
     graph_position_press: Option<(Option<String>, crate::fritz::GraphItem, bool, Instant)>,
     device_graph_editor: Option<device_graphs::Editor>,
+    scroll_to_new_graph: bool,
     device_graph_press: Option<(String, usize, bool, Instant)>,
     temperature_graph_72h: bool,
     daily_summary_copy: Option<(Instant, Option<bool>)>,
