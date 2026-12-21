@@ -48,6 +48,7 @@ struct Motion {
     target: Option<f32>,
     last_frame: Option<Instant>,
     wheel_snap: Option<(Instant, f32)>,
+    scroll_to_end: bool,
     // Keep unsnapped input separate so continuous gestures can escape a
     // magnetic section boundary without accumulating against the snap point.
     pixel_gesture: Option<(Instant, f32, f32)>,
@@ -96,7 +97,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
     fn size(&self) -> Size<Length> { self.content.as_widget().size() }
     fn size_hint(&self) -> Size<Length> { self.content.as_widget().size_hint() }
     fn tag(&self) -> widget::tree::Tag { widget::tree::Tag::of::<Motion>() }
-    fn state(&self) -> widget::tree::State { widget::tree::State::new(Motion { page: self.page.clone(), ..Default::default() }) }
+    fn state(&self) -> widget::tree::State { widget::tree::State::new(Motion { page: self.page.clone(), scroll_to_end: self.page == "overview:new-graph", ..Default::default() }) }
     fn children(&self) -> Vec<Tree> { vec![Tree::new(self.content.as_widget())] }
     fn diff(&mut self, tree: &mut Tree) {
         // Iced's scrollable ID includes a freshly generated scrollbar ID.
@@ -104,7 +105,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         // across normal data and animation updates.
         let motion = tree.state.downcast_mut::<Motion>();
         if motion.page != self.page {
-            *motion = Motion { page: self.page.clone(), ..Default::default() };
+            *motion = Motion { page: self.page.clone(), scroll_to_end: self.page == "overview:new-graph", ..Default::default() };
         }
         tree.children[0].diff(self.content.as_widget_mut());
     }
@@ -122,9 +123,17 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         renderer: &Renderer, clipboard: &mut dyn Clipboard, shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        let motion = tree.state.downcast_mut::<Motion>();
         let native = &mut tree.children[0];
         let now = Instant::now();
+        if tree.state.downcast_mut::<Motion>().scroll_to_end {
+            let position = self.position(native, layout, renderer, None);
+            let motion = tree.state.downcast_mut::<Motion>();
+            motion.target = Some(position.maximum);
+            motion.scroll_to_end = false;
+            motion.last_frame = Some(now);
+            shell.request_redraw();
+        }
+        let motion = tree.state.downcast_mut::<Motion>();
 
         // Direct manipulation must immediately stop any pending easing.
         if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))
