@@ -1144,6 +1144,7 @@ impl AppModel {
                 self.delete_device_graph();
             }
             Message::CloseDeviceGraph => {
+                self.scroll_to_new_graph = self.device_graph_editor.as_ref().is_some_and(|editor| editor.new_graph);
                 self.device_graph_editor = None;
             }
             Message::DeviceGraphPressed(id, index, up) => {
