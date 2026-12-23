@@ -128,9 +128,11 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         if tree.state.downcast_mut::<Motion>().scroll_to_end {
             let position = self.position(native, layout, renderer, None);
             let motion = tree.state.downcast_mut::<Motion>();
-            motion.target = Some(position.maximum);
-            motion.scroll_to_end = false;
-            motion.last_frame = Some(now);
+            if position.maximum > 0.0 {
+                motion.target = Some(position.maximum);
+                motion.scroll_to_end = false;
+                motion.last_frame = Some(now);
+            }
             shell.request_redraw();
         }
         let motion = tree.state.downcast_mut::<Motion>();
@@ -138,7 +140,10 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         // Direct manipulation must immediately stop any pending easing.
         if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(_) | Event::Keyboard(_)) {
-            *motion = Motion { page: self.page.clone(), ..Default::default() };
+            // Preserve a pending auto-scroll across the click that returns from
+            // the graph editor to the overview.
+            let scroll_to_end = motion.scroll_to_end;
+            *motion = Motion { page: self.page.clone(), scroll_to_end, ..Default::default() };
         }
 
         if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
