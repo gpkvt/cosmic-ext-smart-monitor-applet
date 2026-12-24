@@ -2688,6 +2688,14 @@ impl AppModel {
                 // an actual pointer click outside its surface. Panel hover
                 // is deliberately not an opening/closing event.
                 settings.grab = true;
+                #[cfg(wayland_platform)]
+                if self.settings.popup_blur > 0 {
+                    return Task::batch([
+                        get_popup(settings),
+                        self.refresh_menu_energy(),
+                        cosmic::iced::window::enable_blur(id),
+                    ]);
+                }
                 return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
             }
             Message::PopupClosed(id) => {
