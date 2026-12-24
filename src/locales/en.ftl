@@ -694,3 +694,7 @@ ranking-share-note = Shares of available ranked power readings. Remaining entrie
 integration-warning-notification = An integration needs attention. See Settings → Diagnostics for details.
 
 graph-section-title = Graphs
+
+popup-transparency = Popup transparency
+popup-background-blur = Popup background blur
+popup-blur-compositor-note = Wayland compositor controls blur strength; this slider only enables or disables the blur request.

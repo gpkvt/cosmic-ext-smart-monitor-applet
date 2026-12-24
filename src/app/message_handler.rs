@@ -2134,6 +2134,22 @@ impl AppModel {
                 self.settings.panel_item_spacing = value.clamp(0, 16);
                 self.schedule_settings_save();
             }
+            Message::PopupTransparencyChanged(value) => {
+                self.settings.popup_transparency = value.clamp(0, 100);
+                self.schedule_settings_save();
+            }
+            Message::PopupBlurChanged(value) => {
+                self.settings.popup_blur = value.clamp(0, 10);
+                self.schedule_settings_save();
+                #[cfg(wayland_platform)]
+                if let Some(id) = self.popup {
+                    return if self.settings.popup_blur == 0 {
+                        cosmic::iced::window::disable_blur(id)
+                    } else {
+                        cosmic::iced::window::enable_blur(id)
+                    };
+                }
+            }
             Message::PanelMultilineChanged(value) => {
                 self.settings.panel_multiline = value;
                 self.persist_settings();
@@ -2672,6 +2688,14 @@ impl AppModel {
                 // an actual pointer click outside its surface. Panel hover
                 // is deliberately not an opening/closing event.
                 settings.grab = true;
+                #[cfg(wayland_platform)]
+                if self.settings.popup_blur > 0 {
+                    return Task::batch([
+                        get_popup(settings),
+                        self.refresh_menu_energy(),
+                        cosmic::iced::window::enable_blur(id),
+                    ]);
+                }
                 return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
             }
             Message::PopupClosed(id) => {

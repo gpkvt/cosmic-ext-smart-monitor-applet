@@ -92,6 +92,8 @@ pub struct FritzSettings {
     pub ca_cert_path: String,
     pub panel_text_size: u8,
     pub panel_item_spacing: u8,
+    pub popup_transparency: u8,
+    pub popup_blur: u8,
     pub panel_multiline: bool,
     pub panel_refresh_button: bool,
     pub panel_average_temperature: bool,
@@ -184,6 +186,8 @@ impl Default for FritzSettings {
             ca_cert_path: String::new(),
             panel_text_size: 14,
             panel_item_spacing: 3,
+            popup_transparency: 78,
+            popup_blur: 5,
             panel_multiline: true,
             panel_refresh_button: true,
             panel_average_temperature: false,
@@ -662,6 +666,8 @@ impl FritzSettings {
             ca_cert_path: get("CA_CERT_PATH"),
             panel_text_size: parse_panel_text_size(&get("PANEL_TEXT_SIZE")),
             panel_item_spacing: parse_panel_item_spacing(&get("PANEL_ITEM_SPACING")),
+            popup_transparency: parse_clamped(&get("POPUP_TRANSPARENCY"), 78, 0, 100),
+            popup_blur: parse_clamped(&get("POPUP_BLUR"), 5, 0, 10),
             panel_multiline: !values.contains_key("PANEL_MULTILINE")
                 || get("PANEL_MULTILINE").eq_ignore_ascii_case("true"),
             panel_refresh_button: !values.contains_key("PANEL_REFRESH_BUTTON")
@@ -842,7 +848,7 @@ impl FritzSettings {
         expanded.sort();
         let expanded_devices = parse_expanded_devices(&expanded.join(",")).join(",");
         let mut contents = format!(
-            "LANGUAGE={}\nFRITZ_URL={}\nUSERNAME={}\nPASSWORD={}\nTASMOTA_USERNAME={}\nTASMOTA_PASSWORD={}\nHUE_BRIDGE_IP={}\nHUE_APPLICATION_KEY={}\nHUE_HIDDEN_DEVICES={}\nTASMOTA_SUBNET_SCAN={}\nAINS={}\nKNOWN_DEVICES={}\nALLOW_INVALID_CERTS={}\nCA_CERT_PATH={}\nPANEL_TEXT_SIZE={}\nPANEL_ITEM_SPACING={}\nPANEL_MULTILINE={}\nPANEL_REFRESH_BUTTON={}\nPANEL_AVERAGE_TEMPERATURE={}\nPANEL_EXCLUDE_SOLAR_TEMPERATURE={}\nPANEL_AVERAGE_HUMIDITY={}\nPANEL_EXCLUDE_OUTDOOR_HUMIDITY={}\nPANEL_TEMPERATURE_DEVICE={}\nPANEL_HUMIDITY_DEVICE={}\nPANEL_INTERNET_BANDWIDTH={}\nPANEL_NET_POWER={}\nSOLAR_UNCOMPENSATED_EXPORT={}\nTEMPERATURE_UNIT={}\nREFRESH_INTERVAL_SECONDS={}\nTEMPERATURE_ALERTS={}\nWEATHER_ENABLED={}\nOPENWEATHERMAP_API_KEY={}\nWEATHER_LOCATION={}\nWEATHER_TEMPERATURE_AIN={}\nWEATHER_TEMPERATURE_SOURCE_INITIALIZED={}\nWEATHER_REFRESH_INTERVAL_MINUTES={}\nINPUT_AINS={}\nINPUT_DEFAULTS_INITIALIZED={}\nMENU_ORDER={}\nHIDDEN_MENU_ELEMENTS={}\nHIDDEN_PANEL_ITEMS={}\nPANEL_ORDER={}\nDEVICE_ORDER={}\nTEMPERATURE_ORDER={}\nOUTDOOR_TEMPERATURE_DEVICES={}\nDEVICE_SORT={}\nDEVICE_SORT_DESCENDING={}\nCOLLAPSED_MENU_SECTIONS={}\nEXPANDED_DEVICES={}\nWEATHER_FORECAST_EXPANDED={}\nSETTINGS_SECTION={}\nSETUP_COMPLETED={}\nDEVICE_SELECTION_INITIALIZED={}\n",
+            "LANGUAGE={}\nFRITZ_URL={}\nUSERNAME={}\nPASSWORD={}\nTASMOTA_USERNAME={}\nTASMOTA_PASSWORD={}\nHUE_BRIDGE_IP={}\nHUE_APPLICATION_KEY={}\nHUE_HIDDEN_DEVICES={}\nTASMOTA_SUBNET_SCAN={}\nAINS={}\nKNOWN_DEVICES={}\nALLOW_INVALID_CERTS={}\nCA_CERT_PATH={}\nPANEL_TEXT_SIZE={}\nPANEL_ITEM_SPACING={}\nPOPUP_TRANSPARENCY={}\nPOPUP_BLUR={}\nPANEL_MULTILINE={}\nPANEL_REFRESH_BUTTON={}\nPANEL_AVERAGE_TEMPERATURE={}\nPANEL_EXCLUDE_SOLAR_TEMPERATURE={}\nPANEL_AVERAGE_HUMIDITY={}\nPANEL_EXCLUDE_OUTDOOR_HUMIDITY={}\nPANEL_TEMPERATURE_DEVICE={}\nPANEL_HUMIDITY_DEVICE={}\nPANEL_INTERNET_BANDWIDTH={}\nPANEL_NET_POWER={}\nSOLAR_UNCOMPENSATED_EXPORT={}\nTEMPERATURE_UNIT={}\nREFRESH_INTERVAL_SECONDS={}\nTEMPERATURE_ALERTS={}\nWEATHER_ENABLED={}\nOPENWEATHERMAP_API_KEY={}\nWEATHER_LOCATION={}\nWEATHER_TEMPERATURE_AIN={}\nWEATHER_TEMPERATURE_SOURCE_INITIALIZED={}\nWEATHER_REFRESH_INTERVAL_MINUTES={}\nINPUT_AINS={}\nINPUT_DEFAULTS_INITIALIZED={}\nMENU_ORDER={}\nHIDDEN_MENU_ELEMENTS={}\nHIDDEN_PANEL_ITEMS={}\nPANEL_ORDER={}\nDEVICE_ORDER={}\nTEMPERATURE_ORDER={}\nOUTDOOR_TEMPERATURE_DEVICES={}\nDEVICE_SORT={}\nDEVICE_SORT_DESCENDING={}\nCOLLAPSED_MENU_SECTIONS={}\nEXPANDED_DEVICES={}\nWEATHER_FORECAST_EXPANDED={}\nSETTINGS_SECTION={}\nSETUP_COMPLETED={}\nDEVICE_SELECTION_INITIALIZED={}\n",
             match self.language.as_str() {
                 "de" => "de",
                 "en" => "en",
@@ -871,6 +877,8 @@ impl FritzSettings {
             self.ca_cert_path,
             self.panel_text_size.clamp(10, 24),
             self.panel_item_spacing.clamp(0, 16),
+            self.popup_transparency.clamp(0, 100),
+            self.popup_blur.clamp(0, 10),
             if self.panel_multiline {
                 "true"
             } else {

@@ -695,3 +695,7 @@ ranking-share-note = Anteile der verfügbaren Leistungswerte. Übrige Einträge 
 integration-warning-notification = Eine Integration benötigt Aufmerksamkeit. Details unter Einstellungen → Diagnose.
 
 graph-section-title = Diagramme
+
+popup-transparency = Popup-Transparenz
+popup-background-blur = Popup-Hintergrundunschärfe
+popup-blur-compositor-note = Die Wayland-Compositor-Einstellungen bestimmen die Stärke. Dieser Regler aktiviert oder deaktiviert lediglich den Unschärfeeffekt.

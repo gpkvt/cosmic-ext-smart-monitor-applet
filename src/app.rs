@@ -160,6 +160,8 @@ pub struct AppModel {
 pub enum SliderTarget {
     PanelTextSize,
     PanelItemSpacing,
+    PopupTransparency,
+    PopupBlur,
     DeviceRefresh,
     HueRefresh,
     RouterInfoRefresh,
@@ -262,6 +264,8 @@ pub enum Message {
     CaCertPathChanged(String),
     PanelTextSizeChanged(u8),
     PanelItemSpacingChanged(u8),
+    PopupTransparencyChanged(u8),
+    PopupBlurChanged(u8),
     PanelMultilineChanged(bool),
     PanelRefreshButtonChanged(bool),
     PanelAverageSensorReadingsChanged(&'static str, bool),
