@@ -497,7 +497,7 @@ impl AppModel {
             .height(cosmic::iced::Length::Fill)
             .style(|theme| {
                 let background: cosmic::iced::Color = theme.cosmic().bg_color().into();
-                widget::container::Style::default().background(cosmic::iced::Color { a: 0.78, ..background })
+                widget::container::Style::default().background(cosmic::iced::Color { a: f32::from(self.settings.popup_transparency) / 100.0, ..background })
             })
             .into();
         self.core
