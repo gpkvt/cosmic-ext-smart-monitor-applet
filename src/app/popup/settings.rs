@@ -209,6 +209,15 @@ impl AppModel {
                     .push(keyboard_slider(widget::slider(0.0..=16.0, f32::from(self.settings.panel_item_spacing),
                         |value| Message::PanelItemSpacingChanged(value.round() as u8))
                         .step(1.0_f32).breakpoints(&[0.0, 3.0, 4.0, 8.0, 12.0, 16.0]), SliderTarget::PanelItemSpacing)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(format!("{}: {}%", tr("Popup transparency"), self.settings.popup_transparency)))
+                    .push(widget::slider(0.0..=100.0, f32::from(self.settings.popup_transparency),
+                        |value| Message::PopupTransparencyChanged(value.round() as u8)).step(1.0_f32)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(format!("{}: {}", tr("Popup background blur"), if self.settings.popup_blur == 0 { tr("Off") } else { tr("On") })))
+                    .push(widget::text::caption(tr("Wayland compositor controls blur strength; this slider only enables or disables the blur request.")))
+                    .push(widget::slider(0.0..=10.0, f32::from(self.settings.popup_blur),
+                        |value| Message::PopupBlurChanged(value.round() as u8)).step(1.0_f32)))
                 .add(widget::settings::item::builder(tr("Multiline panel values"))
                     .description(tr("Stack related readings vertically instead of placing them on one line."))
                     .toggler(self.settings.panel_multiline, Message::PanelMultilineChanged))
