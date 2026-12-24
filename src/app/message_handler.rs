@@ -2703,16 +2703,19 @@ impl AppModel {
                 #[cfg(wayland_platform)]
                 if self.settings.popup_blur > 0 {
                     use cosmic::iced::platform_specific::shell::wayland::commands::blur::blur;
-                    let popup = get_popup(settings).chain(
-                        blur(
-                            id,
-                            Some(vec![cosmic::iced::Rectangle::new(
-                                cosmic::iced::Point::ORIGIN,
-                                cosmic::iced::Size::INFINITE,
-                            )]),
-                        )
-                        .discard(),
-                    );
+                    // Queue the blur region before creating the popup surface.
+                    // The initial wl_surface commit then applies the pending
+                    // background-effect state. Sending it after get_popup()
+                    // leaves no guaranteed commit to activate the effect.
+                    let popup = blur(
+                        id,
+                        Some(vec![cosmic::iced::Rectangle::new(
+                            cosmic::iced::Point::ORIGIN,
+                            cosmic::iced::Size::INFINITE,
+                        )]),
+                    )
+                    .discard()
+                    .chain(get_popup(settings));
                     return Task::batch([popup, self.refresh_menu_energy()]);
                 }
                 return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
