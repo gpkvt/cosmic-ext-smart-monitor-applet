@@ -1051,7 +1051,7 @@ impl AppModel {
             }
             Message::ToggleGroup(name) => {
                 if !self.settings.expanded_groups.remove(&name) { self.settings.expanded_groups.insert(name); }
-                self.schedule_settings_save();
+                self.persist_settings();
             }
             Message::SetTemperatureDeviceOutdoor(id, outdoor) => {
                 self.settings.set_temperature_device_outdoor(&id, outdoor);
@@ -1176,7 +1176,7 @@ impl AppModel {
                     &mut self.settings.expanded_devices,
                     crate::fritz::canonical_device_key(&ain),
                 );
-                self.schedule_settings_save();
+                self.persist_settings();
             }
             Message::GraphPositionPressed(group, item, up) => {
                 self.graph_position_press = Some((group, item, up, Instant::now()));
@@ -1218,7 +1218,7 @@ impl AppModel {
             }
             Message::ToggleMenuSection(section) => {
                 toggle_collapsible_state(&mut self.settings.collapsed_menu_sections, section);
-                self.schedule_settings_save();
+                self.persist_settings();
             }
             Message::WeatherUpdated(result) => {
                 self.weather_request_in_flight = false;
@@ -2703,9 +2703,7 @@ impl AppModel {
                 #[cfg(wayland_platform)]
                 if self.settings.popup_blur > 0 {
                     use cosmic::iced::platform_specific::shell::wayland::commands::blur::blur;
-                    return Task::batch([
-                        get_popup(settings),
-                        self.refresh_menu_energy(),
+                    let popup = get_popup(settings).chain(
                         blur(
                             id,
                             Some(vec![cosmic::iced::Rectangle::new(
@@ -2714,7 +2712,8 @@ impl AppModel {
                             )]),
                         )
                         .discard(),
-                    ]);
+                    );
+                    return Task::batch([popup, self.refresh_menu_energy()]);
                 }
                 return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
             }
