@@ -212,6 +212,10 @@ impl AppModel {
                     SliderTarget::TemperatureLow(id) => self.settings.temperature_alerts.get(&DeviceId::parse(&crate::fritz::normalize_ain_for_selection(&id)))
                         .and_then(|v| nudge(i32::from(v.low_c), 1, -10, i32::from(v.high_c - 1).min(30)))
                         .map(|v| Message::TemperatureAlertLowChanged(id, v as i16)),
+                    SliderTarget::PopupTransparency => nudge(i32::from(self.settings.popup_transparency), 1, 0, 100)
+                        .map(|v| Message::PopupTransparencyChanged(v as u8)),
+                    SliderTarget::PopupBlur => nudge(i32::from(self.settings.popup_blur), 1, 0, 10)
+                        .map(|v| Message::PopupBlurChanged(v as u8)),
                 };
                 if let Some(message) = message { return self.handle_message(message); }
             }
