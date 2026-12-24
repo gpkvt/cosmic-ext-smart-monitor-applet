@@ -2147,10 +2147,18 @@ impl AppModel {
                 self.schedule_settings_save();
                 #[cfg(wayland_platform)]
                 if let Some(id) = self.popup {
+                    use cosmic::iced::platform_specific::shell::wayland::commands::blur::blur;
                     return if self.settings.popup_blur == 0 {
-                        cosmic::iced::window::disable_blur(id)
+                        blur(id, None).discard()
                     } else {
-                        cosmic::iced::window::enable_blur(id)
+                        blur(
+                            id,
+                            Some(vec![cosmic::iced::Rectangle::new(
+                                cosmic::iced::Point::ORIGIN,
+                                cosmic::iced::Size::INFINITE,
+                            )]),
+                        )
+                        .discard()
                     };
                 }
             }
@@ -2694,10 +2702,18 @@ impl AppModel {
                 settings.grab = true;
                 #[cfg(wayland_platform)]
                 if self.settings.popup_blur > 0 {
+                    use cosmic::iced::platform_specific::shell::wayland::commands::blur::blur;
                     return Task::batch([
                         get_popup(settings),
                         self.refresh_menu_energy(),
-                        cosmic::iced::window::enable_blur(id),
+                        blur(
+                            id,
+                            Some(vec![cosmic::iced::Rectangle::new(
+                                cosmic::iced::Point::ORIGIN,
+                                cosmic::iced::Size::INFINITE,
+                            )]),
+                        )
+                        .discard(),
                     ]);
                 }
                 return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
