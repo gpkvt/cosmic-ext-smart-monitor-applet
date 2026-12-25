@@ -580,6 +580,16 @@ fn settings_section_title(section: &str) -> &'static str {
 }
 
 impl AppModel {
+    /// Match libcosmic's native popup blur policy: it is available only when
+    /// the compositor supports blur, the active theme enables frosted applets,
+    /// and the popup blur preference is enabled.
+    pub(super) fn popup_blur_enabled(&self) -> bool {
+        let theme = cosmic::theme::active();
+        self.core.auto_blur().contains(cosmic::core::Auto::Popup)
+            && theme.transparent
+            && self.core.frosted(theme.cosmic())
+    }
+
     fn room_temperature_history(&self, name: &str) -> temperature_graph::History {
         let now = chrono::Utc::now().timestamp();
         let buckets = crate::energy_ledger::TEMPERATURE_BUCKETS_PER_DAY * if self.temperature_graph_72h { 3 } else { 1 };
@@ -981,10 +991,17 @@ impl cosmic::Application for AppModel {
     }
 
     fn init(
-        core: cosmic::Core,
+        mut core: cosmic::Core,
         _flags: Self::Flags,
     ) -> (Self, Task<cosmic::Action<Self::Message>>) {
         let mut settings = FritzSettings::load().unwrap_or_default();
+        let mut auto_blur = core.auto_blur();
+        if settings.popup_blur == 0 {
+            auto_blur.remove(cosmic::core::Auto::Popup);
+        } else {
+            auto_blur.insert(cosmic::core::Auto::Popup);
+        }
+        core.set_auto_blur(auto_blur);
         let setup_assistant = !settings.setup_completed;
         if setup_assistant && settings.url.trim().is_empty() {
             settings.url = "http://fritz.box".into();

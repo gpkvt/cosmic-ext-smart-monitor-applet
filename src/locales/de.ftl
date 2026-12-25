@@ -698,4 +698,4 @@ graph-section-title = Diagramme
 
 popup-transparency = Popup-Transparenz
 popup-background-blur = Popup-Hintergrundunschärfe
-popup-blur-compositor-note = Die Wayland-Compositor-Einstellungen bestimmen die Stärke. Dieser Regler aktiviert oder deaktiviert lediglich den Unschärfeeffekt.
+popup-blur-compositor-note = Popup-Unschärfe erfordert außerdem die COSMIC-Darstellungsoption „Milchglaseffekte für Applets“. Die Stärke bestimmt der Compositor; dieser Regler schaltet den Effekt nur ein oder aus.

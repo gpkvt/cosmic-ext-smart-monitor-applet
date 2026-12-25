@@ -697,4 +697,4 @@ graph-section-title = Graphs
 
 popup-transparency = Popup transparency
 popup-background-blur = Popup background blur
-popup-blur-compositor-note = Wayland compositor controls blur strength; this slider only enables or disables the blur request.
+popup-blur-compositor-note = Popup blur also requires COSMIC's “Frosted applets” appearance option. The compositor controls blur strength; this slider only enables or disables the effect.
