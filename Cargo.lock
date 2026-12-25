@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-smartenergy-monitor"
-version = "0.22.22"
+version = "0.22.23"
 dependencies = [
  "chrono",
  "fluent",
