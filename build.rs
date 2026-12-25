@@ -17,6 +17,7 @@ fn track_git_path(name: &str) {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(wayland_platform)");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
     let version = env::var("CARGO_PKG_VERSION").expect("Cargo package version");
