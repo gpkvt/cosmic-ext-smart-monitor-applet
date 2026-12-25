@@ -2144,22 +2144,22 @@ impl AppModel {
             }
             Message::PopupBlurChanged(value) => {
                 self.settings.popup_blur = value.clamp(0, 10);
+                let mut auto_blur = self.core.auto_blur();
+                if self.settings.popup_blur == 0 {
+                    auto_blur.remove(cosmic::core::Auto::Popup);
+                } else {
+                    auto_blur.insert(cosmic::core::Auto::Popup);
+                }
+                self.core.set_auto_blur(auto_blur);
                 self.schedule_settings_save();
                 #[cfg(wayland_platform)]
                 if let Some(id) = self.popup {
-                    use cosmic::iced::platform_specific::shell::wayland::commands::blur::blur;
-                    return if self.settings.popup_blur == 0 {
-                        blur(id, None).discard()
+                    let blur = if self.popup_blur_enabled() {
+                        cosmic::iced::window::enable_blur(id)
                     } else {
-                        blur(
-                            id,
-                            Some(vec![cosmic::iced::Rectangle::new(
-                                cosmic::iced::Point::ORIGIN,
-                                cosmic::iced::Size::INFINITE,
-                            )]),
-                        )
-                        .discard()
+                        cosmic::iced::window::disable_blur(id)
                     };
+                    return blur.discard();
                 }
             }
             Message::PanelMultilineChanged(value) => {
@@ -2700,25 +2700,17 @@ impl AppModel {
                 // an actual pointer click outside its surface. Panel hover
                 // is deliberately not an opening/closing event.
                 settings.grab = true;
+                let popup = get_popup(settings);
                 #[cfg(wayland_platform)]
-                if self.settings.popup_blur > 0 {
-                    use cosmic::iced::platform_specific::shell::wayland::commands::blur::blur;
-                    // Queue the blur region before creating the popup surface.
-                    // The initial wl_surface commit then applies the pending
-                    // background-effect state. Sending it after get_popup()
-                    // leaves no guaranteed commit to activate the effect.
-                    let popup = blur(
-                        id,
-                        Some(vec![cosmic::iced::Rectangle::new(
-                            cosmic::iced::Point::ORIGIN,
-                            cosmic::iced::Size::INFINITE,
-                        )]),
-                    )
-                    .discard()
-                    .chain(get_popup(settings));
-                    return Task::batch([popup, self.refresh_menu_energy()]);
-                }
-                return Task::batch([get_popup(settings), self.refresh_menu_energy()]);
+                let popup = if self.popup_blur_enabled() {
+                    // This is the same native blur command used by libcosmic.
+                    // The popup is created first so the compositor can apply
+                    // the effect to its already-created surface.
+                    popup.chain(cosmic::iced::window::enable_blur(id).discard())
+                } else {
+                    popup
+                };
+                return Task::batch([popup, self.refresh_menu_energy()]);
             }
             Message::PopupClosed(id) => {
                 self.graph_position_press = None;
