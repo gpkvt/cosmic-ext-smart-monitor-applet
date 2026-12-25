@@ -581,6 +581,7 @@ impl AppModel {
     /// Match libcosmic's native popup blur policy: it is available only when
     /// the compositor supports blur, the active theme enables frosted applets,
     /// and the popup blur preference is enabled.
+    #[cfg(wayland_platform)]
     pub(super) fn popup_blur_enabled(&self) -> bool {
         let theme = cosmic::theme::active();
         self.core.auto_blur().contains(cosmic::core::Auto::Popup)
