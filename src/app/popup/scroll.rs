@@ -84,18 +84,26 @@ impl widget::Operation for ScrollPosition {
 }
 
 
-// Snap overview gestures to the next first-level section boundary in the
-// requested direction. A larger gesture may cross multiple sections.
+// Snap overview gestures to the closest first-level section boundary in
+// the requested direction. Comparing distance rather than requiring a
+// boundary beyond the raw wheel delta prevents ordinary wheel steps from
+// skipping short sections.
 fn snap_target(origin: f32, raw_target: f32, sections: &[f32], maximum: f32) -> f32 {
     if raw_target > origin + 1.0 {
         sections.iter().copied()
-            .find(|offset| *offset > origin + 1.0 && *offset >= raw_target)
-            .or_else(|| sections.iter().copied().find(|offset| *offset > origin + 1.0))
+            .filter(|offset| *offset > origin + 1.0)
+            .chain(std::iter::once(maximum))
+            .min_by(|left, right| {
+                (left - raw_target).abs().total_cmp(&(right - raw_target).abs())
+            })
             .unwrap_or(maximum)
     } else if raw_target < origin - 1.0 {
         sections.iter().rev().copied()
-            .find(|offset| *offset < origin - 1.0 && *offset <= raw_target)
-            .or_else(|| sections.iter().rev().copied().find(|offset| *offset < origin - 1.0))
+            .filter(|offset| *offset < origin - 1.0)
+            .chain(std::iter::once(0.0))
+            .min_by(|left, right| {
+                (left - raw_target).abs().total_cmp(&(right - raw_target).abs())
+            })
             .unwrap_or(0.0)
     } else {
         origin
