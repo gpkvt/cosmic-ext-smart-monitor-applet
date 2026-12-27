@@ -783,12 +783,12 @@ impl AppModel {
             content = content.push(preferences.add(widget::settings::item::builder(tr("Scan the local subnet"))
                 .description(tr("Also scan the FRITZ!Box /24 network every 15 minutes while Tasmota devices are monitored, and during discovery and recovery."))
                 .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged)));
-            let scan_types = ["All", "FRITZ!Box devices", "Tasmota", "Kasa"];
+            let scan_types = ["All", "FRITZ!Box devices", "Tasmota", "Kasa", "Hue", "Netatmo", "Blink"];
             let scan_labels = scan_types.iter().map(|label| tr(label).to_owned()).collect();
             content = content
                 .push(widget::settings::item(
                     tr("Scan for"),
-                    widget::dropdown::dropdown(scan_labels, Some(self.device_scan_type.min(3)), Message::DeviceScanTypeChanged),
+                    widget::dropdown::dropdown(scan_labels, Some(self.device_scan_type.min(6)), Message::DeviceScanTypeChanged),
                 ))
                 .push(action_button(
                     "view-refresh-symbolic",
@@ -829,7 +829,7 @@ impl AppModel {
             }
             if self.devices_loading {
                 content = content.push(widget::text::caption(
-                    crate::i18n::tr(&self.settings.language, "Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…"),
+                    crate::i18n::tr(&self.settings.language, "Searching for selected device type…"),
                 ));
             }
             if let Some(status) = &self.settings_status {
