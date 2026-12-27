@@ -461,11 +461,19 @@ impl AppModel {
                     .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("TP-Link account email")))
-                    .push(widget::text_input(tr("TP-Link account email"), &self.settings.kasa_username).on_input(Message::KasaUsernameChanged)))
+                    .push(widget::Row::new().spacing(spacing.space_xs)
+                        .push(widget::text_input("name@example.com", &self.settings.kasa_username)
+                            .width(cosmic::iced::Length::Fill).on_input(Message::KasaUsernameChanged))
+                        .push(widget::button::text("@").on_press(Message::KasaEmailAtPressed))))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("TP-Link account password")))
                     .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
-                .add(widget::text::caption(tr("Credentials are used locally; leave empty for older devices."))));
+                .add(widget::text::caption(tr("Credentials are used locally; leave empty for older devices.")))
+                .add(widget::text::caption(match self.kasa_connection_status {
+                    Some(true) => tr("TP-Link account connected successfully"),
+                    Some(false) => tr("TP-Link account could not be verified"),
+                    None => tr("TP-Link account not checked yet"),
+                })));
             content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature."),
@@ -775,11 +783,18 @@ impl AppModel {
             content = content.push(preferences.add(widget::settings::item::builder(tr("Scan the local subnet"))
                 .description(tr("Also scan the FRITZ!Box /24 network every 15 minutes while Tasmota devices are monitored, and during discovery and recovery."))
                 .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged)));
-            content = content.push(action_button(
-                "view-refresh-symbolic",
-                crate::i18n::tr(&self.settings.language, "Discover devices"),
-                Message::DiscoverDevices,
-            ));
+            let scan_types = ["All", "FRITZ!Box devices", "Tasmota", "Kasa"];
+            let scan_labels = scan_types.iter().map(|label| tr(label).to_owned()).collect();
+            content = content
+                .push(widget::settings::item(
+                    tr("Scan for"),
+                    widget::dropdown::dropdown(scan_labels, Some(self.device_scan_type.min(3)), Message::DeviceScanTypeChanged),
+                ))
+                .push(action_button(
+                    "view-refresh-symbolic",
+                    tr("Discover devices"),
+                    Message::DiscoverDevices,
+                ));
             // Only offer bulk removal for devices independently confirmed
             // inactive by the last successful poll, not merely unselected
             // or temporarily absent from an in-progress discovery.
