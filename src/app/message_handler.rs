@@ -106,20 +106,6 @@ impl AppModel {
             || !self.settings.notifications_muted && self.settings.temperature_alerts.keys().any(|id| id.provider == crate::device::Provider::Blink))
     }
 
-    fn kasa_connection_check_task(&mut self) -> Task<cosmic::Action<Message>> {
-        if self.settings.kasa_username.trim().is_empty() || self.settings.kasa_password.is_empty() {
-            self.kasa_connection_checking = false;
-            self.kasa_connection_status = None;
-            return Task::none();
-        }
-        self.kasa_connection_checking = true;
-        let generation = self.kasa_connection_generation;
-        let settings = self.settings.clone();
-        Task::perform(async move { crate::kasa::check_credentials(&settings).await }, move |result| {
-            cosmic::Action::App(Message::KasaConnectionChecked(generation, result))
-        })
-    }
-
     fn blink_refresh_task(&mut self, manual: bool) -> Task<cosmic::Action<Message>> {
         if self.blink_loading || !self.settings.blink_enabled { return Task::none(); }
         self.blink_loading = true;
@@ -2173,50 +2159,15 @@ impl AppModel {
             }
             Message::KasaEnabledChanged(value) => {
                 self.settings.kasa_enabled = value;
-                self.kasa_connection_status = None;
-                self.kasa_connection_generation = self.kasa_connection_generation.wrapping_add(1);
-                self.kasa_connection_checking = false;
                 self.persist_settings();
             }
             Message::KasaUsernameChanged(value) => {
                 self.settings.kasa_username = value;
-                self.kasa_connection_status = None;
-                self.kasa_connection_generation = self.kasa_connection_generation.wrapping_add(1);
-                self.kasa_connection_checking = false;
                 self.persist_settings();
-                let generation = self.kasa_connection_generation;
-                return Task::perform(tokio::time::sleep(Duration::from_millis(1000)), move |_| {
-                    cosmic::Action::App(Message::KasaCheckDebounce(generation))
-                });
             }
             Message::KasaPasswordChanged(value) => {
                 self.settings.kasa_password = value;
-                self.kasa_connection_status = None;
-                self.kasa_connection_generation = self.kasa_connection_generation.wrapping_add(1);
-                self.kasa_connection_checking = false;
                 self.persist_settings();
-                let generation = self.kasa_connection_generation;
-                return Task::perform(tokio::time::sleep(Duration::from_millis(1000)), move |_| {
-                    cosmic::Action::App(Message::KasaCheckDebounce(generation))
-                });
-            }
-            Message::CheckKasaConnection => {
-                self.kasa_connection_generation = self.kasa_connection_generation.wrapping_add(1);
-                return self.kasa_connection_check_task();
-            }
-            Message::KasaCheckDebounce(generation) => {
-                if generation != self.kasa_connection_generation { return Task::none(); }
-                return self.kasa_connection_check_task();
-            }
-            Message::KasaConnectionChecked(generation, result) => {
-                if generation != self.kasa_connection_generation { return Task::none(); }
-                self.kasa_connection_checking = false;
-                self.kasa_connection_status = Some(result.is_ok());
-                if let Err(error) = result {
-                    crate::diagnostics::warn(format!("Kasa credential check failed: {error}"));
-                } else {
-                    crate::diagnostics::info("Kasa credentials verified by a local device");
-                }
             }
             Message::TasmotaSubnetScanChanged(value) => {
                 self.settings.tasmota_subnet_scan = value;
