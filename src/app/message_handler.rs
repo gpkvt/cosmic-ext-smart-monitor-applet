@@ -2436,10 +2436,13 @@ impl AppModel {
                     format!("Device discovery started against {}.", self.settings.url),
                 );
                 self.settings_status = Some("Connecting and loading devices…".into());
-                let scan = match self.device_scan_type {
-                    1 => crate::fritz::discover_fritz_devices(settings.clone()),
-                    3 => crate::kasa::discover(&settings),
-                    _ => discover_devices(settings.clone()),
+                let scan_type = self.device_scan_type;
+                let scan = async move {
+                    match scan_type {
+                        1 => crate::fritz::discover_fritz_devices(settings.clone()).await,
+                        3 => crate::kasa::discover(&settings).await,
+                        _ => discover_devices(settings).await,
+                    }
                 };
                 let mut tasks = vec![Task::perform(scan, |result| {
                     cosmic::Action::App(Message::DevicesLoaded(result))
