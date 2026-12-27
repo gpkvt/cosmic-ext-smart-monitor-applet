@@ -329,8 +329,6 @@ async def main(request):
                 if not local_host(raw["host"]):
                     raise ValueError("Invalid local address")
                 config = DeviceConfig.from_dict(raw)
-                config.credentials = credentials
-                config.credentials_hash = None
                 device = await asyncio.wait_for(Device.connect(config=config), 8)
                 for child in endpoints(device):
                     key = identity(device, child)
