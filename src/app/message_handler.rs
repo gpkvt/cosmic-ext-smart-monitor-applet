@@ -2380,14 +2380,18 @@ impl AppModel {
                 });
             }
             Message::DeviceScanTypeChanged(value) => {
-                self.device_scan_type = value.min(3);
+                self.device_scan_type = value.min(6);
             }
             Message::DiscoverDevices => {
                 if self.devices_loading || self.tasmota_discovering {
                     return Task::none();
                 }
-                if self.device_scan_type == 2 {
-                    return self.handle_message(Message::DiscoverTasmota);
+                match self.device_scan_type {
+                    2 => return self.handle_message(Message::DiscoverTasmota),
+                    4 => return self.handle_message(Message::RefreshHueLights),
+                    5 => return self.handle_message(Message::RefreshNetatmo),
+                    6 => return self.handle_message(Message::RefreshBlink),
+                    _ => {}
                 }
                 crate::diagnostics::info("manual device discovery started");
                 self.devices_loading = true;
@@ -2458,18 +2462,20 @@ impl AppModel {
                     "device discovery returned ({})",
                     if result.is_ok() { "success" } else { "error" }
                 ));
-                let tasmota_diagnostics = crate::tasmota::take_discovery_diagnostics();
-                if tasmota_diagnostics.is_empty() {
-                    record_diagnostic_event(
-                        &mut self.diagnostic_events,
-                        "Tasmota discovery returned no diagnostic details; check whether the discovery routine was reached.",
-                    );
-                } else {
-                    for diagnostic in tasmota_diagnostics {
+                if self.device_scan_type == 0 {
+                    let tasmota_diagnostics = crate::tasmota::take_discovery_diagnostics();
+                    if tasmota_diagnostics.is_empty() {
                         record_diagnostic_event(
                             &mut self.diagnostic_events,
-                            format!("Tasmota discovery: {diagnostic}"),
+                            "Tasmota discovery returned no diagnostic details; check whether the discovery routine was reached.",
                         );
+                    } else {
+                        for diagnostic in tasmota_diagnostics {
+                            record_diagnostic_event(
+                                &mut self.diagnostic_events,
+                                format!("Tasmota discovery: {diagnostic}"),
+                            );
+                        }
                     }
                 }
                 self.devices_loading = false;
