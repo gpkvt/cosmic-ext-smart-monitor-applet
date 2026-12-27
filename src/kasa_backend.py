@@ -175,15 +175,25 @@ async def main(request):
         async def connect_host(host):
             device = None
             try:
-                config = DeviceConfig(host=host)
-                config.credentials = credentials
-                config.credentials_hash = None
-                device = await asyncio.wait_for(Device.connect(config=config), 8)
+                # Probe legacy and encrypted protocols directly. A bare
+                # DeviceConfig(host=...) has no connection type and cannot
+                # connect reliably to devices such as the HS110.
+                device = await asyncio.wait_for(
+                    Discover.try_connect_all(host, credentials=credentials, timeout=8),
+                    12,
+                )
+                if device is None:
+                    return None, (host, "No supported Kasa protocol responded at this address")
                 return device, None
             except Exception as exc:
                 if device is not None:
                     await close(device)
-                return None, (host, f"Direct connection failed ({type(exc).__name__})")
+                message = str(exc).strip()
+                for secret in (password, user):
+                    if secret:
+                        message = message.replace(secret, "[redacted]")
+                detail = f": {message[:160]}" if message else ""
+                return None, (host, f"Direct connection failed ({type(exc).__name__}){detail}")
 
         direct = await asyncio.gather(*(connect_host(host) for host in hosts))
         for device, error in direct:
@@ -269,9 +279,17 @@ async def main(request):
                     rows.extend(readings)
 
         if not rows and not devices:
+            direct_errors = [
+                f"{host}: {errors[host]}" for host in hosts if host in errors
+            ]
+            direct_detail = (
+                " Configured IP connection results: " + "; ".join(direct_errors) + "."
+                if direct_errors else ""
+            )
             errors["discovery"] = (
-                "No devices answered Kasa UDP discovery or reconnected from the saved device cache. "
-                f"Broadcast targets: {', '.join(targets)}. Check the LAN/VLAN, UDP broadcast and saved device addresses."
+                "No usable Kasa devices found."
+                + direct_detail
+                + f" Broadcast targets: {', '.join(targets)}. Check local network access and device compatibility."
             )
         if rows:
             save_cache(cache)

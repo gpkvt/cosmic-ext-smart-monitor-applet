@@ -552,15 +552,15 @@ tplink-account-email = TP-Link-Konto-E-Mail
 
 tplink-account-password = TP-Link-Kontopasswort
 
-kasa-local-credentials = Zugangsdaten werden mit einem erreichbaren Kasa-Gerät im lokalen Netzwerk überprüft.
+kasa-local-credentials = Die Verbindung wird mit einem erreichbaren Kasa-Gerät geprüft; ältere Modelle benötigen möglicherweise keine Kontozugangsdaten.
 
-kasa-connection-checking = Kasa-Zugangsdaten werden überprüft…
+kasa-connection-checking = Kasa-Verbindung wird überprüft…
 
-kasa-connection-success = Kasa-Zugangsdaten bestätigt
+kasa-connection-success = Kasa-Geräteverbindung bestätigt
 
-kasa-connection-failed = Kasa-Zugangsdaten konnten nicht bestätigt werden
+kasa-connection-failed = Kasa-Geräteverbindung konnte nicht bestätigt werden
 
-kasa-connection-unchecked = Kasa-Zugangsdaten noch nicht überprüft
+kasa-connection-unchecked = Kasa-Verbindung noch nicht überprüft
 
 kasa-device-ips = IP-Adressen der Kasa-Geräte
 
