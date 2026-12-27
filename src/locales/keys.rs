@@ -568,6 +568,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Kasa credentials verified", "kasa-connection-success"),
     ("Kasa credentials could not be verified", "kasa-connection-failed"),
     ("Kasa credentials not checked yet", "kasa-connection-unchecked"),
+    ("Kasa device IP addresses", "kasa-device-ips"),
+    ("Enter comma-separated local IP addresses for devices that do not answer broadcast discovery.", "kasa-device-ips-help"),
     ("Check connection", "check-connection"),
     ("FRITZ! / Tasmota / Kasa", "fritz-tasmota-kasa-refresh"),
     ("Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…", "searching-fritz-tasmota-kasa-hue"),
