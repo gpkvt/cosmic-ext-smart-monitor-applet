@@ -54,12 +54,9 @@ async fn request(settings: &FritzSettings, mode: &str, ids: &[String], on: bool,
 }
 
 pub async fn check_credentials(settings: &FritzSettings) -> Result<(), String> {
-    if settings.kasa_username.trim().is_empty() || settings.kasa_password.is_empty() {
-        return Err("Enter the TP-Link account email and password first".into());
-    }
     let devices = discover(settings).await?;
     if devices.is_empty() {
-        return Err("No reachable Kasa device could verify the credentials".into());
+        return Err("No reachable Kasa device could be contacted; check its IP address, local network and any required TP-Link credentials".into());
     }
     Ok(())
 }
@@ -70,12 +67,13 @@ pub async fn discover(settings: &FritzSettings) -> Result<Vec<FritzDevice>, Stri
         crate::diagnostics::warn(format!("Kasa discovery ({host}): {error}"));
     }
     if response.rows.is_empty() {
-        let details = response.errors.values().take(3).cloned().collect::<Vec<_>>().join("; ");
-        return Err(if details.is_empty() {
-            "No compatible Kasa devices discovered; check local network and credentials".into()
-        } else {
-            format!("Kasa discovery found no usable devices: {details}")
+        let details = response.errors.get("discovery").cloned().or_else(|| {
+            let other = response.errors.values().take(3).cloned().collect::<Vec<_>>().join("; ");
+            if other.is_empty() { None } else { Some(other) }
         });
+        return Err(details.unwrap_or_else(|| {
+            "No compatible Kasa devices discovered; check local network and credentials".into()
+        }));
     }
     Ok(response.rows.into_iter().map(|row| FritzDevice {
         ain: row.id, name: row.name, power_meter_capability: Some(row.power_meter),
