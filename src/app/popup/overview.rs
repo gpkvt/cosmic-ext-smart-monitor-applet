@@ -13,7 +13,6 @@ impl AppModel {
         let spacing = cosmic::theme::spacing();
         let has_input_device = has_input_device(&self.settings);
         let mut content = SectionColumn::default();
-        let mut overview_sections: Option<cosmic::Element<'_, Message>> = None;
         let waiting = || widget::container(widget::text::caption(crate::i18n::tr(
             &self.settings.language, "Waiting for first reading…",
         ))).padding([spacing.space_xxs, spacing.space_s]);
@@ -1385,7 +1384,7 @@ impl AppModel {
                 .width(cosmic::iced::Length::Fill))
                 .width(cosmic::iced::Length::Fill)
                 .class(cosmic::theme::Container::List);
-            overview_sections = Some(device_list.into());
+            content = content.push(device_list);
         } else if self.settings.known_devices.is_empty() {
             if self.devices_loading {
                 content = content.push(
@@ -1460,10 +1459,6 @@ impl AppModel {
             content = content.push(weather_card);
         }
 
-        if let Some(sections) = overview_sections {
-            sections
-        } else {
-            content.finish().spacing(spacing.space_s).width(cosmic::iced::Length::Fill).into()
-        }
+        content.finish().spacing(spacing.space_s).width(cosmic::iced::Length::Fill).into()
     }
 }
