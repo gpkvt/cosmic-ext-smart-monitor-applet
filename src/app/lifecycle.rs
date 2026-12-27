@@ -47,27 +47,61 @@ pub(super) fn should_notify_temperature_alert(
     previously_outside == Some(false) && currently_outside
 }
 
-pub(super) fn newly_missing_devices(
-    previously_missing: &mut HashSet<String>,
+pub(super) const OFFLINE_GRACE_PERIOD: Duration = Duration::from_secs(5 * 60);
+
+/// Track missing devices without marking them inactive until the recovery
+/// window expires. A live reading cancels a pending warning silently.
+pub(super) fn update_missing_device_state(
+    pending: &mut HashMap<String, (Instant, String)>,
+    inactive: &mut HashSet<String>,
     missing_devices: &[(String, String)],
+    readings: &[FritzReading],
     pending_targets: &HashMap<String, bool>,
-) -> Vec<String> {
-    let current: HashSet<String> = missing_devices
+    now: Instant,
+) -> (Vec<String>, Vec<String>) {
+    let current: HashMap<String, String> = missing_devices
         .iter()
-        .map(|(ain, _)| crate::fritz::canonical_device_key(ain))
-        .collect();
-    let newly_missing = missing_devices
-        .iter()
-        .filter(|(ain, _)| {
-            let key = crate::fritz::canonical_device_key(ain);
-            !previously_missing.contains(&key) && !pending_targets.contains_key(&key)
+        .filter_map(|(id, name)| {
+            let key = crate::fritz::canonical_device_key(id);
+            (!pending_targets.contains_key(&key)).then(|| (key, name.clone()))
         })
-        .map(|(_, name)| name.clone())
         .collect();
-    // Track all missing devices, including intentionally switching ones, so
-    // a transient transition does not trigger a delayed duplicate notification.
-    *previously_missing = current;
-    newly_missing
+    let live: HashMap<String, String> = readings
+        .iter()
+        .map(|reading| (crate::fritz::canonical_device_key(&reading.ain), reading.name.clone()))
+        .collect();
+
+    let recovered: Vec<String> = inactive.iter()
+        .filter_map(|id| live.get(id).cloned())
+        .collect();
+    inactive.retain(|id| current.contains_key(id) && !live.contains_key(id));
+    pending.retain(|id, _| current.contains_key(id) && !live.contains_key(id) && !inactive.contains(id));
+
+    for (id, name) in current {
+        if !inactive.contains(&id) {
+            pending.entry(id).or_insert((now, name));
+        }
+    }
+
+    let newly_inactive = expire_missing_devices(pending, inactive, now);
+    (newly_inactive, recovered)
+}
+
+/// Move devices to the inactive list only after the full recovery window.
+pub(super) fn expire_missing_devices(
+    pending: &mut HashMap<String, (Instant, String)>,
+    inactive: &mut HashSet<String>,
+    now: Instant,
+) -> Vec<String> {
+    let expired: Vec<(String, String)> = pending.iter()
+        .filter(|(_, (since, _))| now.saturating_duration_since(*since) >= OFFLINE_GRACE_PERIOD)
+        .map(|(id, (_, name))| (id.clone(), name.clone()))
+        .collect();
+    for (id, _) in &expired {
+        pending.remove(id);
+        inactive.insert(id.clone());
+    }
+    expired.into_iter().map(|(_, name)| name).collect()
 }
 
 /// Return only persisted, selected and confirmed-missing metered devices.
