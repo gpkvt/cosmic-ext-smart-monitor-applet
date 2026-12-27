@@ -74,7 +74,7 @@ pub(crate) fn internet_refresh_delay(minutes: u16) -> Duration {
 /// Weather failures are retried after one minute unless the connection is metered.
 pub(crate) fn weather_refresh_delay(minutes: u16, failed: bool) -> Duration {
     let delay = if crate::refresh_gate::is_metered() {
-        internet_refresh_delay(minutes)
+        cloud_refresh_delay(minutes).max(Duration::from_secs(3600))
     } else if failed {
         Duration::from_secs(60)
     } else {
