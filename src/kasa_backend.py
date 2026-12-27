@@ -154,6 +154,13 @@ def save_cache(cache):
     data = json.dumps(cache, separators=(",", ":")).encode()
     if len(data) > MAX_CACHE:
         raise ValueError("Cache limit exceeded")
+    # Discovery/polling frequently returns the same inventory and credentials-free
+    # device configs. Do not rewrite the persistent cache unless it changed.
+    try:
+        if CACHE.read_bytes() == data:
+            return
+    except OSError:
+        pass
     fd, path = tempfile.mkstemp(prefix=".kasa-", dir=CACHE.parent)
     try:
         with os.fdopen(fd, "wb") as file:
