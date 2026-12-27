@@ -784,7 +784,8 @@ impl AppModel {
                 .description(tr("Also scan the FRITZ!Box /24 network every 15 minutes while Tasmota devices are monitored, and during discovery and recovery."))
                 .toggler(self.settings.tasmota_subnet_scan, Message::TasmotaSubnetScanChanged)));
             let scan_types = ["All", "FRITZ!Box devices", "Tasmota", "Kasa", "Hue", "Netatmo", "Blink"];
-            let scan_labels = scan_types.iter().map(|label| tr(label).to_owned()).collect();
+            let scan_labels: Vec<String> =
+                scan_types.iter().map(|label| tr(label).to_owned()).collect();
             content = content
                 .push(widget::settings::item(
                     tr("Scan for"),
