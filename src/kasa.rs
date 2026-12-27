@@ -22,7 +22,7 @@ struct Response {
     failure: Option<String>,
 }
 
-async fn request(settings: &FritzSettings, mode: &str, ids: &[String], on: bool, backfill: bool) -> Result<Response, String> {
+async fn request(mode: &str, ids: &[String], on: bool, backfill: bool) -> Result<Response, String> {
     let venv = std::env::var_os("HOME").map(PathBuf::from)
         .map(|home| home.join(".local/share/cosmic-smartenergy-monitor/kasa-venv/bin/python"));
     let python = match venv {
@@ -31,7 +31,6 @@ async fn request(settings: &FritzSettings, mode: &str, ids: &[String], on: bool,
     };
     let input = serde_json::to_vec(&serde_json::json!({
         "mode": mode, "ids": ids, "on": on, "backfill": backfill,
-        "username": settings.kasa_username, "password": settings.kasa_password,
     })).map_err(|_| "Cannot prepare Kasa request")?;
     let mut child = tokio::process::Command::new(python)
         .args(["-I", "-c", include_str!("kasa_backend.py")])
@@ -52,8 +51,8 @@ async fn request(settings: &FritzSettings, mode: &str, ids: &[String], on: bool,
     Ok(response)
 }
 
-pub async fn discover(settings: &FritzSettings) -> Result<Vec<FritzDevice>, String> {
-    let response = request(settings, "discover", &[], false, false).await?;
+pub async fn discover(_settings: &FritzSettings) -> Result<Vec<FritzDevice>, String> {
+    let response = request("discover", &[], false, false).await?;
     for (host, error) in &response.errors {
         crate::diagnostics::warn(format!("Kasa discovery ({host}): {error}"));
     }
@@ -63,7 +62,7 @@ pub async fn discover(settings: &FritzSettings) -> Result<Vec<FritzDevice>, Stri
             if other.is_empty() { None } else { Some(other) }
         });
         return Err(details.unwrap_or_else(|| {
-            "No compatible Kasa devices discovered; check local network and credentials".into()
+            "No compatible Kasa devices discovered; check local network and device compatibility".into()
         }));
     }
     Ok(response.rows.into_iter().map(|row| FritzDevice {
@@ -71,10 +70,10 @@ pub async fn discover(settings: &FritzSettings) -> Result<Vec<FritzDevice>, Stri
     }).collect())
 }
 
-pub async fn fetch(settings: &FritzSettings, ids: &[String], backfill: bool)
+pub async fn fetch(_settings: &FritzSettings, ids: &[String], backfill: bool)
     -> Result<(Vec<FritzReading>, Vec<FritzNativeHistory>, HashMap<String, String>), String>
 {
-    let response = request(settings, "poll", ids, false, backfill).await?;
+    let response = request("poll", ids, false, backfill).await?;
     let mut readings = Vec::new();
     let mut history = Vec::new();
     for row in response.rows {
@@ -98,7 +97,7 @@ pub async fn fetch(settings: &FritzSettings, ids: &[String], backfill: bool)
 
 pub async fn set_power(settings: &FritzSettings, id: String, on: bool) -> Result<(), String> {
     if !settings.kasa_enabled { return Err("Kasa is disabled".into()); }
-    let response = request(settings, "set", &[id.clone()], on, false).await?;
+    let response = request("set", &[id.clone()], on, false).await?;
     if let Some(error) = response.errors.get(&id) { return Err(error.clone()); }
     if response.rows.iter().any(|row| row.id == id && row.state == Some(on)) { Ok(()) }
     else { Err("Kasa device did not confirm the requested switch state".into()) }

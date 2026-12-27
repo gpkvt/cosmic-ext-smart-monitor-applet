@@ -179,9 +179,7 @@ async def close(device):
 
 
 async def main(request):
-    from kasa import Credentials, Device, DeviceConfig, Discover
-    user, password = request["username"], request["password"]
-    credentials = Credentials(user, password) if user and password else None
+    from kasa import Device, DeviceConfig, Discover
     mode = request["mode"]
     semaphore = asyncio.Semaphore(16)
     cache = load_cache()
@@ -190,8 +188,7 @@ async def main(request):
 
         async def scan(target):
             return await Discover.discover(
-                target=target, credentials=credentials,
-                discovery_timeout=4, timeout=4,
+                target=target, discovery_timeout=4, timeout=4,
             )
 
         scans = await asyncio.gather(*(scan(target) for target in targets), return_exceptions=True)
@@ -212,8 +209,7 @@ async def main(request):
                 try:
                     device = await asyncio.wait_for(
                         Discover.discover_single(
-                            host, credentials=credentials,
-                            discovery_timeout=2, timeout=2,
+                            host, discovery_timeout=2, timeout=2,
                         ),
                         4,
                     )
@@ -249,7 +245,7 @@ async def main(request):
                         None,
                     )
                 except Exception as exc:
-                    return None, (device.host, f"Device query failed ({type(exc).__name__}); check TP-Link credentials and local access")
+                    return None, (device.host, f"Device query failed ({type(exc).__name__}); check local network access and device compatibility")
                 finally:
                     await close(device)
 
@@ -279,8 +275,6 @@ async def main(request):
                 if not local_host(raw["host"]):
                     raise ValueError("Invalid local address")
                 config = DeviceConfig.from_dict(raw)
-                config.credentials = credentials
-                config.credentials_hash = None
                 device = await asyncio.wait_for(Device.connect(config=config), 8)
                 return await inspect(device)
             except Exception as exc:
@@ -335,8 +329,6 @@ async def main(request):
                 if not local_host(raw["host"]):
                     raise ValueError("Invalid local address")
                 config = DeviceConfig.from_dict(raw)
-                config.credentials = credentials
-                config.credentials_hash = None
                 device = await asyncio.wait_for(Device.connect(config=config), 8)
                 for child in endpoints(device):
                     key = identity(device, child)
@@ -359,7 +351,7 @@ async def main(request):
             except Exception:
                 for key in ids:
                     if key in errors:
-                        errors[key] = "Kasa device unavailable; check network, credentials or rediscover"
+                        errors[key] = "Kasa device unavailable; check network or rediscover"
             finally:
                 if device is not None:
                     await close(device)
@@ -374,4 +366,4 @@ try:
 except ImportError:
     print('{"failure":"Install the optional python-kasa backend before enabling Kasa"}')
 except Exception:
-    print('{"failure":"Kasa operation failed; check the backend, local network and credentials"}')
+    print('{"failure":"Kasa operation failed; check the backend and local network"}')

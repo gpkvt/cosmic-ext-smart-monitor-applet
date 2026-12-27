@@ -547,10 +547,9 @@ kasa-device = Kasa-Gerät
 enable-kasa = Kasa aktivieren
 
 kasa-backend-info = Benötigt das optionale python-kasa-Backend. Geräte unter Einstellungen → Geräte suchen.
+kasa-local-access-info = Verwendet den lokalen Netzwerkzugriff; ein TP-Link-Konto ist nicht erforderlich.
 
-tplink-account-email = TP-Link-Konto-E-Mail
 
-tplink-account-password = TP-Link-Kontopasswort
 
 
 
@@ -709,9 +708,6 @@ all-device-types = Alle
 fritz-box-device-type = FRITZ!Box-Geräte
 tasmota-device-type = Tasmota
 kasa-device-type = Kasa
-tplink-account-connected = TP-Link-Konto erfolgreich verbunden
-tplink-account-unverified = TP-Link-Konto konnte nicht verifiziert werden
-tplink-account-not-checked = TP-Link-Konto noch nicht überprüft
 
 hue-device-type = Hue
 netatmo-device-type = Netatmo
