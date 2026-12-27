@@ -190,7 +190,10 @@ async def main(request):
             if error is not None:
                 errors[error[0]] = error[1]
             elif device is not None:
-                devices[device.host] = device
+                if device.host in devices:
+                    await close(device)
+                else:
+                    devices[device.host] = device
 
         async def inspect(device):
             async with semaphore:
