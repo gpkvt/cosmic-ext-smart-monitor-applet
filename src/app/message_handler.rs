@@ -115,7 +115,7 @@ impl AppModel {
         self.kasa_connection_checking = true;
         let generation = self.kasa_connection_generation;
         let settings = self.settings.clone();
-        Task::perform(crate::kasa::check_credentials(&settings), move |result| {
+        Task::perform(async move { crate::kasa::check_credentials(&settings).await }, move |result| {
             cosmic::Action::App(Message::KasaConnectionChecked(generation, result))
         })
     }
