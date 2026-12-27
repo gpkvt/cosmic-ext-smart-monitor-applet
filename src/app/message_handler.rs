@@ -2446,7 +2446,13 @@ impl AppModel {
             }
             Message::DevicesLoaded(result) => {
                 if self.device_scan_type == 3 {
-                    self.kasa_connection_status = Some(result.is_ok());
+                    self.kasa_connection_status = if !self.settings.kasa_username.trim().is_empty()
+                        && !self.settings.kasa_password.is_empty()
+                    {
+                        Some(result.is_ok())
+                    } else {
+                        None
+                    };
                 }
                 crate::diagnostics::debug(format!(
                     "device discovery returned ({})",
