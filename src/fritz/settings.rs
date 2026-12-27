@@ -432,7 +432,13 @@ fn parse_settings_section(value: &str) -> String {
 
 fn parse_collapsed_menu_sections(value: &str) -> Vec<String> {
     const SECTION_IDS: &[&str] = &["summary", "weather", "weather-details", "devices", "temperatures", "internet-bandwidth", "total-power-overview", "daily-energy-history"];
-    unique_strings(value.split(',').map(str::trim).filter(|id| SECTION_IDS.contains(id)).map(str::to_string))
+    unique_strings(value.split(',').map(str::trim).filter(|id| {
+        SECTION_IDS.contains(id)
+            || id.strip_prefix("graphs:").is_some_and(|key| {
+                !key.is_empty()
+                    && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '@' | '-' | '_' | '.'))
+            })
+    }).map(str::to_string))
 }
 
 fn parse_expanded_devices(value: &str) -> Vec<String> {
