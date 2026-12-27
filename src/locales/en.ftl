@@ -561,6 +561,10 @@ kasa-connection-failed = Kasa credentials could not be verified
 
 kasa-connection-unchecked = Kasa credentials not checked yet
 
+kasa-device-ips = Kasa device IP addresses
+
+kasa-device-ips-help = Enter comma-separated local IP addresses for devices that do not answer broadcast discovery.
+
 check-connection = Check connection
 
 fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa

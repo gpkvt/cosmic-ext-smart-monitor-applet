@@ -223,6 +223,7 @@ pub enum Message {
     KasaEnabledChanged(bool),
     KasaUsernameChanged(String),
     KasaPasswordChanged(String),
+    KasaDeviceIpsChanged(String),
     CheckKasaConnection,
     KasaCheckDebounce(u64),
     KasaConnectionChecked(u64, Result<(), String>),
@@ -1267,7 +1268,7 @@ impl cosmic::Application for AppModel {
         if self.startup_pending && ((refresh_live && !source_update && !weather_only)
             || matches!(&message, Message::UrlChanged(_) | Message::UsernameChanged(_) | Message::PasswordChanged(_)
                 | Message::TasmotaUsernameChanged(_) | Message::TasmotaPasswordChanged(_)
-                | Message::KasaEnabledChanged(_) | Message::KasaUsernameChanged(_) | Message::KasaPasswordChanged(_))) {
+                | Message::KasaEnabledChanged(_) | Message::KasaUsernameChanged(_) | Message::KasaPasswordChanged(_) | Message::KasaDeviceIpsChanged(_))) {
             self.startup_pending = false;
             self.startup_power_pending = false;
             self.startup_panel_cache = None;

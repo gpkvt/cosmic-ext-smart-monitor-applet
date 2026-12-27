@@ -32,6 +32,7 @@ async fn request(settings: &FritzSettings, mode: &str, ids: &[String], on: bool,
     let input = serde_json::to_vec(&serde_json::json!({
         "mode": mode, "ids": ids, "on": on, "backfill": backfill,
         "username": settings.kasa_username, "password": settings.kasa_password,
+        "hosts": settings.kasa_device_ips.split(',').map(str::trim).filter(|host| !host.is_empty()).collect::<Vec<_>>(),
     })).map_err(|_| "Cannot prepare Kasa request")?;
     let mut child = tokio::process::Command::new(python)
         .args(["-I", "-c", include_str!("kasa_backend.py")])

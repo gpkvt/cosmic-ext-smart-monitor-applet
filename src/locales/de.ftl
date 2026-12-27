@@ -562,6 +562,10 @@ kasa-connection-failed = Kasa-Zugangsdaten konnten nicht bestätigt werden
 
 kasa-connection-unchecked = Kasa-Zugangsdaten noch nicht überprüft
 
+kasa-device-ips = IP-Adressen der Kasa-Geräte
+
+kasa-device-ips-help = Kommagetrennte lokale IP-Adressen für Geräte eingeben, die nicht auf Broadcast-Suche antworten.
+
 check-connection = Verbindung prüfen
 
 fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
