@@ -337,10 +337,6 @@ pub fn run() -> Result<(), String> {
             prompt_required_secret("Tasmota shared password", &settings.tasmota_password)?;
     }
     settings.kasa_enabled = confirm("Configure Kasa devices?", settings.kasa_enabled)?;
-    if settings.kasa_enabled {
-        settings.kasa_username = prompt_value("TP-Link account email (optional for older devices)", &settings.kasa_username)?;
-        settings.kasa_password = prompt_secret("TP-Link account password (optional for older devices)", &settings.kasa_password)?;
-    }
     discover_and_select(&mut settings)?;
 
     if confirm("Configure Hue Bridge?", !settings.hue_bridge_ip.is_empty())? {
