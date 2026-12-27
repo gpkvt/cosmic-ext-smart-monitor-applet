@@ -2163,6 +2163,7 @@ impl AppModel {
             }
             Message::KasaEnabledChanged(value) => {
                 self.settings.kasa_enabled = value;
+                self.kasa_connection_status = None;
                 self.persist_settings();
             }
             Message::KasaUsernameChanged(value) => {
@@ -2483,14 +2484,15 @@ impl AppModel {
                 self.device_search = value;
             }
             Message::DevicesLoaded(result) => {
-                if self.device_scan_type == 3 {
-                    self.kasa_connection_status = if !self.settings.kasa_username.trim().is_empty()
-                        && !self.settings.kasa_password.is_empty()
-                    {
-                        Some(result.is_ok())
-                    } else {
-                        None
-                    };
+                if (self.device_scan_type == 3 || (self.device_scan_type == 0 && self.settings.kasa_enabled))
+                    && !self.settings.kasa_username.trim().is_empty()
+                    && !self.settings.kasa_password.is_empty()
+                {
+                    self.kasa_connection_status = Some(result.as_ref().is_ok_and(|devices| {
+                        devices.iter().any(|device| crate::device::is_kasa(&device.ain))
+                    }));
+                } else if self.device_scan_type == 3 || self.device_scan_type == 0 {
+                    self.kasa_connection_status = None;
                 }
                 crate::diagnostics::debug(format!(
                     "device discovery returned ({})",
