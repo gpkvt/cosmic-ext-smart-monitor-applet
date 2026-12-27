@@ -2193,6 +2193,17 @@ impl AppModel {
                     cosmic::Action::App(Message::KasaCheckDebounce(generation))
                 });
             }
+            Message::KasaDeviceIpsChanged(value) => {
+                self.settings.kasa_device_ips = value;
+                self.kasa_connection_status = None;
+                self.kasa_connection_generation = self.kasa_connection_generation.wrapping_add(1);
+                self.kasa_connection_checking = false;
+                self.persist_settings();
+                let generation = self.kasa_connection_generation;
+                return Task::perform(tokio::time::sleep(Duration::from_millis(1000)), move |_| {
+                    cosmic::Action::App(Message::KasaCheckDebounce(generation))
+                });
+            }
             Message::KasaPasswordChanged(value) => {
                 self.settings.kasa_password = value;
                 self.kasa_connection_status = None;
