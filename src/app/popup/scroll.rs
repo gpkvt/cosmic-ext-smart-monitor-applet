@@ -61,6 +61,7 @@ struct ScrollPosition {
     offset: f32,
     maximum: f32,
     move_to: Option<f32>,
+    section_offsets: Vec<f32>,
     found: bool,
 }
 
@@ -82,10 +83,43 @@ impl widget::Operation for ScrollPosition {
     }
 }
 
+
+// Snap overview gestures to the next first-level section boundary in the
+// requested direction. A larger gesture may cross multiple sections.
+fn snap_target(origin: f32, raw_target: f32, sections: &[f32], maximum: f32) -> f32 {
+    if raw_target > origin + 1.0 {
+        sections.iter().copied()
+            .find(|offset| *offset > origin + 1.0 && *offset >= raw_target)
+            .or_else(|| sections.iter().copied().find(|offset| *offset > origin + 1.0))
+            .unwrap_or(maximum)
+    } else if raw_target < origin - 1.0 {
+        sections.iter().rev().copied()
+            .find(|offset| *offset < origin - 1.0 && *offset <= raw_target)
+            .or_else(|| sections.iter().rev().copied().find(|offset| *offset < origin - 1.0))
+            .unwrap_or(0.0)
+    } else {
+        origin
+    }.clamp(0.0, maximum)
+}
+
 impl SmoothWheel<'_> {
     fn position(&mut self, tree: &mut Tree, layout: Layout<'_>, renderer: &Renderer, move_to: Option<f32>) -> ScrollPosition {
         let mut position = ScrollPosition { move_to, ..Default::default() };
         self.content.as_widget_mut().operate(tree, layout, renderer, &mut position);
+
+        // The overview's scrollable contains a list-styled container whose
+        // child column holds the first-level sections. Read their laid-out
+        // positions so snapping follows the actual section sizes and order.
+        let viewport_y = layout.bounds().y;
+        if let Some(container) = layout.children().next() {
+            if let Some(column) = container.children().next() {
+                position.section_offsets = column.children()
+                    .map(|section| (section.position().y - viewport_y + position.offset).max(0.0))
+                    .collect();
+            }
+        }
+        position.section_offsets.sort_by(|left, right| left.total_cmp(right));
+        position.section_offsets.dedup_by(|left, right| (*left - *right).abs() < 1.0);
         position
     }
 
@@ -149,9 +183,13 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
         if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
             && (motion.target.is_some() || motion.pixel_gesture.is_some()) {
             let position = self.position(native, layout, renderer, None);
-            if let Some((last_input, _origin, raw_target)) = motion.pixel_gesture {
+            if let Some((last_input, origin, raw_target)) = motion.pixel_gesture {
                 if now.saturating_duration_since(last_input) >= GESTURE_IDLE {
-                    let target = raw_target.clamp(0.0, position.maximum);
+                    let target = if self.page.starts_with("overview") {
+                        snap_target(origin, raw_target, &position.section_offsets, position.maximum)
+                    } else {
+                        raw_target.clamp(0.0, position.maximum)
+                    };
                     motion.target = Some(target);
                     motion.pixel_gesture = None;
                 }
@@ -203,7 +241,12 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                         raw_target
                     } else {
                         motion.pixel_gesture = None;
-                        (origin + delta).clamp(0.0, after.maximum)
+                        let raw_target = (origin + delta).clamp(0.0, after.maximum);
+                        if self.page.starts_with("overview") {
+                            snap_target(origin, raw_target, &after.section_offsets, after.maximum)
+                        } else {
+                            raw_target
+                        }
                     };
                     // A small immediate response avoids lag; ease the rest.
                     let initial = before.offset + (after.offset - before.offset) * if pixels { 0.65 } else { 0.2 };
