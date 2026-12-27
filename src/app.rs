@@ -128,6 +128,9 @@ pub struct AppModel {
     /// Modules already notified during their current low-battery episode.
     netatmo_battery_alerted: HashSet<String>,
     missing_device_ains: HashSet<String>,
+    pending_missing_devices: HashMap<String, (Instant, String)>,
+    /// Integration failures awaiting the five-minute recovery window; bool means notified.
+    pending_integration_notifications: HashMap<String, (Instant, bool)>,
     next_refresh_at: Option<Instant>,
     refresh_started_at: Option<Instant>,
     last_liveness_logged_at: Option<Instant>,
