@@ -913,7 +913,7 @@ async fn fetch_latest_release_version() -> Result<String, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get("https://api.github.com/repos/gpkvt/cosmic-ext-fritzsmart-monitor-applet/releases/latest")
+        .get("https://api.github.com/repos/gpkvt/cosmic-ext-smart-monitor-applet/releases/latest")
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .send()
         .await
