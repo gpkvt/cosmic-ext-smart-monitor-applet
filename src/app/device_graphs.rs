@@ -219,7 +219,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
                 let tint = color(s);
                 let mut previous: Option<(Point, f32)> = None;
                 for (i, sample) in series.samples.iter().enumerate() {
-                    let Some((value, base)) = sample.zip(self.base(s, i)) else { previous = None; continue; };
+                    let Some((value, base)) = sample.zip(self.base(s, i)) else { continue; };
                     let x = step * (i as f32 + 0.5);
                     let top = self.y(value + base, height);
                     let bottom = self.y(base, height).clamp(2.0, (height - 2.0).max(2.0));
