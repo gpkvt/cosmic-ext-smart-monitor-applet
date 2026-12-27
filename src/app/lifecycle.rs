@@ -173,19 +173,6 @@ pub(super) fn notify_missing_devices(names: &[String], language: &str) {
         .show();
 }
 
-pub(super) fn recovered_device_names(
-    previously_missing: &HashSet<String>,
-    readings: &[FritzReading],
-) -> Vec<String> {
-    readings
-        .iter()
-        .filter(|reading| {
-            previously_missing.contains(&crate::fritz::canonical_device_key(&reading.ain))
-        })
-        .map(|reading| reading.name.clone())
-        .collect()
-}
-
 pub(super) fn notify_recovered_devices(names: &[String], language: &str) {
     if names.is_empty() {
         return;
