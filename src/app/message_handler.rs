@@ -2388,8 +2388,42 @@ impl AppModel {
                 }
                 match self.device_scan_type {
                     2 => return self.handle_message(Message::DiscoverTasmota),
-                    4 => return self.handle_message(Message::RefreshHueLights),
-                    5 => return self.handle_message(Message::RefreshNetatmo),
+                    4 => {
+                        if self.hue_loading { return Task::none(); }
+                        if !crate::monitoring::hue_configured(&self.settings) {
+                            self.hue_error = Some("Configure the Hue Bridge IP and application key first".into());
+                            return Task::none();
+                        }
+                        self.hue_loading = true;
+                        self.hue_next_refresh_at = None;
+                        return Task::perform(
+                            crate::hue::fetch_snapshot(
+                                self.settings.hue_bridge_ip.clone(),
+                                self.settings.hue_application_key.clone(),
+                                false,
+                            ),
+                            |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                        );
+                    }
+                    5 => {
+                        if self.netatmo_loading { return Task::none(); }
+                        if !crate::monitoring::netatmo_configured(&self.settings) {
+                            self.netatmo_error = Some("Enter the Netatmo client ID, client secret and refresh token first".into());
+                            return Task::none();
+                        }
+                        self.netatmo_loading = true;
+                        self.netatmo_next_refresh_at = None;
+                        let generation = self.netatmo_generation;
+                        return Task::perform(
+                            crate::netatmo::fetch_stations(
+                                self.settings.netatmo_client_id.clone(),
+                                self.settings.netatmo_client_secret.clone(),
+                                self.settings.netatmo_refresh_token.clone(),
+                                false,
+                            ),
+                            move |result| cosmic::Action::App(Message::NetatmoLoaded(generation, result)),
+                        );
+                    }
                     6 => return self.handle_message(Message::RefreshBlink),
                     _ => {}
                 }
