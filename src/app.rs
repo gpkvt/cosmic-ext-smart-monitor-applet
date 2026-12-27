@@ -168,6 +168,8 @@ pub enum SliderTarget {
     BlinkRefresh,
     WeatherRefresh,
     DailyEnergyRetention,
+    PopupTransparency,
+    PopupBlur,
     Co2(String),
     TemperatureHigh(String),
     TemperatureLow(String),
