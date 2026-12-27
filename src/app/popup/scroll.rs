@@ -243,7 +243,6 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                     motion.last_frame = Some(now);
                     shell.request_redraw();
                 }
-                }
                 return;
             }
         }
