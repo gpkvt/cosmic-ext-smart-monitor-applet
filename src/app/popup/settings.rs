@@ -466,18 +466,7 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("TP-Link account password")))
                     .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
-                .add(widget::text::caption(tr("Credentials are checked against a reachable Kasa device on your local network.")))
-                .add(widget::Row::new().spacing(spacing.space_xs)
-                    .push(widget::text::caption(if self.kasa_connection_checking {
-                        tr("Checking Kasa credentials…")
-                    } else {
-                        match self.kasa_connection_status {
-                            Some(true) => tr("Kasa device connection verified"),
-                            Some(false) => tr("Kasa device connection could not be verified"),
-                            None => tr("Kasa connection not checked yet"),
-                        }
-                    }))
-                    .push(widget::button::text(tr("Check connection")).on_press(Message::CheckKasaConnection))));
+);
             content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature."),
