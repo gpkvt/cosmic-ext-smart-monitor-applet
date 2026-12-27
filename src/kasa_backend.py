@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import os
+import socket
 from pathlib import Path
 import sys
 import tempfile
@@ -34,6 +35,36 @@ def local_host(host):
     except ValueError:
         return False
 
+
+
+def broadcast_targets():
+    """Return directed IPv4 broadcasts for active local interfaces."""
+    targets = {"255.255.255.255"}
+    try:
+        import fcntl
+        import struct
+    except ImportError:
+        return sorted(targets)
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        for _, name in socket.if_nameindex():
+            request = struct.pack("256s", name.encode()[:15])
+            try:
+                flags = struct.unpack("H", fcntl.ioctl(sock.fileno(), 0x8913, request)[16:18])[0]
+                if not flags & 1 or flags & 8:  # down or loopback
+                    continue
+                address = socket.inet_ntoa(fcntl.ioctl(sock.fileno(), 0x8915, request)[20:24])
+                netmask = socket.inet_ntoa(fcntl.ioctl(sock.fileno(), 0x891B, request)[20:24])
+                interface = ipaddress.IPv4Interface(f"{address}/{netmask}")
+                if interface.ip.is_loopback or interface.ip.is_link_local or interface.network.prefixlen >= 31:
+                    continue
+                targets.add(str(interface.network.broadcast_address))
+            except (OSError, ValueError):
+                continue
+    finally:
+        sock.close()
+    return sorted(targets)
 
 def identity(parent, device):
     raw = str(parent.device_id) if device is parent else f"{parent.device_id}/{device.device_id}"
@@ -122,13 +153,35 @@ async def main(request):
     semaphore = asyncio.Semaphore(16)
     cache = load_cache()
     if mode == "discover":
-        devices = await Discover.discover(credentials=credentials, discovery_timeout=4, timeout=4)
+        targets = broadcast_targets()
+
+        async def scan(target):
+            return await Discover.discover(
+                target=target, credentials=credentials,
+                discovery_timeout=4, timeout=4,
+            )
+
+        scans = await asyncio.gather(*(scan(target) for target in targets), return_exceptions=True)
+        devices = {}
+        errors = {}
+        for target, result in zip(targets, scans):
+            if isinstance(result, BaseException):
+                errors[target] = f"Discovery failed ({type(result).__name__})"
+                continue
+            devices.update(result)
+
+        if not devices:
+            errors["discovery"] = (
+                "No devices answered Kasa UDP discovery on local IPv4 broadcast "
+                f"targets ({', '.join(targets)}). Check that devices are on the same "
+                "LAN/VLAN and UDP broadcast traffic is not blocked."
+            )
 
         async def inspect(device):
             async with semaphore:
                 try:
                     if not local_host(device.host):
-                        return None
+                        return None, (device.host, "Ignored a non-private address")
                     await asyncio.wait_for(device.update(), 8)
                     rows = []
                     for child in endpoints(device):
@@ -136,26 +189,32 @@ async def main(request):
                         if row is not None:
                             rows.append(row)
                     if not rows:
-                        return None
+                        return None, (device.host, "Device has no supported switch or energy features")
                     config = device.config.to_dict_control_credentials(exclude_credentials=True, credentials_hash="")
-                    return identity(device, device), {"config": config, "ids": [r["id"] for r in rows]}, rows
-                except Exception:
-                    return None
+                    return (
+                        (identity(device, device), {"config": config, "ids": [r["id"] for r in rows]}, rows),
+                        None,
+                    )
+                except Exception as exc:
+                    return None, (device.host, f"Device query failed ({type(exc).__name__}); check TP-Link credentials and local access")
                 finally:
                     await close(device)
 
-        result = await asyncio.gather(*(inspect(d) for d in list(devices.values())[:LIMIT]))
-        for device in list(devices.values())[LIMIT:]:
+        found = list(devices.values())
+        inspected = await asyncio.gather(*(inspect(d) for d in found[:LIMIT]))
+        for device in found[LIMIT:]:
             await close(device)
         rows = []
-        for item in result:
+        for item, error in inspected:
+            if error is not None:
+                errors[error[0]] = error[1]
             if item is not None:
                 key, entry, readings = item
                 cache[key] = entry
                 rows.extend(readings)
         if rows:
             save_cache(cache)
-        return {"rows": rows, "errors": {}}
+        return {"rows": rows, "errors": errors}
 
     wanted = set(request["ids"])
     errors = {key: "Device absent from Kasa discovery cache; discover devices again" for key in wanted}
