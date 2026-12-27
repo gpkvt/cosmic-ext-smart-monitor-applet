@@ -699,3 +699,12 @@ graph-section-title = Diagramme
 popup-transparency = Popup-Transparenz
 popup-background-blur = Popup-Hintergrundunschärfe
 popup-blur-compositor-note = Popup-Unschärfe erfordert außerdem die COSMIC-Darstellungsoption „Milchglaseffekte für Applets“. Die Stärke bestimmt der Compositor; dieser Regler schaltet den Effekt nur ein oder aus.
+
+scan-for-devices = Suchen nach
+all-device-types = Alle
+fritz-box-device-type = FRITZ!Box-Geräte
+tasmota-device-type = Tasmota
+kasa-device-type = Kasa
+tplink-account-connected = TP-Link-Konto erfolgreich verbunden
+tplink-account-unverified = TP-Link-Konto konnte nicht verifiziert werden
+tplink-account-not-checked = TP-Link-Konto noch nicht überprüft
