@@ -1031,6 +1031,11 @@ impl FritzSettings {
             self.hidden_netatmo_devices.join(","),
             serialize_netatmo_co2_alerts(&self.netatmo_co2_alerts),
         ));
+        // Settings handlers may persist immediately and again after a debounce.
+        // Compare the complete canonical representation before doing any writes.
+        if fs::read(&path).is_ok_and(|existing| existing == contents.as_bytes()) {
+            return Ok(());
+        }
         #[cfg(unix)]
         let mut file = {
             use std::os::unix::fs::OpenOptionsExt;
