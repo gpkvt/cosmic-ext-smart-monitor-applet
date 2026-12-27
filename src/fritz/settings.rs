@@ -70,7 +70,6 @@ pub struct FritzSettings {
     pub kasa_enabled: bool,
     pub kasa_username: String,
     pub kasa_password: String,
-    pub kasa_device_ips: String,
     pub hue_bridge_ip: String,
     pub hue_application_key: String,
     pub blink_enabled: bool,
@@ -168,7 +167,6 @@ impl Default for FritzSettings {
             kasa_enabled: false,
             kasa_username: String::new(),
             kasa_password: String::new(),
-            kasa_device_ips: String::new(),
             hue_bridge_ip: String::new(),
             hue_application_key: String::new(),
             blink_enabled: false,
@@ -634,7 +632,6 @@ impl FritzSettings {
             kasa_enabled: get("KASA_ENABLED").eq_ignore_ascii_case("true"),
             kasa_username: get("KASA_USERNAME"),
             kasa_password: get("KASA_PASSWORD"),
-            kasa_device_ips: get("KASA_DEVICE_IPS"),
             hue_bridge_ip: get("HUE_BRIDGE_IP"),
             hue_application_key: get("HUE_APPLICATION_KEY"),
             blink_enabled: get("BLINK_ENABLED").eq_ignore_ascii_case("true"),
@@ -795,7 +792,6 @@ impl FritzSettings {
             &self.tasmota_password,
             &self.kasa_username,
             &self.kasa_password,
-            &self.kasa_device_ips,
             &self.hue_bridge_ip,
             &self.hue_application_key,
             &self.netatmo_client_id,
@@ -1014,7 +1010,7 @@ impl FritzSettings {
             .map(|address| address.to_string())
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into());
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
-        contents.push_str(&format!("KASA_ENABLED={}\nKASA_USERNAME={}\nKASA_PASSWORD={}\nKASA_DEVICE_IPS={}\n", self.kasa_enabled, self.kasa_username, self.kasa_password, self.kasa_device_ips));
+        contents.push_str(&format!("KASA_ENABLED={}\nKASA_USERNAME={}\nKASA_PASSWORD={}\n", self.kasa_enabled, self.kasa_username, self.kasa_password));
         contents.push_str(&format!("BLINK_ENABLED={}\nBLINK_REFRESH_INTERVAL_MINUTES={}\nBLINK_HIDDEN_DEVICES={}\n", self.blink_enabled, self.blink_refresh_interval_minutes.clamp(5, 1440), self.hidden_blink_devices.join(",")));
         // Keep rotating Netatmo OAuth refresh tokens in the same owner-only
         // atomic settings file as the existing Hue and router credentials.
