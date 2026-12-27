@@ -827,7 +827,11 @@ impl AppModel {
                         ))),
                 );
             }
-            if self.devices_loading {
+            if self.devices_loading
+                || (self.device_scan_type == 4 && self.hue_loading)
+                || (self.device_scan_type == 5 && self.netatmo_loading)
+                || (self.device_scan_type == 6 && self.blink_loading)
+            {
                 content = content.push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Searching for selected device type…"),
                 ));
