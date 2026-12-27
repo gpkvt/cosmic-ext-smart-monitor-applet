@@ -1,6 +1,14 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Scan for", "scan-for-devices"),
+    ("All", "all-device-types"),
+    ("FRITZ!Box devices", "fritz-box-device-type"),
+    ("Tasmota", "tasmota-device-type"),
+    ("Kasa", "kasa-device-type"),
+    ("TP-Link account connected successfully", "tplink-account-connected"),
+    ("TP-Link account could not be verified", "tplink-account-unverified"),
+    ("TP-Link account not checked yet", "tplink-account-not-checked"),
     ("Graphs", "graph-section-title"),
     ("An integration needs attention. See Settings → Diagnostics for details.", "integration-warning-notification"),
     ("Apparent outdoor temperature reported by the weather provider.", "section-graph-5"),
