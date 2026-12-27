@@ -12,7 +12,6 @@ use cosmic::iced::time::Instant;
 const WHEEL_DISTANCE: f32 = 240.0;
 const PIXEL_SCROLL_MULTIPLIER: f32 = 2.5;
 const WHEEL_EASE_SECONDS: f32 = 0.055;
-const PIXEL_EASE_SECONDS: f32 = 0.025;
 
 /// Collect native column children for a native Iced column.
 #[derive(Default)]
@@ -243,8 +242,7 @@ impl Widget<Message, Theme, Renderer> for SmoothWheel<'_> {
                     motion.target = Some(target);
                     motion.last_frame = Some(now);
                     shell.request_redraw();
-                } else if motion.target.is_none() {
-                    motion.target = None;
+                }
                 }
                 return;
             }
