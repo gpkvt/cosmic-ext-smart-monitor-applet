@@ -138,6 +138,11 @@ impl EnergyLedger {
             options.mode(0o600);
         }
         let bytes = serde_json::to_vec(self).map_err(|error| error.to_string())?;
+        // Polling can queue identical snapshots repeatedly. Avoid replacing the
+        // ledger file when its persisted contents have not changed.
+        if std::fs::read(&path).is_ok_and(|existing| existing == bytes) {
+            return Ok(());
+        }
         let result = options.open(&temporary).and_then(|mut file| {
             file.write_all(&bytes)?;
             file.sync_all()?;
