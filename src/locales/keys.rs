@@ -4,6 +4,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Hue", "hue-device-type"),
     ("Netatmo", "netatmo-device-type"),
     ("Blink", "blink-device-type"),
+    ("Blink (experimental)", "blink-experimental"),
     ("Searching for selected device type…", "searching-selected-device-type"),
     ("Scan for", "scan-for-devices"),
     ("All", "all-device-types"),
