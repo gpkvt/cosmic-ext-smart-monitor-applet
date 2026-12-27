@@ -170,13 +170,6 @@ async def main(request):
                 continue
             devices.update(result)
 
-        if not devices:
-            errors["discovery"] = (
-                "No devices answered Kasa UDP discovery on local IPv4 broadcast "
-                f"targets ({', '.join(targets)}). Check that devices are on the same "
-                "LAN/VLAN and UDP broadcast traffic is not blocked."
-            )
-
         async def inspect(device):
             async with semaphore:
                 try:
@@ -200,18 +193,61 @@ async def main(request):
                 finally:
                     await close(device)
 
-        found = list(devices.values())
-        inspected = await asyncio.gather(*(inspect(d) for d in found[:LIMIT]))
-        for device in found[LIMIT:]:
-            await close(device)
+        # First inspect devices answering the current broadcast scan.
+        found = list(devices.values())[:LIMIT]
+        inspected = await asyncio.gather(*(inspect(device) for device in found))
         rows = []
+        discovered = set()
         for item, error in inspected:
             if error is not None:
                 errors[error[0]] = error[1]
             if item is not None:
                 key, entry, readings = item
                 cache[key] = entry
+                discovered.add(key)
                 rows.extend(readings)
+        for device in list(devices.values())[LIMIT:]:
+            await close(device)
+
+        # Also reconnect devices from the persistent cache. Older devices and
+        # devices that do not answer broadcast discovery remain discoverable
+        # as long as their last known address is still reachable.
+        async def reconnect(key, entry):
+            device = None
+            try:
+                raw = entry["config"]
+                if not local_host(raw["host"]):
+                    raise ValueError("Invalid local address")
+                config = DeviceConfig.from_dict(raw)
+                config.credentials = credentials
+                config.credentials_hash = None
+                device = await asyncio.wait_for(Device.connect(config=config), 8)
+                return await inspect(device)
+            except Exception as exc:
+                if device is not None:
+                    await close(device)
+                return None, (key, f"Previously known device could not reconnect ({type(exc).__name__})")
+
+        cached = [
+            (key, entry) for key, entry in list(cache.items())[:LIMIT]
+            if key not in discovered and isinstance(entry, dict) and isinstance(entry.get("config"), dict)
+        ]
+        recovered = await asyncio.gather(*(reconnect(key, entry) for key, entry in cached))
+        for item, error in recovered:
+            if error is not None:
+                errors[error[0]] = error[1]
+            if item is not None:
+                key, entry, readings = item
+                if key not in discovered:
+                    cache[key] = entry
+                    discovered.add(key)
+                    rows.extend(readings)
+
+        if not rows and not devices:
+            errors["discovery"] = (
+                "No devices answered Kasa UDP discovery or reconnected from the saved device cache. "
+                f"Broadcast targets: {', '.join(targets)}. Check the LAN/VLAN, UDP broadcast and saved device addresses."
+            )
         if rows:
             save_cache(cache)
         return {"rows": rows, "errors": errors}
