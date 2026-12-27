@@ -2161,14 +2161,6 @@ impl AppModel {
                 self.settings.kasa_enabled = value;
                 self.persist_settings();
             }
-            Message::KasaUsernameChanged(value) => {
-                self.settings.kasa_username = value;
-                self.persist_settings();
-            }
-            Message::KasaPasswordChanged(value) => {
-                self.settings.kasa_password = value;
-                self.persist_settings();
-            }
             Message::TasmotaSubnetScanChanged(value) => {
                 self.settings.tasmota_subnet_scan = value;
                 self.persist_settings();
