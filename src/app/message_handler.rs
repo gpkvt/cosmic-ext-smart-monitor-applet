@@ -2171,13 +2171,6 @@ impl AppModel {
                 self.kasa_connection_status = None;
                 self.persist_settings();
             }
-            Message::KasaEmailAtPressed => {
-                if !self.settings.kasa_username.contains('@') {
-                    self.settings.kasa_username.push('@');
-                    self.kasa_connection_status = None;
-                    self.persist_settings();
-                }
-            }
             Message::KasaPasswordChanged(value) => {
                 self.settings.kasa_password = value;
                 self.kasa_connection_status = None;
