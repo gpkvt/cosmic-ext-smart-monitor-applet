@@ -52,6 +52,17 @@ async fn request(settings: &FritzSettings, mode: &str, ids: &[String], on: bool,
     Ok(response)
 }
 
+pub async fn check_credentials(settings: &FritzSettings) -> Result<(), String> {
+    if settings.kasa_username.trim().is_empty() || settings.kasa_password.is_empty() {
+        return Err("Enter the TP-Link account email and password first".into());
+    }
+    let devices = discover(settings).await?;
+    if devices.is_empty() {
+        return Err("No reachable Kasa device could verify the credentials".into());
+    }
+    Ok(())
+}
+
 pub async fn discover(settings: &FritzSettings) -> Result<Vec<FritzDevice>, String> {
     let response = request(settings, "discover", &[], false, false).await?;
     for (host, error) in &response.errors {

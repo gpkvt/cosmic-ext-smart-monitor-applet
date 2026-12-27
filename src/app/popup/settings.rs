@@ -461,19 +461,23 @@ impl AppModel {
                     .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("TP-Link account email")))
-                    .push(widget::Row::new().spacing(spacing.space_xs)
-                        .push(widget::text_input("name@example.com", &self.settings.kasa_username)
-                            .width(cosmic::iced::Length::Fill).on_input(Message::KasaUsernameChanged))
-                        .push(widget::button::suggested("@").on_press(Message::KasaEmailAtPressed))))
+                    .push(widget::text_input("name@example.com", &self.settings.kasa_username)
+                        .on_input(Message::KasaUsernameChanged)))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("TP-Link account password")))
                     .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
-                .add(widget::text::caption(tr("Credentials are used locally; leave empty for older devices.")))
-                .add(widget::text::caption(match self.kasa_connection_status {
-                    Some(true) => tr("TP-Link account connected successfully"),
-                    Some(false) => tr("TP-Link account could not be verified"),
-                    None => tr("TP-Link account not checked yet"),
-                })));
+                .add(widget::text::caption(tr("Credentials are checked against a reachable Kasa device on your local network.")))
+                .add(widget::Row::new().spacing(spacing.space_xs)
+                    .push(widget::text::caption(if self.kasa_connection_checking {
+                        tr("Checking Kasa credentials…")
+                    } else {
+                        match self.kasa_connection_status {
+                            Some(true) => tr("Kasa credentials verified"),
+                            Some(false) => tr("Kasa credentials could not be verified"),
+                            None => tr("Kasa credentials not checked yet"),
+                        }
+                    }))
+                    .push(widget::button::text(tr("Check connection")).on_press(Message::CheckKasaConnection)));
             content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature."),

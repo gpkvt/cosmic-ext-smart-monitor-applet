@@ -551,7 +551,17 @@ tplink-account-email = TP-Link account email
 
 tplink-account-password = TP-Link account password
 
-kasa-local-credentials = Credentials are used locally; leave empty for older devices.
+kasa-local-credentials = Credentials are checked against a reachable Kasa device on your local network.
+
+kasa-connection-checking = Checking Kasa credentials…
+
+kasa-connection-success = Kasa credentials verified
+
+kasa-connection-failed = Kasa credentials could not be verified
+
+kasa-connection-unchecked = Kasa credentials not checked yet
+
+check-connection = Check connection
 
 fritz-tasmota-kasa-refresh = FRITZ! / Tasmota / Kasa
 
