@@ -466,16 +466,15 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("TP-Link account password")))
                     .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
-                
                 .add(widget::text::caption(tr("Credentials are checked against a reachable Kasa device on your local network.")))
                 .add(widget::Row::new().spacing(spacing.space_xs)
                     .push(widget::text::caption(if self.kasa_connection_checking {
                         tr("Checking Kasa credentials…")
                     } else {
                         match self.kasa_connection_status {
-                            Some(true) => tr("Kasa credentials verified"),
-                            Some(false) => tr("Kasa credentials could not be verified"),
-                            None => tr("Kasa credentials not checked yet"),
+                            Some(true) => tr("Kasa device connection verified"),
+                            Some(false) => tr("Kasa device connection could not be verified"),
+                            None => tr("Kasa connection not checked yet"),
                         }
                     }))
                     .push(widget::button::text(tr("Check connection")).on_press(Message::CheckKasaConnection))));
