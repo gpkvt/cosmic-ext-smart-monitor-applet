@@ -49,6 +49,10 @@ def local_networks():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         for _, name in socket.if_nameindex():
+            # Skip virtual/container interfaces; Kasa devices live on the
+            # directly connected LANs, not isolated software bridge networks.
+            if name.startswith(("docker", "br-", "veth", "virbr", "podman", "tailscale", "tun", "tap", "wg")):
+                continue
             request = struct.pack("256s", name.encode()[:15])
             try:
                 flags = struct.unpack("H", fcntl.ioctl(sock.fileno(), 0x8913, request)[16:18])[0]
