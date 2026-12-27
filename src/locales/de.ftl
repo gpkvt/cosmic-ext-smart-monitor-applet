@@ -708,3 +708,8 @@ kasa-device-type = Kasa
 tplink-account-connected = TP-Link-Konto erfolgreich verbunden
 tplink-account-unverified = TP-Link-Konto konnte nicht verifiziert werden
 tplink-account-not-checked = TP-Link-Konto noch nicht überprüft
+
+hue-device-type = Hue
+netatmo-device-type = Netatmo
+blink-device-type = Blink
+searching-selected-device-type = Suche nach dem ausgewählten Gerätetyp…
