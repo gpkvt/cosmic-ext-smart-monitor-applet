@@ -188,7 +188,7 @@ pub(super) fn weather_background<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .content_fit(ContentFit::Fill)
-        .opacity(0.20);
+        .opacity(0.20_f32);
 
     // Matching soft inset shadows along both edges, behind the foreground text.
     let shadow = |alignment, angle: f32| {
