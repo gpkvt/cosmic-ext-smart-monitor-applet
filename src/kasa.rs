@@ -54,8 +54,16 @@ async fn request(settings: &FritzSettings, mode: &str, ids: &[String], on: bool,
 
 pub async fn discover(settings: &FritzSettings) -> Result<Vec<FritzDevice>, String> {
     let response = request(settings, "discover", &[], false, false).await?;
+    for (host, error) in &response.errors {
+        crate::diagnostics::warn(format!("Kasa discovery ({host}): {error}"));
+    }
     if response.rows.is_empty() {
-        return Err("No compatible Kasa devices discovered; check local network and credentials".into());
+        let details = response.errors.values().take(3).cloned().collect::<Vec<_>>().join("; ");
+        return Err(if details.is_empty() {
+            "No compatible Kasa devices discovered; check local network and credentials".into()
+        } else {
+            format!("Kasa discovery found no usable devices: {details}")
+        });
     }
     Ok(response.rows.into_iter().map(|row| FritzDevice {
         ain: row.id, name: row.name, power_meter_capability: Some(row.power_meter),
