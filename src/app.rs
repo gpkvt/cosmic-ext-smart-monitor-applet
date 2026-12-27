@@ -220,7 +220,6 @@ pub enum Message {
     TasmotaPasswordChanged(String),
     KasaEnabledChanged(bool),
     KasaUsernameChanged(String),
-    KasaEmailAtPressed,
     KasaPasswordChanged(String),
     TasmotaSubnetScanChanged(bool),
     HueBridgeIpChanged(String),
