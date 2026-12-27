@@ -910,7 +910,12 @@ impl AppModel {
                 }
             }
             Message::WeatherForecastUpdated(days, result) => {
-                self.forecast_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.forecast_refresh_interval_minutes));
+                let retry_delay = if result.is_err() {
+                    Duration::from_secs(60)
+                } else {
+                    crate::monitoring::internet_refresh_delay(self.settings.forecast_refresh_interval_minutes)
+                };
+                self.forecast_next_refresh_at = Some(Instant::now() + retry_delay);
                 if self.weather_forecast_days.unwrap_or(7) != days {
                     return Task::none();
                 }
@@ -1426,7 +1431,8 @@ impl AppModel {
             Message::BlinkRefreshIntervalChanged(value) => {
                 self.settings.blink_refresh_interval_minutes = value.clamp(5, 1440);
                 if self.settings.blink_enabled {
-                    self.blink_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes));
+                    let retry_delay = if result.is_err() { Duration::from_secs(60) } else { crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes) };
+                self.blink_next_refresh_at = Some(Instant::now() + retry_delay);
                 }
                 self.schedule_settings_save();
             }
@@ -1460,7 +1466,12 @@ impl AppModel {
             }
             Message::NetatmoRefreshIntervalChanged(value) => {
                 self.settings.netatmo_refresh_interval_minutes = value.clamp(5, 1440);
-                self.netatmo_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.netatmo_refresh_interval_minutes));
+                let retry_delay = if result.as_ref().map_or(true, |snapshot| snapshot.stations.is_err()) {
+                    Duration::from_secs(60)
+                } else {
+                    crate::monitoring::internet_refresh_delay(self.settings.netatmo_refresh_interval_minutes)
+                };
+                self.netatmo_next_refresh_at = Some(Instant::now() + retry_delay);
                 self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
             }
             Message::NetatmoClientIdChanged(value) => {
@@ -1868,7 +1879,12 @@ impl AppModel {
                     if result.is_ok() { "success" } else { "error" }
                 ));
                 self.hue_loading = false;
-                self.hue_next_refresh_at = Some(Instant::now() + crate::monitoring::hue_refresh_delay(self.settings.hue_refresh_interval_seconds));
+                let retry_delay = if result.as_ref().map_or(true, |snapshot| snapshot.sensor_warning.is_some()) {
+                    Duration::from_secs(60)
+                } else {
+                    crate::monitoring::hue_refresh_delay(self.settings.hue_refresh_interval_seconds)
+                };
+                self.hue_next_refresh_at = Some(Instant::now() + retry_delay);
                 match result {
                     Ok(snapshot) => {
                         for light in &snapshot.lights {
