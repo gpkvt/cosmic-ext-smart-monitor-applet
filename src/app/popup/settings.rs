@@ -464,7 +464,7 @@ impl AppModel {
                     .push(widget::Row::new().spacing(spacing.space_xs)
                         .push(widget::text_input("name@example.com", &self.settings.kasa_username)
                             .width(cosmic::iced::Length::Fill).on_input(Message::KasaUsernameChanged))
-                        .push(widget::button::text("@").on_press(Message::KasaEmailAtPressed))))
+                        .push(widget::button::suggested("@").on_press(Message::KasaEmailAtPressed))))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("TP-Link account password")))
                     .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
