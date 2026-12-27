@@ -3,7 +3,8 @@
 | Integration | What it provides | Connection |
 | --- | --- | --- |
 | **FRITZ!Box Smart Home** | Device state, power/energy and temperature where supported; switching for compatible devices | Local FRITZ!Box API |
-| **Tasmota** | Power readings and supported switching; mDNS discovery and targeted LAN scanning | Local HTTP |
+| **Tasmota** | Power readings, native daily energy history and supported switching; mDNS discovery and targeted LAN scanning | Local HTTP |
+| **TP-Link Kasa / Tapo** | Power and native daily energy history where supported; local discovery and switching | Local network via python-kasa |
 | **Philips Hue Bridge** | Light switching; motion detection switching; compatible sensor temperature, illuminance and motion | Local CLIP v2 API |
 | **Blink** | Last-reported camera/doorbell temperature, battery and motion-detection configuration where available; no video or switching | Unofficial Blink cloud HTTPS API, OAuth/2FA |
 | **Netatmo Weather Stations** | Read-only station/module readings and sensor readings; no power data | Netatmo cloud HTTPS API, OAuth `read_station` |
@@ -39,6 +40,6 @@ python3 -m venv ~/.local/share/cosmic-smartenergy-monitor/kasa-venv
 ~/.local/share/cosmic-smartenergy-monitor/kasa-venv/bin/pip install 'python-kasa==0.13.0'
 ```
 
-In **Settings → Connection**, enable Kasa and enter your TP-Link account email and password if required. Older devices can work without credentials. Select **Settings → Devices → Discover** and choose the devices to monitor. For headless operation, run the usual headless configuration command. Credentials are stored in the existing owner-only settings file, passed to the backend over stdin, and used for local authentication. The separate discovery cache contains connection metadata, not credentials. Run discovery again if device IP addresses change.
+In **Settings → Connection**, enable Kasa. Select **Settings → Devices → Discover** and choose the devices to monitor. For headless operation, enable Kasa in the usual headless configuration command. The integration uses unauthenticated local access; account credentials are neither required nor stored. Devices whose firmware requires authenticated local access may not be compatible. Run discovery again if device IP addresses change.
 
-Kasa uses the existing device refresh interval and energy ledger; native daily energy is recorded when the device supplies it and its clock is available. Manual refresh attempts to backfill up to seven days on supported meters. The Prometheus source label is `kasa`. Individual outlets are used instead of the power strip's aggregate to avoid double counting. No additional Rust dependencies or cloud polling are required.
+Kasa uses the existing device refresh interval and energy ledger. On the first successful poll, and once per day thereafter, supported meters are queried for their native daily energy history for the last seven days; manual refresh forces another backfill. Today's accumulated energy is refreshed with each reading. Failed history requests are retried periodically without querying history on every poll. The Prometheus source label is `kasa`. Individual outlets are used instead of the power strip's aggregate to avoid double counting. No additional Rust dependencies or cloud polling are required.

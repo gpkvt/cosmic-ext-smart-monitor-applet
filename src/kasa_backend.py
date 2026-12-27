@@ -107,7 +107,7 @@ def state(device):
     return result if isinstance(result, bool) else None
 
 
-async def reading(parent, device, backfill):
+async def reading(parent, device, fetch_history):
     from kasa import Module
     on = state(device)
     energy = device.modules.get(Module.Energy)
@@ -115,26 +115,32 @@ async def reading(parent, device, backfill):
         return None
     daily = {}
     clock = value(device, "time") or value(parent, "time")
-    if energy is not None and isinstance(clock, datetime.datetime):
-        today = clock.date()
-        if backfill:
+    if not isinstance(clock, datetime.datetime):
+        clock = datetime.datetime.now().astimezone()
+    today = clock.date()
+    history_loaded = False
+    if energy is not None:
+        if fetch_history:
             dates = [today - datetime.timedelta(days=i) for i in range(7)]
+            history_loaded = True
             for year, month in {(d.year, d.month) for d in dates}:
                 try:
-                    values = await asyncio.wait_for(energy.get_daily_stats(year=year, month=month, kwh=True), 5)
+                    values = await asyncio.wait_for(
+                        energy.get_daily_stats(year=year, month=month, kwh=True), 5
+                    )
                     for d in dates:
                         if (d.year, d.month) == (year, month):
                             kwh = number(values.get(d.day))
                             if kwh is not None:
                                 daily[d.isoformat()] = kwh * 1000
                 except Exception:
-                    pass
+                    history_loaded = False
         today_kwh = number(value(energy, "consumption_today"))
         if today_kwh is not None:
             daily[today.isoformat()] = today_kwh * 1000
     return {"id": identity(parent, device), "name": device.alias or device.model or "TP-Link",
             "power_w": number(value(energy, "current_consumption")), "power_meter": energy is not None,
-            "state": on, "daily_wh": daily}
+            "state": on, "daily_wh": daily, "_history_loaded": history_loaded}
 
 
 def load_cache():
@@ -318,7 +324,12 @@ async def main(request):
     errors = {key: "Device absent from Kasa discovery cache; discover devices again" for key in wanted}
     rows = []
 
+    history_cache_changed = False
+    today = datetime.datetime.now().astimezone().date().isoformat()
+    now = int(datetime.datetime.now().timestamp())
+
     async def poll(entry):
+        nonlocal history_cache_changed
         async with semaphore:
             ids = wanted.intersection(entry.get("ids", []))
             if not ids:
@@ -330,6 +341,8 @@ async def main(request):
                     raise ValueError("Invalid local address")
                 config = DeviceConfig.from_dict(raw)
                 device = await asyncio.wait_for(Device.connect(config=config), 8)
+                history_dates = entry.setdefault("history_dates", {})
+                history_attempts = entry.setdefault("history_attempts", {})
                 for child in endpoints(device):
                     key = identity(device, child)
                     if key not in ids:
@@ -344,8 +357,22 @@ async def main(request):
                         if state(child) != request["on"]:
                             errors[key] = "Device did not confirm the requested switch state"
                             continue
-                    row = await reading(device, child, request.get("backfill", False))
+                    attempt = history_attempts.get(key, {})
+                    history_due = request.get("backfill", False) or (
+                        history_dates.get(key) != today
+                        and (
+                            attempt.get("date") != today
+                            or now - int(attempt.get("at", 0)) >= 6 * 60 * 60
+                        )
+                    )
+                    if history_due:
+                        history_attempts[key] = {"date": today, "at": now}
+                        history_cache_changed = True
+                    row = await reading(device, child, history_due)
                     if row is not None:
+                        if row.pop("_history_loaded", False):
+                            history_dates[key] = today
+                            history_cache_changed = True
                         rows.append(row)
                         errors.pop(key, None)
             except Exception:
@@ -357,6 +384,11 @@ async def main(request):
                     await close(device)
 
     await asyncio.gather(*(poll(entry) for entry in list(cache.values())[:LIMIT] if isinstance(entry, dict)))
+    if history_cache_changed:
+        try:
+            save_cache(cache)
+        except Exception:
+            pass
     return {"rows": rows, "errors": errors}
 
 

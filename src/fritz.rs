@@ -70,7 +70,7 @@ pub struct FritzFetchResult {
     pub native_history: Vec<FritzNativeHistory>,
 }
 
-/// Native history is sourced from the FRITZ!Box or Tasmota rather than from
+/// Native history is sourced from FRITZ!Box, Tasmota or Kasa rather than from
 /// the notebook's polling clock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FritzNativeHistory {
