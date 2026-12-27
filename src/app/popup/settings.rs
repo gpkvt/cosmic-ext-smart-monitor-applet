@@ -457,16 +457,8 @@ impl AppModel {
                     .push(widget::secure_input(tr("Tasmota password"), &self.settings.tasmota_password, None, true).on_input(Message::TasmotaPasswordChanged))));
             content = content.push(widget::settings::section().title(tr("Kasa devices"))
                 .add(widget::settings::item::builder(tr("Enable Kasa"))
-                    .description(tr("Requires the optional python-kasa backend. Discover devices in Settings → Devices."))
-                    .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("TP-Link account email")))
-                    .push(widget::text_input("name@example.com", &self.settings.kasa_username)
-                        .on_input(Message::KasaUsernameChanged)))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("TP-Link account password")))
-                    .push(widget::secure_input(tr("TP-Link account password"), &self.settings.kasa_password, None, true).on_input(Message::KasaPasswordChanged)))
-);
+                    .description(tr("Uses local network access; no TP-Link account is required."))
+                    .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged)));
             content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature."),
