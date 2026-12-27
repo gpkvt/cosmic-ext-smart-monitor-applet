@@ -1431,8 +1431,12 @@ impl AppModel {
             Message::BlinkRefreshIntervalChanged(value) => {
                 self.settings.blink_refresh_interval_minutes = value.clamp(5, 1440);
                 if self.settings.blink_enabled {
-                    let retry_delay = if result.is_err() { Duration::from_secs(60) } else { crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes) };
-                self.blink_next_refresh_at = Some(Instant::now() + retry_delay);
+                    let retry_delay = if self.blink_error.is_some() {
+                        Duration::from_secs(60)
+                    } else {
+                        crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes)
+                    };
+                    self.blink_next_refresh_at = Some(Instant::now() + retry_delay);
                 }
                 self.schedule_settings_save();
             }
@@ -1440,7 +1444,12 @@ impl AppModel {
             Message::BlinkLoaded(generation, result) => {
                 if generation != self.blink_generation { return Task::none(); }
                 self.blink_loading = false;
-                self.blink_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes));
+                let retry_delay = if result.is_err() {
+                    Duration::from_secs(60)
+                } else {
+                    crate::monitoring::internet_refresh_delay(self.settings.blink_refresh_interval_minutes)
+                };
+                self.blink_next_refresh_at = Some(Instant::now() + retry_delay);
                 match result {
                     Ok(cameras) => {
                         for camera in &cameras {
@@ -1466,7 +1475,7 @@ impl AppModel {
             }
             Message::NetatmoRefreshIntervalChanged(value) => {
                 self.settings.netatmo_refresh_interval_minutes = value.clamp(5, 1440);
-                let retry_delay = if result.as_ref().map_or(true, |snapshot| snapshot.stations.is_err()) {
+                let retry_delay = if self.netatmo_error.is_some() {
                     Duration::from_secs(60)
                 } else {
                     crate::monitoring::internet_refresh_delay(self.settings.netatmo_refresh_interval_minutes)
@@ -1533,7 +1542,12 @@ impl AppModel {
                 }
                 self.netatmo_loading = false;
                 // Slow down cloud polling to a five-minute interval.
-                self.netatmo_next_refresh_at = Some(Instant::now() + crate::monitoring::internet_refresh_delay(self.settings.netatmo_refresh_interval_minutes));
+                let retry_delay = if result.as_ref().map_or(true, |snapshot| snapshot.stations.is_err()) {
+                    Duration::from_secs(60)
+                } else {
+                    crate::monitoring::internet_refresh_delay(self.settings.netatmo_refresh_interval_minutes)
+                };
+                self.netatmo_next_refresh_at = Some(Instant::now() + retry_delay);
                 match result {
                     Ok(snapshot) => {
                         // Netatmo rotates refresh tokens. Save a newly returned
