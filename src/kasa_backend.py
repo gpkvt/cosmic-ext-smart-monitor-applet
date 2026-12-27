@@ -174,26 +174,40 @@ async def main(request):
         # Explicit host addresses bypass UDP broadcast discovery entirely.
         async def connect_host(host):
             device = None
+            failures = []
+            # discover_single sends a unicast discovery request and supports
+            # legacy IoT devices such as the HS110 (port 9999).
             try:
-                # Probe legacy and encrypted protocols directly. A bare
-                # DeviceConfig(host=...) has no connection type and cannot
-                # connect reliably to devices such as the HS110.
+                device = await asyncio.wait_for(
+                    Discover.discover_single(
+                        host, credentials=credentials,
+                        discovery_timeout=8, timeout=8,
+                    ),
+                    12,
+                )
+                if device is not None:
+                    return device, None
+                failures.append("legacy discovery returned no device")
+            except Exception as exc:
+                failures.append(f"legacy discovery: {type(exc).__name__}: {str(exc)[:120]}")
+
+            # Newer encrypted devices may not answer legacy discovery.
+            try:
                 device = await asyncio.wait_for(
                     Discover.try_connect_all(host, credentials=credentials, timeout=8),
                     12,
                 )
-                if device is None:
-                    return None, (host, "No supported Kasa protocol responded at this address")
-                return device, None
-            except Exception as exc:
                 if device is not None:
-                    await close(device)
-                message = str(exc).strip()
-                for secret in (password, user):
-                    if secret:
-                        message = message.replace(secret, "[redacted]")
-                detail = f": {message[:160]}" if message else ""
-                return None, (host, f"Direct connection failed ({type(exc).__name__}){detail}")
+                    return device, None
+                failures.append("encrypted protocol probing found no device")
+            except Exception as exc:
+                failures.append(f"encrypted protocol probing: {type(exc).__name__}: {str(exc)[:120]}")
+
+            detail = "; ".join(failures)
+            for secret in (password, user):
+                if secret:
+                    detail = detail.replace(secret, "[redacted]")
+            return None, (host, f"Direct connection failed: {detail}")
 
         direct = await asyncio.gather(*(connect_host(host) for host in hosts))
         for device, error in direct:
