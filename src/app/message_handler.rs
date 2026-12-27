@@ -1,7 +1,7 @@
 use super::{AppModel, Message, APPLET_UPDATE_COUNT, solar_input_ains, popup_available_height, fetch_latest_release_version};
 use super::device_list::{device_order_position, toggle_collapsible_state, hue_device_id};
 use super::panel_layout::{move_panel_order, set_panel_item_visibility};
-use super::lifecycle::{netatmo_co2_above_limit, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, newly_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, recovered_device_names, notify_recovered_devices, refresh_interval_with_inactive_devices};
+use super::lifecycle::{netatmo_co2_above_limit, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, update_missing_device_state, expire_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, notify_recovered_devices, refresh_interval_with_inactive_devices, OFFLINE_GRACE_PERIOD};
 use super::debug_report::{record_diagnostic_event, build_debug_report};
 use crate::device::DeviceId;
 use crate::fritz::{FritzDevice, collect_fritzbox_debug_dump, discover_devices, fetch_fritz_data};
@@ -118,11 +118,22 @@ impl AppModel {
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         let was_wide = self.device_graph_editor.is_some() || self.daily_graph.is_some();
         let previous_popup = self.popup;
-        let previous_errors = [self.error.is_some(), self.weather_error.is_some(), self.weather_forecast_error.is_some(), self.hue_error.is_some(), self.hue_sensor_warning.is_some(), self.netatmo_error.is_some(), self.blink_error.is_some()];
         let task = self.handle_message_inner(message);
+        let now = Instant::now();
         let errors = [("FRITZ!Box / Tasmota", self.error.is_some()), ("OpenWeatherMap", self.weather_error.is_some()), ("Open-Meteo", self.weather_forecast_error.is_some()), ("Philips Hue", self.hue_error.is_some()), ("Philips Hue sensors", self.hue_sensor_warning.is_some()), ("Netatmo", self.netatmo_error.is_some()), ("Blink", self.blink_error.is_some())];
-        for ((source, failed), was_failed) in errors.into_iter().zip(previous_errors) {
-            if failed && !was_failed && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("integration:{source}"), Instant::now()) {
+        for (source, failed) in errors {
+            if !failed {
+                self.pending_integration_notifications.remove(source);
+                continue;
+            }
+            let pending = self.pending_integration_notifications
+                .entry(source.to_owned())
+                .or_insert((now, false));
+            if !pending.1
+                && now.saturating_duration_since(pending.0) >= OFFLINE_GRACE_PERIOD
+                && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("integration:{source}"), now)
+            {
+                pending.1 = true;
                 let body = crate::i18n::tr(&self.settings.language, "An integration needs attention. See Settings → Diagnostics for details.").to_owned();
                 tokio::task::spawn_blocking(move || {
                     let _ = notify_rust::Notification::new().summary(source).body(&body).show();
@@ -328,6 +339,16 @@ impl AppModel {
             }
             Message::ClockTick => {
                 let now = Instant::now();
+                let newly_inactive = expire_missing_devices(
+                    &mut self.pending_missing_devices,
+                    &mut self.missing_device_ains,
+                    now,
+                );
+                if !newly_inactive.is_empty()
+                    && allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-missing".into(), now)
+                {
+                    notify_missing_devices(&newly_inactive, &self.settings.language);
+                }
                 if crate::diagnostics::enabled() && self.last_liveness_logged_at.is_none_or(|previous| {
                     now.saturating_duration_since(previous) >= Duration::from_secs(60)
                 }) {
@@ -534,16 +555,20 @@ impl AppModel {
                         self.device_diagnostics = result.device_diagnostics;
                         self.fritz_diagnostic_error = result.fritz_error;
                         self.tasmota_diagnostic_error = result.tasmota_error;
-                        let previously_missing = self.missing_device_ains.clone();
-                        let recovered =
-                            recovered_device_names(&previously_missing, &result.readings);
-                        let newly_missing = newly_missing_devices(
+                        let (newly_inactive, recovered) = update_missing_device_state(
+                            &mut self.pending_missing_devices,
                             &mut self.missing_device_ains,
                             &result.missing_devices,
+                            &result.readings,
                             &self.pending_power_targets,
+                            Instant::now(),
                         );
-                        if !newly_missing.is_empty() && allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-missing".into(), Instant::now()) { notify_missing_devices(&newly_missing, &self.settings.language); }
-                        if !recovered.is_empty() && allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-recovered".into(), Instant::now()) { notify_recovered_devices(&recovered, &self.settings.language); }
+                        if !newly_inactive.is_empty() && allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-missing".into(), Instant::now()) {
+                            notify_missing_devices(&newly_inactive, &self.settings.language);
+                        }
+                        if !recovered.is_empty() && allow_notification(self.settings.notifications_muted, &mut self.notification_times, "device-recovered".into(), Instant::now()) {
+                            notify_recovered_devices(&recovered, &self.settings.language);
+                        }
                         self.internet_bandwidth = result.internet_bandwidth;
                         self.fritzbox_system_info = result.system_info;
                         let readings = result.readings;
@@ -657,7 +682,7 @@ impl AppModel {
                     Instant::now()
                         + Duration::from_secs(refresh_interval_with_inactive_devices(
                             self.settings.refresh_interval_seconds,
-                            !self.missing_device_ains.is_empty() || self.error.is_some() || self.tasmota_diagnostic_error.is_some(),
+                            !self.missing_device_ains.is_empty() || !self.pending_missing_devices.is_empty() || self.error.is_some() || self.tasmota_diagnostic_error.is_some(),
                         )),
                 );
                 crate::diagnostics::debug(format!(
