@@ -37,34 +37,60 @@ def local_host(host):
 
 
 
-def broadcast_targets():
-    """Return directed IPv4 broadcasts for active local interfaces."""
-    targets = {"255.255.255.255"}
+def local_networks():
+    """Return active local IPv4 networks, limiting wide LANs to the device's /24."""
+    networks = set()
     try:
         import fcntl
         import struct
     except ImportError:
-        return sorted(targets)
+        return []
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         for _, name in socket.if_nameindex():
+            # Skip virtual/container interfaces; Kasa devices live on the
+            # directly connected LANs, not isolated software bridge networks.
+            if name.startswith(("docker", "br-", "veth", "virbr", "podman", "tailscale", "tun", "tap", "wg")):
+                continue
             request = struct.pack("256s", name.encode()[:15])
             try:
                 flags = struct.unpack("H", fcntl.ioctl(sock.fileno(), 0x8913, request)[16:18])[0]
-                if not flags & 1 or flags & 8:  # down or loopback
+                if not flags & 1 or flags & 8:
                     continue
                 address = socket.inet_ntoa(fcntl.ioctl(sock.fileno(), 0x8915, request)[20:24])
                 netmask = socket.inet_ntoa(fcntl.ioctl(sock.fileno(), 0x891B, request)[20:24])
                 interface = ipaddress.IPv4Interface(f"{address}/{netmask}")
                 if interface.ip.is_loopback or interface.ip.is_link_local or interface.network.prefixlen >= 31:
                     continue
-                targets.add(str(interface.network.broadcast_address))
+                network = interface.network
+                if network.prefixlen < 24:
+                    network = ipaddress.IPv4Network(f"{interface.ip}/24", strict=False)
+                if network.num_addresses <= 4096:
+                    networks.add(network)
             except (OSError, ValueError):
                 continue
     finally:
         sock.close()
+    return sorted(networks, key=lambda network: (int(network.network_address), network.prefixlen))
+
+
+def broadcast_targets():
+    """Return directed IPv4 broadcasts for active local interfaces."""
+    targets = {"255.255.255.255"}
+    for network in local_networks():
+        targets.add(str(network.broadcast_address))
     return sorted(targets)
+
+
+def local_scan_hosts():
+    """Hosts to probe for legacy Kasa devices that ignore broadcast discovery."""
+    return sorted({
+        str(host)
+        for network in local_networks()
+        for host in network.hosts()
+        if local_host(host)
+    })
 
 def identity(parent, device):
     raw = str(parent.device_id) if device is parent else f"{parent.device_id}/{device.device_id}"
@@ -150,7 +176,6 @@ async def main(request):
     user, password = request["username"], request["password"]
     credentials = Credentials(user, password) if user and password else None
     mode = request["mode"]
-    hosts = list(dict.fromkeys(host for host in request.get("hosts", []) if local_host(host)))[:LIMIT]
     semaphore = asyncio.Semaphore(16)
     cache = load_cache()
     if mode == "discover":
@@ -171,53 +196,32 @@ async def main(request):
                 continue
             devices.update(result)
 
-        # Explicit host addresses bypass UDP broadcast discovery entirely.
-        async def connect_host(host):
-            device = None
-            failures = []
-            # discover_single sends a unicast discovery request and supports
-            # legacy IoT devices such as the HS110 (port 9999).
-            try:
-                device = await asyncio.wait_for(
-                    Discover.discover_single(
-                        host, credentials=credentials,
-                        discovery_timeout=8, timeout=8,
-                    ),
-                    12,
-                )
-                if device is not None:
-                    return device, None
-                failures.append("legacy discovery returned no device")
-            except Exception as exc:
-                failures.append(f"legacy discovery: {type(exc).__name__}: {str(exc)[:120]}")
+        # Legacy IoT plugs such as HS110 ignore broadcast discovery. Probe
+        # each host on the active local subnet with unicast discovery.
+        probe_semaphore = asyncio.Semaphore(48)
 
-            # Newer encrypted devices may not answer legacy discovery.
-            try:
-                device = await asyncio.wait_for(
-                    Discover.try_connect_all(host, credentials=credentials, timeout=8),
-                    12,
-                )
-                if device is not None:
-                    return device, None
-                failures.append("encrypted protocol probing found no device")
-            except Exception as exc:
-                failures.append(f"encrypted protocol probing: {type(exc).__name__}: {str(exc)[:120]}")
+        async def probe_host(host):
+            async with probe_semaphore:
+                try:
+                    device = await asyncio.wait_for(
+                        Discover.discover_single(
+                            host, credentials=credentials,
+                            discovery_timeout=2, timeout=2,
+                        ),
+                        4,
+                    )
+                    return device
+                except Exception:
+                    return None
 
-            detail = "; ".join(failures)
-            for secret in (password, user):
-                if secret:
-                    detail = detail.replace(secret, "[redacted]")
-            return None, (host, f"Direct connection failed: {detail}")
-
-        direct = await asyncio.gather(*(connect_host(host) for host in hosts))
-        for device, error in direct:
-            if error is not None:
-                errors[error[0]] = error[1]
-            elif device is not None:
-                if device.host in devices:
-                    await close(device)
-                else:
-                    devices[device.host] = device
+        legacy_devices = await asyncio.gather(*(probe_host(host) for host in local_scan_hosts()))
+        for device in legacy_devices:
+            if device is None:
+                continue
+            if device.host in devices:
+                await close(device)
+            else:
+                devices[device.host] = device
 
         async def inspect(device):
             async with semaphore:
