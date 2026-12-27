@@ -2167,10 +2167,19 @@ impl AppModel {
             }
             Message::KasaUsernameChanged(value) => {
                 self.settings.kasa_username = value;
+                self.kasa_connection_status = None;
                 self.persist_settings();
+            }
+            Message::KasaEmailAtPressed => {
+                if !self.settings.kasa_username.contains('@') {
+                    self.settings.kasa_username.push('@');
+                    self.kasa_connection_status = None;
+                    self.persist_settings();
+                }
             }
             Message::KasaPasswordChanged(value) => {
                 self.settings.kasa_password = value;
+                self.kasa_connection_status = None;
                 self.persist_settings();
             }
             Message::TasmotaSubnetScanChanged(value) => {
@@ -2370,9 +2379,15 @@ impl AppModel {
                     cosmic::Action::App(Message::Updated(Box::new(result)))
                 });
             }
+            Message::DeviceScanTypeChanged(value) => {
+                self.device_scan_type = value.min(3);
+            }
             Message::DiscoverDevices => {
                 if self.devices_loading || self.tasmota_discovering {
                     return Task::none();
+                }
+                if self.device_scan_type == 2 {
+                    return self.handle_message(Message::DiscoverTasmota);
                 }
                 crate::diagnostics::info("manual device discovery started");
                 self.devices_loading = true;
@@ -2382,40 +2397,47 @@ impl AppModel {
                     format!("Device discovery started against {}.", self.settings.url),
                 );
                 self.settings_status = Some("Connecting and loading devices…".into());
-                let mut tasks = vec![Task::perform(discover_devices(settings), |result| {
+                let scan = match self.device_scan_type {
+                    1 => crate::fritz::discover_fritz_devices(settings.clone()),
+                    3 => crate::kasa::discover(&settings),
+                    _ => discover_devices(settings.clone()),
+                };
+                let mut tasks = vec![Task::perform(scan, |result| {
                     cosmic::Action::App(Message::DevicesLoaded(result))
                 })];
-                if self.settings.blink_enabled && !self.blink_loading { tasks.push(self.blink_refresh_task(true)); }
-                if !self.netatmo_loading
-                    && crate::monitoring::netatmo_configured(&self.settings)
-                {
-                    self.netatmo_loading = true;
-                    self.netatmo_next_refresh_at = None;
-                    let generation = self.netatmo_generation;
-                    tasks.push(Task::perform(
-                        crate::netatmo::fetch_stations(
-                            self.settings.netatmo_client_id.clone(),
-                            self.settings.netatmo_client_secret.clone(),
-                            self.settings.netatmo_refresh_token.clone(),
-                            false,
-                        ),
-                        move |result| {
-                            cosmic::Action::App(Message::NetatmoLoaded(generation, result))
-                        },
-                    ));
-                }
-                if !self.hue_loading
-                    && crate::monitoring::hue_configured(&self.settings)
-                {
-                    self.hue_loading = true;
-                    tasks.push(Task::perform(
-                        crate::hue::fetch_snapshot(
-                            self.settings.hue_bridge_ip.clone(),
-                            self.settings.hue_application_key.clone(),
-                            false,
-                        ),
-                        |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
-                    ));
+                if self.device_scan_type == 0 {
+                    if self.settings.blink_enabled && !self.blink_loading { tasks.push(self.blink_refresh_task(true)); }
+                    if !self.netatmo_loading
+                        && crate::monitoring::netatmo_configured(&self.settings)
+                    {
+                        self.netatmo_loading = true;
+                        self.netatmo_next_refresh_at = None;
+                        let generation = self.netatmo_generation;
+                        tasks.push(Task::perform(
+                            crate::netatmo::fetch_stations(
+                                self.settings.netatmo_client_id.clone(),
+                                self.settings.netatmo_client_secret.clone(),
+                                self.settings.netatmo_refresh_token.clone(),
+                                false,
+                            ),
+                            move |result| {
+                                cosmic::Action::App(Message::NetatmoLoaded(generation, result))
+                            },
+                        ));
+                    }
+                    if !self.hue_loading
+                        && crate::monitoring::hue_configured(&self.settings)
+                    {
+                        self.hue_loading = true;
+                        tasks.push(Task::perform(
+                            crate::hue::fetch_snapshot(
+                                self.settings.hue_bridge_ip.clone(),
+                                self.settings.hue_application_key.clone(),
+                                false,
+                            ),
+                            |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                        ));
+                    }
                 }
                 return Task::batch(tasks);
             }
@@ -2423,6 +2445,9 @@ impl AppModel {
                 self.device_search = value;
             }
             Message::DevicesLoaded(result) => {
+                if self.device_scan_type == 3 {
+                    self.kasa_connection_status = Some(result.is_ok());
+                }
                 crate::diagnostics::debug(format!(
                     "device discovery returned ({})",
                     if result.is_ok() { "success" } else { "error" }
