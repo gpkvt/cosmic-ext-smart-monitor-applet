@@ -150,6 +150,7 @@ async def main(request):
     user, password = request["username"], request["password"]
     credentials = Credentials(user, password) if user and password else None
     mode = request["mode"]
+    hosts = list(dict.fromkeys(host for host in request.get("hosts", []) if local_host(host)))[:LIMIT]
     semaphore = asyncio.Semaphore(16)
     cache = load_cache()
     if mode == "discover":
@@ -169,6 +170,27 @@ async def main(request):
                 errors[target] = f"Discovery failed ({type(result).__name__})"
                 continue
             devices.update(result)
+
+        # Explicit host addresses bypass UDP broadcast discovery entirely.
+        async def connect_host(host):
+            device = None
+            try:
+                config = DeviceConfig(host=host)
+                config.credentials = credentials
+                config.credentials_hash = None
+                device = await asyncio.wait_for(Device.connect(config=config), 8)
+                return device, None
+            except Exception as exc:
+                if device is not None:
+                    await close(device)
+                return None, (host, f"Direct connection failed ({type(exc).__name__})")
+
+        direct = await asyncio.gather(*(connect_host(host) for host in hosts))
+        for device, error in direct:
+            if error is not None:
+                errors[error[0]] = error[1]
+            elif device is not None:
+                devices[device.host] = device
 
         async def inspect(device):
             async with semaphore:
