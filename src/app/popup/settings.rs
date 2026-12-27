@@ -570,7 +570,7 @@ impl AppModel {
                     crate::i18n::tr(&self.settings.language, "Netatmo requires internet access. This applet supports read-only Weather Station modules, not Netatmo thermostats or cameras.")
                 ))
                 ));
-            let mut blink = widget::settings::section().title("Blink")
+            let mut blink = widget::settings::section().title(tr("Blink (experimental)"))
                 .add(widget::settings::item::builder(tr("Enable Blink"))
                     .description(tr("Run the Blink login helper once before enabling this cloud integration. See the integrations handbook."))
                     .toggler(self.settings.blink_enabled, Message::BlinkEnabledChanged));

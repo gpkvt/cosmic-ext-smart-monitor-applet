@@ -716,3 +716,5 @@ hue-device-type = Hue
 netatmo-device-type = Netatmo
 blink-device-type = Blink
 searching-selected-device-type = Searching for selected device type…
+
+blink-experimental = Blink (experimental)
