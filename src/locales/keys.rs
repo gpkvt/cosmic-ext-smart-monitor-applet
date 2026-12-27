@@ -1,6 +1,10 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Hue", "hue-device-type"),
+    ("Netatmo", "netatmo-device-type"),
+    ("Blink", "blink-device-type"),
+    ("Searching for selected device type…", "searching-selected-device-type"),
     ("Scan for", "scan-for-devices"),
     ("All", "all-device-types"),
     ("FRITZ!Box devices", "fritz-box-device-type"),
