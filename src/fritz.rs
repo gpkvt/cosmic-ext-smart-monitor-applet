@@ -152,20 +152,21 @@ fn child_text<'a>(node: Node<'a, 'a>, parent: &str, child: &str) -> Option<&'a s
         .text()
 }
 
+pub async fn discover_fritz_devices(settings: FritzSettings) -> Result<Vec<FritzDevice>, String> {
+    let (client, sid) = authenticated_client(&settings).await?;
+    let base = settings.url.trim_end_matches('/');
+    let response = client
+        .get(format!("{base}/webservices/homeautoswitch.lua"))
+        .query(&[("sid", sid.as_str()), ("switchcmd", "getdevicelistinfos")])
+        .send()
+        .await
+        .map_err(|error| format!("FRITZ!Box device request failed: {error}"))?;
+    let xml = read_xml_response(response, "FRITZ!Box device request failed").await?;
+    parse_devices_xml(&xml)
+}
+
 pub async fn discover_devices(settings: FritzSettings) -> Result<Vec<FritzDevice>, String> {
-    let fritz_result = async {
-        let (client, sid) = authenticated_client(&settings).await?;
-        let base = settings.url.trim_end_matches('/');
-        let response = client
-            .get(format!("{base}/webservices/homeautoswitch.lua"))
-            .query(&[("sid", sid.as_str()), ("switchcmd", "getdevicelistinfos")])
-            .send()
-            .await
-            .map_err(|error| format!("FRITZ!Box device request failed: {error}"))?;
-        let xml = read_xml_response(response, "FRITZ!Box device request failed").await?;
-        parse_devices_xml(&xml)
-    }
-    .await;
+    let fritz_result = discover_fritz_devices(settings.clone()).await;
 
     // Tasmota discovery is independent of FRITZ!Box availability and uses the
     // same credentials configured for the FRITZ!Box connection.

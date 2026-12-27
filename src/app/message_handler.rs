@@ -2163,14 +2163,24 @@ impl AppModel {
             }
             Message::KasaEnabledChanged(value) => {
                 self.settings.kasa_enabled = value;
+                self.kasa_connection_status = None;
                 self.persist_settings();
             }
             Message::KasaUsernameChanged(value) => {
                 self.settings.kasa_username = value;
+                self.kasa_connection_status = None;
                 self.persist_settings();
+            }
+            Message::KasaEmailAtPressed => {
+                if !self.settings.kasa_username.contains('@') {
+                    self.settings.kasa_username.push('@');
+                    self.kasa_connection_status = None;
+                    self.persist_settings();
+                }
             }
             Message::KasaPasswordChanged(value) => {
                 self.settings.kasa_password = value;
+                self.kasa_connection_status = None;
                 self.persist_settings();
             }
             Message::TasmotaSubnetScanChanged(value) => {
@@ -2370,9 +2380,53 @@ impl AppModel {
                     cosmic::Action::App(Message::Updated(Box::new(result)))
                 });
             }
+            Message::DeviceScanTypeChanged(value) => {
+                self.device_scan_type = value.min(6);
+            }
             Message::DiscoverDevices => {
                 if self.devices_loading || self.tasmota_discovering {
                     return Task::none();
+                }
+                match self.device_scan_type {
+                    2 => return self.handle_message(Message::DiscoverTasmota),
+                    4 => {
+                        if self.hue_loading { return Task::none(); }
+                        if !crate::monitoring::hue_configured(&self.settings) {
+                            self.hue_error = Some("Configure the Hue Bridge IP and application key first".into());
+                            return Task::none();
+                        }
+                        self.hue_loading = true;
+                        self.hue_next_refresh_at = None;
+                        return Task::perform(
+                            crate::hue::fetch_snapshot(
+                                self.settings.hue_bridge_ip.clone(),
+                                self.settings.hue_application_key.clone(),
+                                false,
+                            ),
+                            |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                        );
+                    }
+                    5 => {
+                        if self.netatmo_loading { return Task::none(); }
+                        if !crate::monitoring::netatmo_configured(&self.settings) {
+                            self.netatmo_error = Some("Enter the Netatmo client ID, client secret and refresh token first".into());
+                            return Task::none();
+                        }
+                        self.netatmo_loading = true;
+                        self.netatmo_next_refresh_at = None;
+                        let generation = self.netatmo_generation;
+                        return Task::perform(
+                            crate::netatmo::fetch_stations(
+                                self.settings.netatmo_client_id.clone(),
+                                self.settings.netatmo_client_secret.clone(),
+                                self.settings.netatmo_refresh_token.clone(),
+                                false,
+                            ),
+                            move |result| cosmic::Action::App(Message::NetatmoLoaded(generation, result)),
+                        );
+                    }
+                    6 => return self.handle_message(Message::RefreshBlink),
+                    _ => {}
                 }
                 crate::diagnostics::info("manual device discovery started");
                 self.devices_loading = true;
@@ -2382,40 +2436,47 @@ impl AppModel {
                     format!("Device discovery started against {}.", self.settings.url),
                 );
                 self.settings_status = Some("Connecting and loading devices…".into());
-                let mut tasks = vec![Task::perform(discover_devices(settings), |result| {
+                let scan = match self.device_scan_type {
+                    1 => crate::fritz::discover_fritz_devices(settings.clone()),
+                    3 => crate::kasa::discover(&settings),
+                    _ => discover_devices(settings.clone()),
+                };
+                let mut tasks = vec![Task::perform(scan, |result| {
                     cosmic::Action::App(Message::DevicesLoaded(result))
                 })];
-                if self.settings.blink_enabled && !self.blink_loading { tasks.push(self.blink_refresh_task(true)); }
-                if !self.netatmo_loading
-                    && crate::monitoring::netatmo_configured(&self.settings)
-                {
-                    self.netatmo_loading = true;
-                    self.netatmo_next_refresh_at = None;
-                    let generation = self.netatmo_generation;
-                    tasks.push(Task::perform(
-                        crate::netatmo::fetch_stations(
-                            self.settings.netatmo_client_id.clone(),
-                            self.settings.netatmo_client_secret.clone(),
-                            self.settings.netatmo_refresh_token.clone(),
-                            false,
-                        ),
-                        move |result| {
-                            cosmic::Action::App(Message::NetatmoLoaded(generation, result))
-                        },
-                    ));
-                }
-                if !self.hue_loading
-                    && crate::monitoring::hue_configured(&self.settings)
-                {
-                    self.hue_loading = true;
-                    tasks.push(Task::perform(
-                        crate::hue::fetch_snapshot(
-                            self.settings.hue_bridge_ip.clone(),
-                            self.settings.hue_application_key.clone(),
-                            false,
-                        ),
-                        |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
-                    ));
+                if self.device_scan_type == 0 {
+                    if self.settings.blink_enabled && !self.blink_loading { tasks.push(self.blink_refresh_task(true)); }
+                    if !self.netatmo_loading
+                        && crate::monitoring::netatmo_configured(&self.settings)
+                    {
+                        self.netatmo_loading = true;
+                        self.netatmo_next_refresh_at = None;
+                        let generation = self.netatmo_generation;
+                        tasks.push(Task::perform(
+                            crate::netatmo::fetch_stations(
+                                self.settings.netatmo_client_id.clone(),
+                                self.settings.netatmo_client_secret.clone(),
+                                self.settings.netatmo_refresh_token.clone(),
+                                false,
+                            ),
+                            move |result| {
+                                cosmic::Action::App(Message::NetatmoLoaded(generation, result))
+                            },
+                        ));
+                    }
+                    if !self.hue_loading
+                        && crate::monitoring::hue_configured(&self.settings)
+                    {
+                        self.hue_loading = true;
+                        tasks.push(Task::perform(
+                            crate::hue::fetch_snapshot(
+                                self.settings.hue_bridge_ip.clone(),
+                                self.settings.hue_application_key.clone(),
+                                false,
+                            ),
+                            |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
+                        ));
+                    }
                 }
                 return Task::batch(tasks);
             }
@@ -2423,22 +2484,34 @@ impl AppModel {
                 self.device_search = value;
             }
             Message::DevicesLoaded(result) => {
+                if (self.device_scan_type == 3 || (self.device_scan_type == 0 && self.settings.kasa_enabled))
+                    && !self.settings.kasa_username.trim().is_empty()
+                    && !self.settings.kasa_password.is_empty()
+                {
+                    self.kasa_connection_status = Some(result.as_ref().is_ok_and(|devices| {
+                        devices.iter().any(|device| crate::device::is_kasa(&device.ain))
+                    }));
+                } else if self.device_scan_type == 3 || self.device_scan_type == 0 {
+                    self.kasa_connection_status = None;
+                }
                 crate::diagnostics::debug(format!(
                     "device discovery returned ({})",
                     if result.is_ok() { "success" } else { "error" }
                 ));
-                let tasmota_diagnostics = crate::tasmota::take_discovery_diagnostics();
-                if tasmota_diagnostics.is_empty() {
-                    record_diagnostic_event(
-                        &mut self.diagnostic_events,
-                        "Tasmota discovery returned no diagnostic details; check whether the discovery routine was reached.",
-                    );
-                } else {
-                    for diagnostic in tasmota_diagnostics {
+                if self.device_scan_type == 0 {
+                    let tasmota_diagnostics = crate::tasmota::take_discovery_diagnostics();
+                    if tasmota_diagnostics.is_empty() {
                         record_diagnostic_event(
                             &mut self.diagnostic_events,
-                            format!("Tasmota discovery: {diagnostic}"),
+                            "Tasmota discovery returned no diagnostic details; check whether the discovery routine was reached.",
                         );
+                    } else {
+                        for diagnostic in tasmota_diagnostics {
+                            record_diagnostic_event(
+                                &mut self.diagnostic_events,
+                                format!("Tasmota discovery: {diagnostic}"),
+                            );
+                        }
                     }
                 }
                 self.devices_loading = false;

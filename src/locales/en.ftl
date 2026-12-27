@@ -698,3 +698,17 @@ graph-section-title = Graphs
 popup-transparency = Popup transparency
 popup-background-blur = Popup background blur
 popup-blur-compositor-note = Popup blur also requires COSMIC's “Frosted applets” appearance option. The compositor controls blur strength; this slider only enables or disables the effect.
+
+scan-for-devices = Scan for
+all-device-types = All
+fritz-box-device-type = FRITZ!Box devices
+tasmota-device-type = Tasmota
+kasa-device-type = Kasa
+tplink-account-connected = TP-Link account connected successfully
+tplink-account-unverified = TP-Link account could not be verified
+tplink-account-not-checked = TP-Link account not checked yet
+
+hue-device-type = Hue
+netatmo-device-type = Netatmo
+blink-device-type = Blink
+searching-selected-device-type = Searching for selected device type…
