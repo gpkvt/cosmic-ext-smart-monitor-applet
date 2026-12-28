@@ -100,6 +100,11 @@ pub struct FritzSettings {
     pub url: String,
     pub username: String,
     pub password: String,
+    pub fritz_enabled: bool,
+    pub tasmota_enabled: bool,
+    pub hue_enabled: bool,
+    pub netatmo_enabled: bool,
+    pub generic_http_enabled: bool,
     pub tasmota_username: String,
     pub tasmota_password: String,
     pub kasa_enabled: bool,
@@ -221,6 +226,11 @@ impl Default for FritzSettings {
             url: String::new(),
             username: String::new(),
             password: String::new(),
+            fritz_enabled: true,
+            tasmota_enabled: true,
+            hue_enabled: true,
+            netatmo_enabled: true,
+            generic_http_enabled: true,
             tasmota_username: String::new(),
             tasmota_password: String::new(),
             kasa_enabled: false,
@@ -727,6 +737,11 @@ impl FritzSettings {
             url: get("FRITZ_URL"),
             username: get("USERNAME"),
             password: get("PASSWORD"),
+            fritz_enabled: !values.contains_key("FRITZ_ENABLED") || get("FRITZ_ENABLED").eq_ignore_ascii_case("true"),
+            tasmota_enabled: !values.contains_key("TASMOTA_ENABLED") || get("TASMOTA_ENABLED").eq_ignore_ascii_case("true"),
+            hue_enabled: !values.contains_key("HUE_ENABLED") || get("HUE_ENABLED").eq_ignore_ascii_case("true"),
+            netatmo_enabled: !values.contains_key("NETATMO_ENABLED") || get("NETATMO_ENABLED").eq_ignore_ascii_case("true"),
+            generic_http_enabled: !values.contains_key("GENERIC_HTTP_SOURCE_ENABLED") || get("GENERIC_HTTP_SOURCE_ENABLED").eq_ignore_ascii_case("true"),
             tasmota_username: get("TASMOTA_USERNAME"),
             tasmota_password: get("TASMOTA_PASSWORD"),
             kasa_enabled: get("KASA_ENABLED").eq_ignore_ascii_case("true"),
@@ -1236,6 +1251,7 @@ impl FritzSettings {
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
         let client_mode_url = crate::remote::normalize_client_url(&self.client_mode_url).unwrap_or_default();
         contents.push_str(&format!("CLIENT_MODE_ENABLED={}\nCLIENT_MODE_URL={}\n", self.client_mode_enabled && !client_mode_url.is_empty(), client_mode_url));
+        contents.push_str(&format!("FRITZ_ENABLED={}\nTASMOTA_ENABLED={}\nHUE_ENABLED={}\nNETATMO_ENABLED={}\nGENERIC_HTTP_SOURCE_ENABLED={}\n", self.fritz_enabled, self.tasmota_enabled, self.hue_enabled, self.netatmo_enabled, self.generic_http_enabled));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
         contents.push_str(&format!("GENERIC_HTTP_DEVICES={}\n", serde_json::to_string(&self.generic_http_devices).unwrap_or_default()));
         contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_POWER_ENTITY={}\nHOME_ASSISTANT_TEMPERATURE_ENTITY={}\nHOME_ASSISTANT_HUMIDITY_ENTITY={}\nHOME_ASSISTANT_CO2_ENTITY={}\nHOME_ASSISTANT_PRESSURE_ENTITY={}\nHOME_ASSISTANT_NOISE_ENTITY={}\nHOME_ASSISTANT_ILLUMINANCE_ENTITY={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, self.home_assistant_power_entity, self.home_assistant_temperature_entity, self.home_assistant_humidity_entity, self.home_assistant_co2_entity, self.home_assistant_pressure_entity, self.home_assistant_noise_entity, self.home_assistant_illuminance_entity));
