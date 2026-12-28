@@ -238,8 +238,7 @@ fn ceiling(metric: DailyMetric, values: &Series) -> f64 {
     if metric.is_percentage() { return 100.0; }
     let max = values.iter().flatten().map(|v| v.value).fold(0.0, f64::max);
     if max <= 0.0 { return 1.0; }
-    let magnitude = 10_f64.powf(max.log10().floor());
-    (max / magnitude).ceil() * magnitude
+    super::graph_scale::bounds(0.0, max, true, 0.1).1
 }
 
 fn bar_height(value: f64, limit: f64, height: f32) -> f32 {
@@ -583,7 +582,7 @@ fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate,
     let height = if large { 280 } else { 92 };
     let values = data.totals();
     let limit = ceiling(metric, &values);
-    let mut ticks = widget::Column::new().width(Length::Fixed(if large { 62.0 } else { 40.0 })).height(height);
+    let mut ticks = widget::Column::new().width(Length::Fixed(if large { 54.0 } else { 36.0 })).height(height);
     for i in (0..=4).rev() {
         let value = limit * f64::from(i) / 4.0;
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
