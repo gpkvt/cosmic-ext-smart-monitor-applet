@@ -143,4 +143,19 @@ pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, Stri
     })
 }
 
+pub(crate) fn configured(settings: &FritzSettings) -> bool {
+    settings.home_assistant_enabled
+        && !settings.home_assistant_url.trim().is_empty()
+        && !settings.home_assistant_token.trim().is_empty()
+        && [
+            &settings.home_assistant_power_entity,
+            &settings.home_assistant_temperature_entity,
+            &settings.home_assistant_humidity_entity,
+            &settings.home_assistant_co2_entity,
+            &settings.home_assistant_pressure_entity,
+            &settings.home_assistant_noise_entity,
+            &settings.home_assistant_illuminance_entity,
+        ].iter().any(|entity| !entity.trim().is_empty())
+}
+
 pub(crate) const DEVICE_ID_KEY: &str = DEVICE_ID;
