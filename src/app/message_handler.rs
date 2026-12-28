@@ -1481,7 +1481,11 @@ impl AppModel {
                 if crate::remote::normalize_client_url(&self.settings.client_mode_url).is_none() {
                     self.settings.client_mode_enabled = false;
                 }
-                self.persist_settings();
+                if self.settings.client_mode_url.trim().is_empty()
+                    || crate::remote::normalize_client_url(&self.settings.client_mode_url).is_some()
+                {
+                    self.persist_settings();
+                }
             }
             Message::WeatherNetatmoExtraMetricsChanged(enabled) => {
                 self.settings.weather_netatmo_extra_metrics = enabled;
