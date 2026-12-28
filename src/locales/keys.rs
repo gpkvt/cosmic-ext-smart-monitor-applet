@@ -19,7 +19,6 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.", "generic-http-devices-description"),
     ("Add HTTP device", "generic-http-add-device"),
     ("HTTP device", "generic-http-device"),
-    ("Enabled", "generic-http-enabled"),
     ("Remove device", "generic-http-remove-device"),
     ("Generic HTTP(S) JSON device", "generic-http-json-device"),
     ("Enable generic HTTP device", "enable-generic-http-device"),
