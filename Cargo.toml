@@ -16,8 +16,10 @@ libcosmic = { git = "https://github.com/pop-os/libcosmic.git", features = [
 ] }
 # Already part of libcosmic's default accessibility feature; needed to forward native widget nodes.
 iced_accessibility = { git = "https://github.com/pop-os/libcosmic.git" }
-tokio = { version = "1", features = ["fs", "io-util", "process", "rt-multi-thread", "signal", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "process", "rt-multi-thread", "signal", "time", "net"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
 mdns-sd = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
