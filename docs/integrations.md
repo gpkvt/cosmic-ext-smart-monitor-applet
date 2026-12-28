@@ -10,6 +10,7 @@
 | **Netatmo Weather Stations** | Read-only station/module readings and sensor readings; no power data | Netatmo cloud HTTPS API, OAuth `read_station` |
 | **Generic HTTP(S) JSON** | User-mapped power and environmental measurements from one JSON endpoint | Configured HTTP(S) GET endpoint |
 | **OpenWeatherMap** | Conditions, outdoor pollutant concentrations and 1–5 air pollution index, plus forecast | Internet API key |
+| **Home Assistant** | Read-only power and environmental sensor entities, mapped by entity ID | Home Assistant REST API, long-lived access token |
 
 Actual measurements depend on each device and its firmware/API. Hue scenes, dimming, rooms and groups are not implemented. The Netatmo integration is limited to Weather Stations and their supported modules, not thermostats, cameras or other Netatmo product families.
 
@@ -56,3 +57,13 @@ A generic read-only HTTP integration can poll one sensor or meter that exposes J
 Supported mappings are power in W, temperature in °C, relative humidity in %, CO₂ in ppm, pressure in hPa, noise in dB and illuminance in lx. A mapped power value participates in the normal live power and energy calculations; environmental values appear with the other sensor readings. The integration uses the normal device refresh interval and works in desktop and headless modes.
 
 Requests are GET-only, use normal TLS certificate validation, time out after 10 seconds and reject responses larger than 256 KiB. Authentication headers and write operations are not supported. Prefer a trusted local network and a read-only endpoint. Only one generic endpoint/device can be configured at a time.
+
+## Home Assistant
+
+The Home Assistant integration reads configured entities through the read-only `GET /api/states` REST endpoint. Create a long-lived access token in your Home Assistant user profile, then configure the instance URL, token and entity IDs under **Settings → Connection → Home Assistant**. Only the entity IDs you enter are mapped; other Home Assistant states are ignored.
+
+Map optional entities for power, temperature, humidity, CO₂, pressure, noise and illuminance. The integration uses each entity's `unit_of_measurement` attribute and converts supported values to the applet's units (including kW to W, °F to °C, Pa to hPa and K to °C). Unavailable, unknown, non-numeric or unsupported-unit states are omitted. The mapped power sensor contributes to normal live power and energy calculations; environmental readings appear with other device sensors. The virtual **Home Assistant** device can be selected like other devices.
+
+Home Assistant is read-only: the applet does not call service or control endpoints. It fetches the state list once per normal device refresh, with a 10-second timeout and 4 MiB response limit. TLS certificates are verified normally and redirects are disabled so the bearer token is not forwarded. Prefer HTTPS when crossing an untrusted network. The long-lived token is stored in the owner-only settings file.
+
+For a headless installation, configure it with `cosmic-smartenergy-monitor --headless --setup`; the wizard prompts for the URL, token and entity IDs without echoing the token. The same saved configuration is used by `cosmic-smartenergy-monitor --headless`, so no desktop session is required. Enable the Prometheus exporter as part of the headless setup to publish the cached Home Assistant readings.

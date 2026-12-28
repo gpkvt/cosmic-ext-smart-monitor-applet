@@ -306,6 +306,7 @@ pub fn run() -> Result<(), String> {
         && !settings.kasa_enabled
         && settings.hue_bridge_ip.is_empty()
         && settings.netatmo_client_id.is_empty()
+        && !settings.home_assistant_enabled
         && !settings.blink_enabled;
     if confirm(
         "Configure FRITZ!Box?",
@@ -388,6 +389,47 @@ pub fn run() -> Result<(), String> {
         settings.netatmo_refresh_interval_minutes = prompt_cloud_refresh("Netatmo", settings.netatmo_refresh_interval_minutes)?;
     }
 
+    settings.home_assistant_enabled = confirm("Enable Home Assistant sensor integration?", settings.home_assistant_enabled)?;
+    if settings.home_assistant_enabled {
+        settings.home_assistant_url = prompt_required(
+            "Home Assistant URL",
+            if settings.home_assistant_url.is_empty() { "http://homeassistant.local:8123" } else { &settings.home_assistant_url },
+        )?;
+        settings.home_assistant_token = prompt_required_secret(
+            "Home Assistant long-lived access token",
+            &settings.home_assistant_token,
+        )?;
+        println!("Enter optional entity IDs. Leave unused measurements empty.");
+        settings.home_assistant_power_entity = prompt_value("Power entity (W/kW)", &settings.home_assistant_power_entity)?;
+        settings.home_assistant_temperature_entity = prompt_value("Temperature entity", &settings.home_assistant_temperature_entity)?;
+        settings.home_assistant_humidity_entity = prompt_value("Humidity entity", &settings.home_assistant_humidity_entity)?;
+        settings.home_assistant_co2_entity = prompt_value("CO2 entity", &settings.home_assistant_co2_entity)?;
+        settings.home_assistant_pressure_entity = prompt_value("Pressure entity", &settings.home_assistant_pressure_entity)?;
+        settings.home_assistant_noise_entity = prompt_value("Noise entity", &settings.home_assistant_noise_entity)?;
+        settings.home_assistant_illuminance_entity = prompt_value("Illuminance entity", &settings.home_assistant_illuminance_entity)?;
+        if crate::home_assistant::configured(&settings) {
+            let id = crate::home_assistant::DEVICE_ID_KEY;
+            let capability = Some(!settings.home_assistant_power_entity.trim().is_empty());
+            if let Some(device) = settings.known_devices.iter_mut().find(|device| {
+                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
+            }) {
+                device.name = "Home Assistant".into();
+                device.power_meter_capability = capability;
+            } else {
+                settings.known_devices.push(FritzDevice {
+                    name: "Home Assistant".into(),
+                    ain: id.into(),
+                    power_meter_capability: capability,
+                });
+            }
+            if !settings.ains.iter().any(|ain| crate::device::is_home_assistant(ain)) {
+                settings.ains.push(id.into());
+            }
+        }
+    } else {
+        settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
+    }
+
     settings.blink_enabled = confirm("Enable Blink (after running packaging/blink-login.py)?", settings.blink_enabled)?;
     if settings.blink_enabled {
         settings.blink_refresh_interval_minutes = prompt_cloud_refresh("Blink", settings.blink_refresh_interval_minutes)?;
@@ -438,7 +480,7 @@ pub fn run() -> Result<(), String> {
     }
     println!("\nReview:");
     println!(
-        "  Saved FRITZ!/Tasmota/Kasa device selection: {}",
+        "  Selected devices (including Home Assistant): {}",
         settings.ains.len()
     );
     println!(
@@ -456,6 +498,10 @@ pub fn run() -> Result<(), String> {
         } else {
             "configured"
         }
+    );
+    println!(
+        "  Home Assistant: {}",
+        if crate::home_assistant::configured(&settings) { "enabled" } else { "not configured" }
     );
     println!(
         "  Weather: {}",

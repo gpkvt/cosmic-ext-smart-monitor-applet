@@ -628,6 +628,55 @@ impl AppModel {
                 };
                 content = content.push(widget::text::caption(detail));
             }
+            content = content.push(widget::settings::section().title(tr("Home Assistant"))
+                .add(widget::settings::item::builder(tr("Enable Home Assistant"))
+                    .description(tr("Read configured Home Assistant sensor entities through its REST API. Works in desktop and headless modes."))
+                    .toggler(self.settings.home_assistant_enabled, Message::HomeAssistantEnabledChanged))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Home Assistant URL")))
+                    .push(widget::text_input("http://homeassistant.local:8123", &self.settings.home_assistant_url).on_input(Message::HomeAssistantUrlChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Long-lived access token")))
+                    .push(widget::secure_input(tr("Long-lived access token"), &self.settings.home_assistant_token, None, true).on_input(Message::HomeAssistantTokenChanged)))
+                .add(widget::text::caption(tr("Create a long-lived access token in your Home Assistant profile. Only the read-only GET /api/states endpoint is used; the token is saved in the owner-only settings file.")))
+                .add(widget::text::caption(tr("Enter entity IDs from Home Assistant. Values are converted from their unit_of_measurement where supported; leave unused fields empty.")))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Power entity (W / kW)")))
+                    .push(widget::text_input("sensor.house_power", &self.settings.home_assistant_power_entity).on_input(|value| Message::HomeAssistantEntityChanged("power", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Temperature entity")))
+                    .push(widget::text_input("sensor.living_room_temperature", &self.settings.home_assistant_temperature_entity).on_input(|value| Message::HomeAssistantEntityChanged("temperature", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Humidity entity")))
+                    .push(widget::text_input("sensor.living_room_humidity", &self.settings.home_assistant_humidity_entity).on_input(|value| Message::HomeAssistantEntityChanged("humidity", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("CO₂ entity")))
+                    .push(widget::text_input("sensor.living_room_co2", &self.settings.home_assistant_co2_entity).on_input(|value| Message::HomeAssistantEntityChanged("co2", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Pressure entity")))
+                    .push(widget::text_input("sensor.outdoor_pressure", &self.settings.home_assistant_pressure_entity).on_input(|value| Message::HomeAssistantEntityChanged("pressure", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Noise entity")))
+                    .push(widget::text_input("sensor.noise_level", &self.settings.home_assistant_noise_entity).on_input(|value| Message::HomeAssistantEntityChanged("noise", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Illuminance entity")))
+                    .push(widget::text_input("sensor.illuminance", &self.settings.home_assistant_illuminance_entity).on_input(|value| Message::HomeAssistantEntityChanged("illuminance", value))))
+                .add(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant)));
+            if let Some(result) = &self.home_assistant_test {
+                let detail = match result {
+                    Ok(reading) => {
+                        let mut values = Vec::new();
+                        if reading.has_power_meter { values.push(format!("{} W", reading.power_w)); }
+                        if reading.temperature_c.is_finite() { values.push(format!("{:.1} °C", reading.temperature_c)); }
+                        for (value, unit) in [(reading.humidity_percent, "%"), (reading.co2_ppm, "ppm"), (reading.pressure_hpa, "hPa"), (reading.noise_db, "dB"), (reading.illuminance_lux, "lx")] {
+                            if let Some(value) = value { values.push(format!("{value:.1} {unit}")); }
+                        }
+                        format!("{} · {}: {}", reading.name, tr("Mapping test succeeded"), values.join(" · "))
+                    }
+                    Err(error) => format!("{}: {error}", tr("Mapping test failed")),
+                };
+                content = content.push(widget::text::caption(detail));
+            }
             content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
@@ -890,7 +939,8 @@ impl AppModel {
                 let mut ordered_devices: Vec<SettingsDeviceEntry<'_>> = self
                     .settings.known_devices
                     .iter()
-                    .filter(|device| !crate::device::is_generic_http(&device.ain) || self.settings.generic_http_enabled)
+                    .filter(|device| (!crate::device::is_generic_http(&device.ain) || self.settings.generic_http_enabled)
+                        && (!crate::device::is_home_assistant(&device.ain) || crate::home_assistant::configured(&self.settings)))
                     .map(SettingsDeviceEntry::Metered)
                     .chain(self.hue_lights.iter().map(SettingsDeviceEntry::HueLight))
                     .chain(self.hue_sensors.iter().map(SettingsDeviceEntry::HueSensor))
@@ -1216,9 +1266,10 @@ impl AppModel {
                 tr("Live device data"), Message::ToggleDiagnosticReadings(provider));
             content = content
                 .push(action_button("view-refresh-symbolic", tr("Reload now"), Message::Refresh));
-            for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP"] {
+            for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP", "Home Assistant"] {
                 if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
                 if provider == "HTTP" && !self.settings.generic_http_enabled { continue; }
+                if provider == "Home Assistant" && !crate::home_assistant::configured(&self.settings) { continue; }
                 content = content.push(widget::text::title3(provider));
                 let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
@@ -1226,6 +1277,15 @@ impl AppModel {
                 content = content.push(widget::text::caption(format!("{}: {selected} · {}: {readings} · {}: {missing}", tr("Configured devices"), tr("Available readings"), tr("Missing devices"))));
                 if provider == "FRITZ!Box" {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.fritz_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0 || self.fritzbox_system_info.is_some());
+                    content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                }
+                if provider == "Home Assistant" && selected > 0 {
+                    let id = crate::fritz::normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY);
+                    let (detail, ok) = status(
+                        self.refresh_started_at.is_some(),
+                        self.device_diagnostics.get(&id).map(String::as_str),
+                        readings > 0,
+                    );
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
                 if provider == "HTTP" && selected > 0 {

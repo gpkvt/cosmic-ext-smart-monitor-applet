@@ -556,6 +556,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     let selected_tasmota: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_tasmota(id)).cloned().collect();
     let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_fritz(id)).cloned().collect();
     let selected_generic: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_generic_http(id)).cloned().collect();
+    let selected_home_assistant: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_home_assistant(id)).cloned().collect();
     // Preserve the first configured position and existing case-sensitive
     // selection keys while avoiding repeated normalization during polling.
     let mut selected_positions = std::collections::HashMap::new();
@@ -565,6 +566,9 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     if !selected_generic.is_empty() {
         selected_positions.entry(normalize_ain_for_selection(crate::generic_http::DEVICE_ID_KEY)).or_insert(selected_ains.len());
     }
+    if !selected_home_assistant.is_empty() {
+        selected_positions.entry(normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY)).or_insert(selected_ains.len());
+    }
 
     crate::diagnostics::debug(format!(
         "reading refresh started (FRITZ: {}, Tasmota: {})",
@@ -573,7 +577,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     ));
     if !selected_fritz.is_empty() {
         validate_settings(&settings, true)?;
-    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() && selected_generic.is_empty() {
+    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() && selected_generic.is_empty() && selected_home_assistant.is_empty() {
         return Err("Select at least one device to monitor".into());
     }
 
@@ -909,6 +913,17 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
                 let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device".to_owned() } else { settings.generic_http_name.trim().to_owned() };
                 result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
                 result.missing_devices.push((id, name));
+            }
+        }
+    }
+    if !selected_home_assistant.is_empty() && crate::home_assistant::configured(&settings) {
+        match crate::home_assistant::fetch(&settings).await {
+            Ok(reading) => result.readings.push(reading),
+            Err(error) => {
+                crate::diagnostics::warn(format!("Home Assistant refresh failed: {error}"));
+                let id = crate::home_assistant::DEVICE_ID_KEY.to_owned();
+                result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
+                result.missing_devices.push((id, "Home Assistant".into()));
             }
         }
     }

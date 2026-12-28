@@ -315,7 +315,7 @@ impl EnergyLedger {
         };
         for (id, samples) in sources {
             let identity = DeviceId::parse(id);
-            if matches!(identity.provider, crate::device::Provider::Fritz | crate::device::Provider::Tasmota | crate::device::Provider::Kasa | crate::device::Provider::GenericHttp)
+            if matches!(identity.provider, crate::device::Provider::Fritz | crate::device::Provider::Tasmota | crate::device::Provider::Kasa | crate::device::Provider::GenericHttp | crate::device::Provider::HomeAssistant)
                 && !settings.ains.iter().any(|selected| DeviceId::parse(selected) == identity) { continue; }
             let assigned = settings.device_group_assignments.get(id)
                 .filter(|group| settings.device_groups.contains(group))

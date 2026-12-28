@@ -112,6 +112,49 @@ impl AppModel {
         }
     }
 
+    fn sync_home_assistant_device(&mut self) {
+        let id = crate::home_assistant::DEVICE_ID_KEY;
+        if crate::home_assistant::configured(&self.settings) {
+            let capability = Some(!self.settings.home_assistant_power_entity.trim().is_empty());
+            if let Some(device) = self.settings.known_devices.iter_mut().find(|device| {
+                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
+            }) {
+                device.name = "Home Assistant".into();
+                device.power_meter_capability = capability;
+            } else {
+                self.settings.known_devices.push(FritzDevice {
+                    name: "Home Assistant".into(),
+                    ain: id.into(),
+                    power_meter_capability: capability,
+                });
+            }
+        } else {
+            self.settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
+            self.readings.retain(|reading| !crate::device::is_home_assistant(&reading.ain));
+            self.missing_device_ains.retain(|ain| !crate::device::is_home_assistant(ain));
+            let key = crate::fritz::canonical_device_key(id);
+            self.pending_missing_devices.remove(&key);
+            self.pending_integration_notifications.remove(&key);
+            self.temperature_alert_state.remove(&DeviceId::parse(id));
+            self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
+        }
+    }
+
+    fn home_assistant_configuration_changed(&mut self, was_configured: bool) {
+        let configured = crate::home_assistant::configured(&self.settings);
+        self.sync_home_assistant_device();
+        if configured && !was_configured
+            && !self.settings.ains.iter().any(|ain| crate::device::is_home_assistant(ain))
+        {
+            self.settings.ains.push(crate::home_assistant::DEVICE_ID_KEY.into());
+        }
+        self.home_assistant_test = None;
+        self.schedule_settings_save();
+        if configured {
+            self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+        }
+    }
+
     fn finish_daily_summary_copy(&mut self, started: Instant, matches: bool) -> Task<cosmic::Action<Message>> {
         if self.daily_summary_copy != Some((started, None)) {
             return Task::none();
@@ -583,11 +626,15 @@ impl AppModel {
                         self.tasmota_diagnostic_error = result.tasmota_error;
                         let generic_selected = self.settings.generic_http_enabled
                             && self.settings.ains.iter().any(|id| crate::device::is_generic_http(id));
+                        let home_assistant_selected = crate::home_assistant::configured(&self.settings)
+                            && self.settings.ains.iter().any(|id| crate::device::is_home_assistant(id));
                         let readings: Vec<_> = result.readings.into_iter()
-                            .filter(|reading| !crate::device::is_generic_http(&reading.ain) || generic_selected)
+                            .filter(|reading| (!crate::device::is_generic_http(&reading.ain) || generic_selected)
+                                && (!crate::device::is_home_assistant(&reading.ain) || home_assistant_selected))
                             .collect();
                         let missing_devices: Vec<_> = result.missing_devices.into_iter()
-                            .filter(|(id, _)| !crate::device::is_generic_http(id) || generic_selected)
+                            .filter(|(id, _)| (!crate::device::is_generic_http(id) || generic_selected)
+                                && (!crate::device::is_home_assistant(id) || home_assistant_selected))
                             .collect();
                         let (newly_inactive, recovered) = update_missing_device_state(
                             &mut self.pending_missing_devices,
@@ -2259,6 +2306,45 @@ impl AppModel {
             }
             Message::GenericHttpTested(result) => {
                 self.generic_http_test = Some(result);
+            }
+            Message::HomeAssistantEnabledChanged(value) => {
+                let was_configured = crate::home_assistant::configured(&self.settings);
+                self.settings.home_assistant_enabled = value;
+                self.home_assistant_configuration_changed(was_configured);
+            }
+            Message::HomeAssistantUrlChanged(value) => {
+                let was_configured = crate::home_assistant::configured(&self.settings);
+                self.settings.home_assistant_url = value;
+                self.home_assistant_configuration_changed(was_configured);
+            }
+            Message::HomeAssistantTokenChanged(value) => {
+                let was_configured = crate::home_assistant::configured(&self.settings);
+                self.settings.home_assistant_token = value;
+                self.home_assistant_configuration_changed(was_configured);
+            }
+            Message::HomeAssistantEntityChanged(field, value) => {
+                let was_configured = crate::home_assistant::configured(&self.settings);
+                match field {
+                    "power" => self.settings.home_assistant_power_entity = value,
+                    "temperature" => self.settings.home_assistant_temperature_entity = value,
+                    "humidity" => self.settings.home_assistant_humidity_entity = value,
+                    "co2" => self.settings.home_assistant_co2_entity = value,
+                    "pressure" => self.settings.home_assistant_pressure_entity = value,
+                    "noise" => self.settings.home_assistant_noise_entity = value,
+                    "illuminance" => self.settings.home_assistant_illuminance_entity = value,
+                    _ => return Task::none(),
+                }
+                self.home_assistant_configuration_changed(was_configured);
+            }
+            Message::TestHomeAssistant => {
+                self.home_assistant_test = None;
+                let settings = self.settings.clone();
+                return Task::perform(async move { crate::home_assistant::fetch(&settings).await }, |result| {
+                    cosmic::Action::App(Message::HomeAssistantTested(result))
+                });
+            }
+            Message::HomeAssistantTested(result) => {
+                self.home_assistant_test = Some(result);
             }
             Message::TasmotaSubnetScanChanged(value) => {
                 self.settings.tasmota_subnet_scan = value;
