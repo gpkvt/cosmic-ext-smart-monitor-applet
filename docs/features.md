@@ -21,7 +21,7 @@ COSMIC SmartEnergy Monitor brings electricity meters, environmental sensors, sma
 
 <figure class="app-screenshot" markdown>
 
-[![Daily energy history, solar production heatmap and energy flow graphs](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
+[![Daily energy history, solar production heatmap and energy flow graphs](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
 <figcaption>Actual daily energy view: 365-day solar production heatmap, stacked energy-flow bars, solar input, home use, grid import and energy ratios.</figcaption>
 </figure>
@@ -50,7 +50,7 @@ Device control depends on the device, firmware and integration. Hue support cove
 
 <figure class="app-screenshot" markdown>
 
-[![Device graph and measured power comparison](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)
+[![Device graph and measured power comparison](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 
 <figcaption>Actual device dashboard with temperature history, measured power comparison, per-device readings and room assignments.</figcaption>
 </figure>
@@ -61,7 +61,7 @@ The FRITZ!Box integration also exposes router and WAN information when available
 
 <figure class="app-screenshot" markdown>
 
-[![Internet bandwidth and FRITZ!Box WAN details](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)
+[![Internet bandwidth and FRITZ!Box WAN details](assets/screenshots/internet-bandwidth.png)](assets/screenshots/internet-bandwidth.png)
 
 <figcaption>Router details, live download and upload rates, and historical bandwidth graphs.</figcaption>
 </figure>
@@ -72,14 +72,14 @@ Settings are grouped by interface, display, data sources, layout and support. Co
 
 <figure class="app-screenshot" markdown>
 
-[![Application settings overview](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)
+[![Application settings overview](assets/screenshots/settings-overview.png)](assets/screenshots/settings-overview.png)
 
 <figcaption>Settings navigation keeps interface, refresh, notifications, integrations, layout and diagnostics organized.</figcaption>
 </figure>
 
 <figure class="app-screenshot" markdown>
 
-[![Connection settings with integration switches](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)
+[![Connection settings with integration switches](assets/screenshots/connection-settings.png)](assets/screenshots/connection-settings.png)
 
 <figcaption>Enable only the integrations in use and open an individual connection to configure it.</figcaption>
 </figure>
