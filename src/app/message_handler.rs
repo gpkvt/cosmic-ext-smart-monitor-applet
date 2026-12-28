@@ -1478,13 +1478,17 @@ impl AppModel {
             }
             Message::ClientModeUrlChanged(url) => {
                 self.settings.client_mode_url = url;
-                if crate::remote::normalize_client_url(&self.settings.client_mode_url).is_none() {
+                let normalized = crate::remote::normalize_client_url(&self.settings.client_mode_url);
+                if normalized.is_none() {
                     self.settings.client_mode_enabled = false;
                 }
-                if self.settings.client_mode_url.trim().is_empty()
-                    || crate::remote::normalize_client_url(&self.settings.client_mode_url).is_some()
-                {
+                if self.settings.client_mode_url.trim().is_empty() || normalized.is_some() {
                     self.persist_settings();
+                } else if self.settings.client_mode_enabled {
+                    self.settings.client_mode_enabled = false;
+                    let entered = std::mem::replace(&mut self.settings.client_mode_url, String::new());
+                    self.persist_settings();
+                    self.settings.client_mode_url = entered;
                 }
             }
             Message::WeatherNetatmoExtraMetricsChanged(enabled) => {
