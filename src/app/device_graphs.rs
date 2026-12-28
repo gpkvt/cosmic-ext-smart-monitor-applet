@@ -520,19 +520,28 @@ fn graph_templates(id: &str, metrics: &[Metric], language: &str) -> Vec<(String,
         templates.push((crate::i18n::tr(language, metric.label()).to_owned(), config));
     }
 
-    let mut add_combination = |metrics: &[Metric], kind: Kind| {
-        if metrics.len() > 1 && metrics.iter().all(|metric| metrics.contains(metric) && metric.compatible(metrics[0])) {
-            let mut config = DeviceGraph::new(metrics[0]);
-            config.metrics = metrics.to_vec();
+    let mut add_combination = |selected: &[Metric], kind: Kind| {
+        if selected.len() > 1 && selected.iter().all(|metric| metrics.contains(metric) && metric.compatible(selected[0])) {
+            let mut config = DeviceGraph::new(selected[0]);
+            config.metrics = selected.to_vec();
             config.kind = kind;
             config.normalize();
-            let label = metrics.iter().map(|metric| crate::i18n::tr(language, metric.label()))
+            let label = selected.iter().map(|metric| crate::i18n::tr(language, metric.label()))
                 .collect::<Vec<_>>().join(" / ");
             if !templates.iter().any(|(_, existing)| existing == &config) {
                 templates.push((label, config));
             }
         }
     };
+
+    if matches!(id, device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) {
+        for &metric in metrics.iter().filter(|metric| ranking_metrics().contains(metric)) {
+            let mut config = DeviceGraph::new(metric);
+            config.kind = Kind::Ranking;
+            templates.push((format!("{} · {}", crate::i18n::tr(language, metric.label()),
+                crate::i18n::tr(language, Kind::Ranking.label())), config));
+        }
+    }
 
     match id {
         device_graph::BANDWIDTH_KEY => add_combination(&[Metric::Download, Metric::Upload], Kind::Area),
