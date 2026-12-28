@@ -147,6 +147,8 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Current power, temperature and switch state", "current-power-temperature-and-switch-state"),
     ("Custom CA certificate configured", "custom-ca-certificate-configured"),
     ("DAILY ENERGY · LAST 7 DAYS", "daily-energy-last-7-days"),
+    ("ROOM / GROUP ENERGY", "room-group-energy"),
+    ("No room/group energy recorded for this day", "no-room-group-energy-recorded-for-this-day"),
     ("DAY", "day"),
     ("DEVICES", "devices"),
     ("Data sources", "data-sources"),
