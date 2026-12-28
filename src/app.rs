@@ -582,7 +582,7 @@ fn format_bandwidth(bits_per_second: u64) -> String {
     format!("{} Mb/s", format_compact_decimal(megabits_per_second))
 }
 
-fn menu_element_label(id: &str, has_input: bool) -> &'static str {
+fn dashboard_item_label(id: &str, has_input: bool) -> &'static str {
     match id {
         "summary" => "Live power summary",
         "weather" => "Weather",
