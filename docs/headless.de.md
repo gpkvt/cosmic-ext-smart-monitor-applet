@@ -31,4 +31,16 @@ Der Dienst ist **standardmäßig weder installiert noch aktiviert**. Bereits ins
 
 **Sicherheit:** Der Exporter besitzt weder Authentifizierung noch TLS. Die Standardbindung `127.0.0.1` ist nur lokal erreichbar. Binden Sie nur dann an eine LAN-Schnittstelle, wenn der Zugriff eingeschränkt ist. Netatmo-OAuth-Refresh-Tokens können während des Headless-Betriebs in der gespeicherten Konfiguration aktualisiert werden. Der Prozess benötigt normale Benutzerrechte für Einstellungen und Netzwerk; Root ist nicht erforderlich. Headless-Modus exportiert aktuelle Messwerte, nicht die interaktive Panel-Oberfläche oder deren Benachrichtigungen.
 
+## Desktop-Applet mit dieser Headless-Instanz verbinden
+
+Starten Sie den Headless-Dienst einmal auf dem Rechner, der die Geräte erreichen kann. Unter derselben Adresse wie `/metrics` stellt er einen JSON-Snapshot unter `/snapshot` bereit. Starten Sie das Applet auf jedem Desktop- oder Panel-Rechner im Client-Modus:
+
+```bash
+cosmic-smartenergy-monitor --client http://192.168.1.10:9817
+```
+
+Ersetzen Sie die Adresse durch die LAN-Adresse des Headless-Rechners. Der Client-Modus fragt den zwischengespeicherten Snapshot alle 10 Sekunden ab und verbindet sich nicht selbst mit den konfigurierten Geräteintegrationen. Das lokale Applet behält seine eigenen Panel- und Popup-Einstellungen; Gerätebestand, Messwerte, Hue-Sensoren und -Leuchten, Netatmo-Sensoren, Blink-Status und aktuelles Wetter stammen von der Headless-Instanz. Der Client-Modus ist schreibgeschützt: Gerätesteuerung und lokale Suche sind nicht verfügbar. Tagesenergiehistorie und Wettervorhersagen bleiben lokal auf dem Desktop-Applet.
+
+Der Endpunkt `/snapshot` verwendet dieselben Sicherheitseinstellungen wie der Prometheus-Listener und bietet weder Authentifizierung noch TLS. Binden Sie ihn nur an localhost oder ein vertrauenswürdiges, zugriffsbeschränktes LAN. Nicht direkt im Internet bereitstellen. Der Snapshot enthält Gerätenamen, Kennungen und aktuelle Messwerte, jedoch keine Integrationszugangsdaten.
+
 Siehe auch [Prometheus-Exporter](prometheus.md).
