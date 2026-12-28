@@ -143,27 +143,6 @@
   margin-top: 2rem;
 }
 
-.md-typeset .concept-preview {
-  margin: 1.8rem auto 2.4rem;
-  max-width: 49rem;
-}
-
-.md-typeset .concept-preview img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: var(--site-radius);
-  box-shadow: 0 1rem 2.8rem #00000012;
-}
-
-.md-typeset .concept-preview figcaption {
-  margin-top: .6rem;
-  color: var(--md-default-fg-color--light);
-  font-size: .72rem;
-  text-align: center;
-}
-
 .md-typeset .product-facts ul {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -306,3 +285,33 @@
   line-height: 1.55;
   text-align: center;
 }
+
+
+/* Crop real app captures to the feature area being described. */
+.md-typeset .app-screenshot--crop > a {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: var(--site-radius);
+  background: #171a19;
+}
+
+.md-typeset .app-screenshot--crop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center var(--screenshot-position, 50%);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.md-typeset .app-screenshot--dashboard { --screenshot-position: 34%; }
+.md-typeset .app-screenshot--devices { --screenshot-position: 12%; }
+.md-typeset .app-screenshot--daily-energy { --screenshot-position: 12%; }
+.md-typeset .app-screenshot--internet { --screenshot-position: 50%; }
+.md-typeset .app-screenshot--settings { --screenshot-position: 10%; }
+.md-typeset .app-screenshot--connections { --screenshot-position: 10%; }
+.md-typeset .app-screenshot--energy-flow { --screenshot-position: 10%; }
+.md-typeset .app-screenshot--rooms { --screenshot-position: 72%; }
