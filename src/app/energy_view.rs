@@ -46,7 +46,7 @@ pub(super) fn financial_period_summary(
         ("THIS MONTH", today.with_day(1).unwrap_or(today)),
         ("THIS YEAR", today.with_ordinal(1).unwrap_or(today)),
     ];
-    let money = |wh: Option<f64>| wh.map(|value| format!("{}{:.2}", currency, value / 1000.0 * price)).unwrap_or_else(|| "—".into());
+    let money = |wh: Option<f64>| wh.map(|value| format!("≈{}{:.2}", currency, value / 1000.0 * price)).unwrap_or_else(|| "—".into());
     let mut rows = widget::Column::new().spacing(4).width(Length::Fill);
     rows = rows.push(widget::text::caption(crate::i18n::tr(language, "FINANCIAL SUMMARY")))\n        .push(widget::Row::new().spacing(8).width(Length::Fill)\n            .push(widget::Space::new().width(Length::FillPortion(1)))\n            .push(widget::text::caption(crate::i18n::tr(language, "GRID COST")).width(Length::FillPortion(1)).align_x(Alignment::End))\n            .push(widget::text::caption(crate::i18n::tr(language, "SOLAR SAVINGS")).width(Length::FillPortion(1)).align_x(Alignment::End))\n            .push(widget::text::caption(crate::i18n::tr(language, "SURPLUS VALUE")).width(Length::FillPortion(1)).align_x(Alignment::End)));
     for (label, first) in periods {
