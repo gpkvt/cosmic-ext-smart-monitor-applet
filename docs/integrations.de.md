@@ -50,7 +50,7 @@ Die generische schreibgeschützte HTTP-Integration fragt einen Sensor oder Zähl
 
 1. Integration aktivieren und Gerätenamen sowie HTTP(S)-Endpunkt-URL eingeben.
 2. Für jeden bereitgestellten Messwert einen JSON-Pointer-Pfad eintragen. Bei einer Antwort wie `{"sensor":{"watts":42.5,"temp":21.8,"rh":48}}` lauten die Pfade für Leistung, Temperatur und Luftfeuchtigkeit `/sensor/watts`, `/sensor/temp` und `/sensor/rh`.
-3. Nicht unterstützte Felder leer lassen. Das Gerät erscheint in der normalen Geräteliste und kann dort zur Überwachung ausgewählt werden.
+3. Nicht unterstützte Felder leer lassen. Mit **JSON-Zuordnung testen** den Endpunkt abrufen und die zugeordneten Werte als Vorschau prüfen. Das Gerät erscheint in der normalen Geräteliste und kann dort zur Überwachung ausgewählt werden.
 
 Unterstützt werden Leistung in W, Temperatur in °C, relative Luftfeuchtigkeit in %, CO₂ in ppm, Luftdruck in hPa, Geräuschpegel in dB und Beleuchtungsstärke in lx. Zugeordnete Leistungswerte fließen in die normalen Leistungs- und Energieberechnungen ein; Umgebungswerte erscheinen zusammen mit den anderen Sensorwerten. Die Integration verwendet das normale Geräte-Aktualisierungsintervall und funktioniert im Desktop- sowie Headless-Betrieb.
 
