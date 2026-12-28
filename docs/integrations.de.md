@@ -1,0 +1,44 @@
+# Unterstützte Integrationen
+
+| Integration | Funktionen | Verbindung |
+| --- | --- | --- |
+| **FRITZ!Box Smart Home** | Gerätestatus, Leistung/Energie und Temperatur sofern unterstützt; Schalten kompatibler Geräte | Lokale FRITZ!Box-API |
+| **Tasmota** | Leistungswerte, native tägliche Energiehistorie und unterstützte Schaltfunktionen; mDNS-Erkennung und gezielte LAN-Suche | Lokales HTTP |
+| **TP-Link Kasa / Tapo** | Leistung und native tägliche Energiehistorie sofern unterstützt; lokale Erkennung und Schalten | Lokales Netzwerk über python-kasa |
+| **Philips Hue Bridge** | Lampensteuerung; kompatible Sensorwerte zu Temperatur, Helligkeit und Bewegung | Lokale CLIP-v2-API |
+| **Blink** | Zuletzt gemeldete Kamera-/Türklingeltemperatur, Batterie und Bewegungserkennungskonfiguration sofern verfügbar; kein Video oder Schalten | Inoffizielle Blink-Cloud-HTTPS-API, OAuth/2FA |
+| **Netatmo Wetterstationen** | Nur Lesezugriff auf Stations-, Modul- und Sensorwerte; keine Stromdaten | Netatmo-Cloud-HTTPS-API, OAuth `read_station` |
+| **OpenWeatherMap** | Wetterbedingungen, Außenluft-Schadstoffwerte und Luftqualitätsindex von 1–5 sowie Vorhersage | Internet-API-Schlüssel |
+
+Die tatsächlichen Messwerte hängen von Gerät, Firmware und API ab. Hue-Szenen, Dimmen, Räume und Gruppen werden nicht implementiert. Netatmo unterstützt Wetterstationen und deren Module, nicht Thermostate, Kameras oder andere Netatmo-Produktfamilien.
+
+## Blink-Kameras und Türklingeln (experimentell)
+
+Blink verwendet eine inoffizielle Cloud-API, die sich jederzeit ändern kann. Das Applet liest den zwischengespeicherten Cloud-Gerätebestand, keine Live-Kamerasensoren. Unterstützte Kameras und Türklingeln erscheinen unter Geräte und können Gruppen sowie Innen-/Außenbereichen zugeordnet werden. Gemeldete Temperaturen stehen im Panel und für Temperaturwarnungen zur Verfügung; Aktualität und Verfügbarkeit hängen vom Meldeintervall der Kamera ab. Fehlende Werte werden ausgeblendet. Bewegungserkennung zeigt, ob sie konfiguriert ist, nicht ob gerade Bewegung stattfindet. Live-Video, Snapshot-Download, Scharf-/Unscharfschaltung und Kamerasteuerung gibt es nicht.
+
+Führen Sie den optionalen einmaligen OAuth-/2FA-Helfer aus dem Quellverzeichnis als derselbe Benutzer aus, der das Applet oder den Headless-Dienst betreibt:
+
+```bash
+python3 -m venv ~/.local/share/cosmic-smartenergy-monitor/blink-login
+~/.local/share/cosmic-smartenergy-monitor/blink-login/bin/pip install 'blinkpy>=0.25.0,<0.26'
+~/.local/share/cosmic-smartenergy-monitor/blink-login/bin/python packaging/blink-login.py
+```
+
+Geben Sie Blink-E-Mail, Passwort und Bestätigungscode im Terminal ein. Der Helfer speichert weder Passwort noch Bestätigungscode, sondern nur die erneuerbare Sitzung in der nur für den Besitzer lesbaren Datei `~/.config/cosmic_smartenergy_monitor.blink.json`. Python und BlinkPy werden vom laufenden Applet nicht verwendet. Halten Sie die Sitzungsdatei geheim.
+
+Aktivieren Sie anschließend **Einstellungen → Verbindung → Blink → Blink aktivieren** (oder Blink im Headless-Assistenten). Standardintervall sind 15 Minuten, das automatische Minimum beträgt fünf Minuten. Das Applet fragt den Gerätebestand nur ab, wenn ihn UI, Temperaturwarnungen oder Exporter benötigen, und fordert keine Bilder an oder weckt Kameras gezielt. Bei anhaltenden Cloud- oder Authentifizierungsfehlern führen Sie den Helfer erneut aus und wählen **Verbinden / Blink aktualisieren**. Blink kann Drittanbieter-Authentifizierung ablehnen; es gibt im Applet keinen unterstützten Workaround. Deaktivieren stoppt die Abfrage, löscht aber die Sitzung nicht. Zum Entfernen lokal gespeicherter Zugangsdaten Blink deaktivieren, Headless-Monitor stoppen und die Sitzungsdatei löschen; widerrufen Sie die Sitzung bei Bedarf auch im Blink-Konto.
+
+## TP-Link Kasa (optional)
+
+Kasa-Steckdosen, Schalter, Lampen und einzelne Steckdosenleisten-Ausgänge werden über das lokale Netzwerk mit dem optionalen [python-kasa](https://python-kasa.readthedocs.io/) Backend erkannt und gesteuert. Kompatible Tapo-Geräte können ebenfalls gefunden werden. Funktionen hängen von Hardware und Firmware ab; Geräte ohne Energiemessung liefern keine künstlichen Null-Watt-Werte für die Energiebilanz.
+
+Installieren Sie das Backend für denselben Benutzer, der Applet oder Headless-Dienst ausführt (Python 3.11 oder neuer):
+
+```sh
+python3 -m venv ~/.local/share/cosmic-smartenergy-monitor/kasa-venv
+~/.local/share/cosmic-smartenergy-monitor/kasa-venv/bin/pip install 'python-kasa==0.13.0'
+```
+
+Aktivieren Sie Kasa unter **Einstellungen → Verbindung**. Wählen Sie **Einstellungen → Geräte → Erkennen** und die zu überwachenden Geräte aus. Für Headless-Betrieb aktivieren Sie Kasa im üblichen Headless-Konfigurationsbefehl. Die Integration nutzt lokalen Zugriff ohne Anmeldung; Zugangsdaten werden weder benötigt noch gespeichert. Geräte mit Firmware, die authentifizierten lokalen Zugriff verlangt, sind möglicherweise inkompatibel. Starten Sie die Suche erneut, wenn sich IP-Adressen ändern.
+
+Kasa verwendet das vorhandene Geräte-Aktualisierungsintervall und Energie-Ledger. Bei der ersten erfolgreichen Abfrage und danach einmal täglich werden unterstützte Zähler nach ihrer nativen Tageshistorie der letzten sieben Tage gefragt; manuelles Aktualisieren erzwingt einen weiteren Abruf. Der heutige Gesamtwert wird mit jeder Messung aktualisiert. Fehlgeschlagene Historienabfragen werden regelmäßig erneut versucht, ohne die Historie bei jedem Poll anzufragen. Das Prometheus-Quelllabel lautet `kasa`. Einzelne Steckdosen werden statt des Gesamtwerts der Steckdosenleiste verwendet, um Doppelzählung zu vermeiden. Es sind keine zusätzlichen Rust-Abhängigkeiten oder Cloud-Abfragen nötig.
