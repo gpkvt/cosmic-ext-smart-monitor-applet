@@ -1,11 +1,11 @@
 //! Read-only Home Assistant REST API integration for headless and desktop monitoring.
 use crate::fritz::{FritzReading, FritzSettings};
-use reqwest::{Client, Url};
+use reqwest::{header::HeaderValue, Client, Url};
 use serde_json::Value;
 use std::time::Duration;
 
 const DEVICE_ID: &str = "HOMEASSISTANT";
-const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 
 fn entity_value<'a>(states: &'a [Value], entity_id: &str) -> Option<(f64, &'a str)> {
     let entity_id = entity_id.trim();
@@ -82,9 +82,12 @@ pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, Stri
     {
         return Err("Home Assistant URL must use HTTP or HTTPS without embedded credentials".into());
     }
-    if settings.home_assistant_token.trim().is_empty() {
+    let token = settings.home_assistant_token.trim();
+    if token.is_empty() {
         return Err("Enter a Home Assistant long-lived access token".into());
     }
+    let authorization = HeaderValue::from_str(&format!("Bearer {token}"))
+        .map_err(|_| "Home Assistant access token contains invalid header characters")?;
 
     let client = Client::builder()
         .timeout(Duration::from_secs(10))
@@ -93,8 +96,8 @@ pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, Stri
         .build()
         .map_err(|_| "Could not create the Home Assistant client")?;
     let endpoint = url.join("/api/states").map_err(|_| "Invalid Home Assistant URL")?;
-    let response = client.get(endpoint)
-        .bearer_auth(settings.home_assistant_token.trim())
+    let mut response = client.get(endpoint)
+        .header(reqwest::header::AUTHORIZATION, authorization)
         .send().await.map_err(|_| "Home Assistant is unavailable")?;
     if !response.status().is_success() {
         return Err(match response.status().as_u16() {
@@ -103,11 +106,14 @@ pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, Stri
         });
     }
     if response.content_length().is_some_and(|length| length > MAX_RESPONSE_BYTES as u64) {
-        return Err("Home Assistant state response exceeds the 2 MiB limit".into());
+        return Err("Home Assistant state response exceeds the 4 MiB limit".into());
     }
-    let bytes = response.bytes().await.map_err(|_| "Home Assistant response was interrupted")?;
-    if bytes.len() > MAX_RESPONSE_BYTES {
-        return Err("Home Assistant state response exceeds the 2 MiB limit".into());
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "Home Assistant response was interrupted")? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+            return Err("Home Assistant state response exceeds the 4 MiB limit".into());
+        }
+        bytes.extend_from_slice(&chunk);
     }
     let states: Vec<Value> = serde_json::from_slice(&bytes)
         .map_err(|_| "Home Assistant returned invalid state JSON")?;
