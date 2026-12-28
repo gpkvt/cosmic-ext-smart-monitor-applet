@@ -2953,6 +2953,7 @@ impl AppModel {
                 let normalized = crate::fritz::normalize_ain_for_selection(&ain);
                 let canonical = crate::fritz::canonical_device_key(&ain);
                 let mqtt_device = crate::device::is_mqtt(&ain);
+                let device_identity = DeviceId::parse(&ain);
                 self.settings.ains.retain(|existing| {
                     crate::fritz::normalize_ain_for_selection(existing) != normalized
                 });
@@ -2976,7 +2977,7 @@ impl AppModel {
                         self.readings.retain(|reading| !crate::device::is_mqtt(&reading.ain));
                         self.pending_missing_devices.remove(&canonical);
                         self.pending_integration_notifications.remove(&canonical);
-                        self.temperature_alert_state.remove(&DeviceId::parse(&ain));
+                        self.temperature_alert_state.remove(&device_identity);
                         self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
                     }
                 }
