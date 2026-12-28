@@ -34,6 +34,13 @@ COSMIC SmartEnergy Monitor vereint Stromzähler, Umweltsensoren, Smart-Home-Ger�
 - Eigene Diagramme pro Gerät für verfügbare Messwerte erstellen. Linien-, Balken-, Flächen-, Tacho- oder Einzelwertansichten wählen, kompatible Reihen vergleichen und Detaildiagramme mit Hover-Werten und Statistiken öffnen.
 - Bis zu 72 Stunden aktuelle Sensorhistorie anzeigen. Fehlende Messungen bleiben Lücken und werden nicht als null dargestellt.
 
+<figure class="app-screenshot" markdown>
+
+[![Erweitertes Diagramm mit Zeitreihe, Statistiken und Diagrammeinstellungen](assets/screenshots/graph-details.png)](assets/screenshots/graph-details.png)
+
+<figcaption>Diagramm-Detailansicht mit Zeitreihe, Statistiken je Messreihe, Messwertauswahl und Darstellungseinstellungen.</figcaption>
+</figure>
+
 [Panel, Popup und Benachrichtigungen](usage.md) · [Energie und Diagramme](energy.md)
 
 ## Geräte, Räume und Smart-Home-Steuerung

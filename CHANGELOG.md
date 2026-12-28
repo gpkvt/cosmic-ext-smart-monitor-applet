@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the detailed graph screenshot to the main Features page in English and German.
+
 - Permanently crop the left and bottom capture borders from all documentation screenshot PNGs; remove the CSS crop workaround.
 
 - Crop the narrow left-edge capture gutter from all documentation screenshots.
