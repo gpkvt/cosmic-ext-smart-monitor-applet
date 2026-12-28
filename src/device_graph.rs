@@ -51,7 +51,7 @@ impl Metric {
                 | Self::SolarPower | Self::GridImportPower | Self::GridExportPower | Self::SelfConsumedPower => "W",
             Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy => "Wh", Self::Temperature => "°C",
             Self::SolarShare | Self::SelfConsumption | Self::Independence => "%",
-            Self::GridCost | Self::SolarSavings | Self::SurplusValue => "",
+            Self::GridCost | Self::SolarSavings | Self::SurplusValue => "€",
             Self::Humidity | Self::Battery => "%", Self::Co2 => "ppm",
             Self::Pressure => "hPa", Self::Noise => "dB", Self::Rain => "mm",
             Self::Wind => "km/h", Self::Illuminance => "lx", Self::BatteryVoltage => "V",
