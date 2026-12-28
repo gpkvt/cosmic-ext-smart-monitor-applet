@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed Home Assistant settings UI compilation errors caused by mixed caption string types and mismatched element lifetimes.
+
 - Fixed a Rust string typo in Home Assistant entity discovery that prevented compilation.
 
 
