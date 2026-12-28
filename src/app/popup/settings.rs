@@ -1039,7 +1039,11 @@ impl AppModel {
                     section = section.add(row);
                 }
             }
-            section = section.add(action_button("list-add-symbolic", tr("Add row"), Message::AddDashboardRow));
+            if crate::fritz::DASHBOARD_ITEM_IDS.iter().any(|id| {
+                !self.settings.dashboard_rows.iter().flatten().any(|existing| existing.as_str() == *id)
+            }) {
+                section = section.add(action_button("list-add-symbolic", tr("Add row"), Message::AddDashboardRow));
+            }
             content = content.push(section);
         }
 
