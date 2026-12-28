@@ -171,7 +171,6 @@ manage-fritz-box-and-tasmota-power-meters-hue-lights-sensors-and-netatmo-weather
 manage-connected-devices = Verbundene Geräte verwalten
 maximum-download-rate = Max. Downloadrate
 maximum-upload-rate = Max. Uploadrate
-menu-order = Menüreihenfolge
 motion = Bewegung
 motion-detected = Bewegung erkannt
 motion-unavailable = Bewegungsstatus nicht verfügbar
@@ -244,7 +243,6 @@ panel-text-size = Panel-Schriftgröße
 password = Passwort
 per-device-switch-state = Schaltzustand je Gerät
 plain-http-tls-is-not-enabled = Einfaches HTTP · TLS ist nicht aktiviert
-popup-element-order = Reihenfolge der Popup-Elemente
 power-consumption = Stromverbrauch
 preferences = Einstellungen
 pressure = Luftdruck
