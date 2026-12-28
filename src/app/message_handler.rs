@@ -2196,6 +2196,7 @@ impl AppModel {
             }
             Message::GenericHttpEnabledChanged(value) => {
                 self.settings.generic_http_enabled = value;
+                self.generic_http_test = None;
                 self.sync_generic_http_device();
                 if value && !self.settings.generic_http_url.trim().is_empty()
                     && !self.settings.ains.iter().any(|ain| crate::device::is_generic_http(ain))
