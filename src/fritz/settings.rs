@@ -955,28 +955,40 @@ impl FritzSettings {
         // inventory. Do not resurrect stale entries from the auxiliary JSON
         // cache when KNOWN_DEVICES is empty: an empty config means discovery is
         // required and the UI should offer it immediately.
-        if settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
-            let id = crate::generic_http::DEVICE_ID_KEY;
-            let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device" } else { settings.generic_http_name.trim() };
-            let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
-            if let Some(device) = settings.known_devices.iter_mut().find(|device| canonical_device_key(&device.ain) == canonical_device_key(id)) {
-                device.name = name.to_owned();
-                device.power_meter_capability = Some(!settings.generic_http_power_path.trim().is_empty());
+        let generic_devices = if settings.generic_http_devices.is_empty() && settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
+            vec![GenericHttpDevice::from_legacy(&settings)]
+        } else {
+            settings.generic_http_devices.clone()
+        };
+        for device in generic_devices.iter().filter(|device| device.enabled && !device.url.trim().is_empty()) {
+            let id = device.device_id();
+            let name = if device.name.trim().is_empty() { "Generic HTTP device" } else { device.name.trim() };
+            let already_known = settings.known_devices.iter().any(|known| canonical_device_key(&known.ain) == canonical_device_key(&id));
+            if let Some(known) = settings.known_devices.iter_mut().find(|known| canonical_device_key(&known.ain) == canonical_device_key(&id)) {
+                known.name = name.to_owned();
+                known.power_meter_capability = Some(!device.power_path.trim().is_empty());
             } else {
                 settings.known_devices.push(FritzDevice {
                     name: name.to_owned(),
-                    ain: id.to_owned(),
-                    power_meter_capability: Some(!settings.generic_http_power_path.trim().is_empty()),
+                    ain: id.clone(),
+                    power_meter_capability: Some(!device.power_path.trim().is_empty()),
                 });
             }
-            // Select the device only on first registration. Later loads must
-            // respect an explicit visibility/selection choice made by the user.
-            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
-                settings.ains.push(id.to_owned());
+            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(&id)) {
+                settings.ains.push(id);
             }
-        } else {
-            settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
         }
+        let active_generic_ids: HashSet<_> = generic_devices.iter()
+            .filter(|device| device.enabled && !device.url.trim().is_empty())
+            .map(GenericHttpDevice::device_id)
+            .map(|id| canonical_device_key(&id))
+            .collect();
+        settings.ains.retain(|ain| {
+            !crate::device::is_generic_http(ain)
+                || active_generic_ids.contains(&canonical_device_key(ain))
+                || (settings.generic_http_devices.is_empty() && settings.generic_http_enabled
+                    && canonical_device_key(ain) == canonical_device_key(crate::generic_http::DEVICE_ID_KEY))
+        });
         if crate::home_assistant::configured(&settings) {
             let id = crate::home_assistant::DEVICE_ID_KEY;
             let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
