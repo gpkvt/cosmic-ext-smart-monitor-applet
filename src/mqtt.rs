@@ -147,31 +147,31 @@ struct Cache {
 
 impl Cache {
     fn update(&mut self, config: &Config, topic: &str, payload: &[u8]) {
-        let Ok(payload) = std::str::from_utf8(payload) else { return };
-        let Ok(value) = payload.trim().parse::<f64>() else { return };
-        if !value.is_finite() { return; }
-        let sample = Sample { value, at: Instant::now() };
+        let value = std::str::from_utf8(payload).ok()
+            .and_then(|payload| payload.trim().parse::<f64>().ok())
+            .filter(|value| value.is_finite());
+        let sample = value.map(|value| Sample { value, at: Instant::now() });
         let topic_matches = |configured: &str| !configured.is_empty() && configured == topic;
-        if topic_matches(&config.power_topic) && (-1_000_000.0..=1_000_000.0).contains(&value) {
-            self.power = Some(sample);
+        if topic_matches(&config.power_topic) {
+            self.power = sample.filter(|sample| (-1_000_000.0..=1_000_000.0).contains(&sample.value));
         }
-        if topic_matches(&config.temperature_topic) && (-100.0..=150.0).contains(&value) {
-            self.temperature = Some(sample);
+        if topic_matches(&config.temperature_topic) {
+            self.temperature = sample.filter(|sample| (-100.0..=150.0).contains(&sample.value));
         }
-        if topic_matches(&config.humidity_topic) && (0.0..=100.0).contains(&value) {
-            self.humidity = Some(sample);
+        if topic_matches(&config.humidity_topic) {
+            self.humidity = sample.filter(|sample| (0.0..=100.0).contains(&sample.value));
         }
-        if topic_matches(&config.co2_topic) && (0.0..=100_000.0).contains(&value) {
-            self.co2 = Some(sample);
+        if topic_matches(&config.co2_topic) {
+            self.co2 = sample.filter(|sample| (0.0..=100_000.0).contains(&sample.value));
         }
-        if topic_matches(&config.pressure_topic) && (100.0..=2_000.0).contains(&value) {
-            self.pressure = Some(sample);
+        if topic_matches(&config.pressure_topic) {
+            self.pressure = sample.filter(|sample| (100.0..=2_000.0).contains(&sample.value));
         }
-        if topic_matches(&config.noise_topic) && (0.0..=200.0).contains(&value) {
-            self.noise = Some(sample);
+        if topic_matches(&config.noise_topic) {
+            self.noise = sample.filter(|sample| (0.0..=200.0).contains(&sample.value));
         }
-        if topic_matches(&config.illuminance_topic) && (0.0..=200_000.0).contains(&value) {
-            self.illuminance = Some(sample);
+        if topic_matches(&config.illuminance_topic) {
+            self.illuminance = sample.filter(|sample| (0.0..=200_000.0).contains(&sample.value));
         }
     }
 
@@ -339,8 +339,18 @@ async fn connect(config: &Config, test: bool) -> Result<(Stream, String), String
             _ => "MQTT broker returned an invalid CONNACK".into(),
         });
     }
-    let subscribe = subscribe_packet(&config.topics())?;
+    let topics = config.topics();
+    let subscribe = subscribe_packet(&topics)?;
     stream.write_all(&subscribe).await.map_err(|_| "Could not subscribe to MQTT topics")?;
+    let (header, body) = tokio::time::timeout(Duration::from_secs(5), read_packet(stream.as_mut()))
+        .await.map_err(|_| "MQTT broker did not acknowledge topic subscriptions")?
+        .map_err(|_| "MQTT connection closed before topic subscriptions were acknowledged")?;
+    if header >> 4 != 9 || body.len() != topics.len() + 2 || body.get(..2) != Some(&[0, 1]) {
+        return Err("MQTT broker returned an invalid SUBACK".into());
+    }
+    if body[2..].contains(&0x80) {
+        return Err("MQTT broker refused one or more sensor topic subscriptions".into());
+    }
     Ok((stream, host))
 }
 
@@ -490,8 +500,13 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                             if let Some((topic, payload)) = publish_message(header, &body) {
                                 let reading = if let Ok(mut cache) = cache().lock() {
                                     cache.update(&config, &topic, payload);
-                                    cache.status = "Connected".into();
-                                    cache.reading(&config)
+                                    let reading = cache.reading(&config);
+                                    cache.status = if reading.is_some() {
+                                        "Connected".into()
+                                    } else {
+                                        "Waiting for MQTT sensor messages".into()
+                                    };
+                                    reading
                                 } else { None };
                                 reading_sender().send_replace(reading);
                             }
