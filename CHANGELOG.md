@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added persistent desktop settings for headless client mode, including an enable switch and server URL, with HTTP(S) validation and restart guidance.
+
+## v0.41.0
+
+- Added persistent desktop settings for headless client mode, including an enable switch and server URL, with HTTP(S) validation and restart guidance.
+
+
 - Added a read-only client mode that consumes cached device, sensor and weather snapshots from a headless instance, avoiding duplicate integration polling across machines. The headless endpoint serves `/snapshot` alongside Prometheus metrics.
 
 ## v0.40.0

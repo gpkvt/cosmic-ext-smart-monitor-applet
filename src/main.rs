@@ -116,7 +116,11 @@ fn main() -> cosmic::iced::Result {
             });
     }
     // The listener uses the configured bind address only when explicitly enabled.
-    let _exporter = if remote::client_url().is_none() {
+    let configured_client_mode = crate::fritz::FritzSettings::load()
+        .ok()
+        .is_some_and(|settings| settings.client_mode_enabled
+            && remote::normalize_client_url(&settings.client_mode_url).is_some());
+    let _exporter = if remote::client_url().is_none() && !configured_client_mode {
         Some(std::thread::Builder::new()
             .name("fritz-monitor-prometheus".to_string())
             .spawn(prometheus::serve))

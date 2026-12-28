@@ -670,4 +670,11 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("MQTT connection test failed", "mqtt-test-failed"),
     ("Auto (unique per process)", "mqtt-auto-client-id"),
     ("Connected to MQTT broker", "mqtt-connected"),
+    ("Headless client", "headless-client"),
+    ("Use a headless instance as data source", "use-a-headless-instance-as-data-source"),
+    ("Read cached measurements from another COSMIC SmartEnergy Monitor instead of connecting to devices on this computer.", "read-cached-measurements-from-another-cosmic-smartenergy-monitor-instead-of-connecting-to-devices-on-this-computer"),
+    ("Headless server URL", "headless-server-url"),
+    ("Restart the applet for client mode changes to take effect.", "restart-the-applet-for-client-mode-changes-to-take-effect"),
+    ("Enter a valid HTTP(S) base URL, for example http://192.168.1.10:9817.", "enter-a-valid-http-s-base-url-for-example-http-192-168-1-10-9817"),
+    ("Client mode is read-only. The headless server must allow access to its snapshot endpoint; use only a trusted network.", "client-mode-is-read-only-the-headless-server-must-allow-access-to-its-snapshot-endpoint-use-only-a-trusted-network"),
 ];

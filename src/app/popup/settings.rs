@@ -796,6 +796,25 @@ impl AppModel {
                 ))
                 ));
             }
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-client") { "▸" } else { "▾" }, tr("Headless client"))).on_press(Message::ToggleMenuSection("connection-client".to_string())));
+            if !self.settings.collapsed_menu_sections.contains("connection-client") {
+                content = content.push(widget::settings::section().title(tr("Headless client"))
+                    .add(widget::settings::item::builder(tr("Use a headless instance as data source"))
+                        .description(tr("Read cached measurements from another COSMIC SmartEnergy Monitor instead of connecting to devices on this computer."))
+                        .toggler(self.settings.client_mode_enabled, Message::ClientModeEnabledChanged))
+                    .add(widget::Column::new().spacing(spacing.space_xs)
+                        .push(widget::text::body(tr("Headless server URL")))
+                        .push(widget::text_input("http://192.168.1.10:9817", &self.settings.client_mode_url)
+                            .on_input(Message::ClientModeUrlChanged))
+                        .push(widget::text::caption(if crate::remote::normalize_client_url(&self.settings.client_mode_url).is_some() {
+                            tr("Restart the applet for client mode changes to take effect.")
+                        } else {
+                            tr("Enter a valid HTTP(S) base URL, for example http://192.168.1.10:9817.")
+                        }))
+                        .push(widget::text::caption(tr("Client mode is read-only. The headless server must allow access to its snapshot endpoint; use only a trusted network.")))
+                    )
+                );
+            }
         }
         if self.settings.settings_section == "menu-order" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
