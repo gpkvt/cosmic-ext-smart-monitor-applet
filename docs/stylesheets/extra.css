@@ -315,23 +315,3 @@
 .md-typeset .app-screenshot--connections { --screenshot-position: 10%; }
 .md-typeset .app-screenshot--energy-flow { --screenshot-position: 10%; }
 .md-typeset .app-screenshot--rooms { --screenshot-position: 72%; }
-
-
-/* Remove the narrow capture gutter along the left edge of every screenshot. */
-.md-typeset .app-screenshot > a {
-  display: block;
-  overflow: hidden;
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: var(--site-radius);
-  background: #171a19;
-}
-
-.md-typeset .app-screenshot img {
-  display: block;
-  width: 100.3%;
-  max-width: none;
-  border: 0;
-  border-radius: 0;
-  transform: translate(-0.3%, 0);
-  clip-path: inset(0 0 0.5% 0);
-}
