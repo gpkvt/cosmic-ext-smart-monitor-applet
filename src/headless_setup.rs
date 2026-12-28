@@ -307,6 +307,7 @@ pub fn run() -> Result<(), String> {
         && settings.hue_bridge_ip.is_empty()
         && settings.netatmo_client_id.is_empty()
         && !settings.home_assistant_enabled
+        && !settings.mqtt_enabled
         && !settings.blink_enabled;
     if confirm(
         "Configure FRITZ!Box?",
@@ -430,6 +431,51 @@ pub fn run() -> Result<(), String> {
         settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
     }
 
+    settings.mqtt_enabled = confirm("Enable MQTT sensor integration?", settings.mqtt_enabled)?;
+    if settings.mqtt_enabled {
+        settings.mqtt_broker_url = prompt_required(
+            "MQTT broker URL (mqtt:// or mqtts://)",
+            &settings.mqtt_broker_url,
+        )?;
+        settings.mqtt_username = prompt_value("MQTT username (optional)", &settings.mqtt_username)?;
+        settings.mqtt_password = prompt_secret("MQTT password (optional)", &settings.mqtt_password)?;
+        settings.mqtt_client_id = prompt_value("MQTT client ID", &settings.mqtt_client_id)?;
+        settings.mqtt_name = prompt_value("MQTT device name", &settings.mqtt_name)?;
+        println!("Enter exact MQTT topics for numeric payloads; leave unused measurements empty.");
+        settings.mqtt_power_topic = prompt_value("Power topic (W)", &settings.mqtt_power_topic)?;
+        settings.mqtt_temperature_topic = prompt_value("Temperature topic (C)", &settings.mqtt_temperature_topic)?;
+        settings.mqtt_humidity_topic = prompt_value("Humidity topic (%)", &settings.mqtt_humidity_topic)?;
+        settings.mqtt_co2_topic = prompt_value("CO2 topic (ppm)", &settings.mqtt_co2_topic)?;
+        settings.mqtt_pressure_topic = prompt_value("Pressure topic (hPa)", &settings.mqtt_pressure_topic)?;
+        settings.mqtt_noise_topic = prompt_value("Noise topic (dB)", &settings.mqtt_noise_topic)?;
+        settings.mqtt_illuminance_topic = prompt_value("Illuminance topic (lx)", &settings.mqtt_illuminance_topic)?;
+        if crate::mqtt::configured(&settings) {
+            let id = crate::mqtt::DEVICE_ID_KEY;
+            let name = if settings.mqtt_name.trim().is_empty() { "MQTT sensors" } else { settings.mqtt_name.trim() };
+            let capability = Some(!settings.mqtt_power_topic.trim().is_empty());
+            if let Some(device) = settings.known_devices.iter_mut().find(|device| {
+                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
+            }) {
+                device.name = name.to_owned();
+                device.power_meter_capability = capability;
+            } else {
+                settings.known_devices.push(FritzDevice {
+                    name: name.to_owned(),
+                    ain: id.into(),
+                    power_meter_capability: capability,
+                });
+            }
+            if !settings.ains.iter().any(|ain| crate::device::is_mqtt(ain)) {
+                settings.ains.push(id.into());
+            }
+        } else {
+            println!("MQTT is enabled but not fully configured; the device will not be selected.");
+            settings.ains.retain(|ain| !crate::device::is_mqtt(ain));
+        }
+    } else {
+        settings.ains.retain(|ain| !crate::device::is_mqtt(ain));
+    }
+
     settings.blink_enabled = confirm("Enable Blink (after running packaging/blink-login.py)?", settings.blink_enabled)?;
     if settings.blink_enabled {
         settings.blink_refresh_interval_minutes = prompt_cloud_refresh("Blink", settings.blink_refresh_interval_minutes)?;
@@ -471,6 +517,7 @@ pub fn run() -> Result<(), String> {
     if settings.ains.is_empty()
         && settings.hue_bridge_ip.is_empty()
         && settings.netatmo_client_id.is_empty()
+        && !settings.ains.iter().any(|id| crate::device::is_mqtt(id))
         && !settings.blink_enabled
         && !settings.weather_enabled
     {
@@ -480,7 +527,7 @@ pub fn run() -> Result<(), String> {
     }
     println!("\nReview:");
     println!(
-        "  Selected devices (including Home Assistant): {}",
+        "  Selected devices (including Home Assistant and MQTT): {}",
         settings.ains.len()
     );
     println!(
@@ -502,6 +549,10 @@ pub fn run() -> Result<(), String> {
     println!(
         "  Home Assistant: {}",
         if crate::home_assistant::configured(&settings) { "enabled" } else { "not configured" }
+    );
+    println!(
+        "  MQTT: {}",
+        if crate::mqtt::configured(&settings) { "enabled" } else { "not configured" }
     );
     println!(
         "  Weather: {}",

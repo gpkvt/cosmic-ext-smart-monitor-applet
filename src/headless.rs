@@ -31,7 +31,7 @@ Usage:
   cosmic-smartenergy-monitor --help                Show this help
   cosmic-smartenergy-monitor --version             Show version
 
-Headless mode uses the saved FRITZ!Box, Tasmota, Kasa, Home Assistant, Hue, Blink, Netatmo and weather
+Headless mode uses the saved FRITZ!Box, Tasmota, Kasa, Home Assistant, MQTT, Hue, Blink, Netatmo and weather
 configuration. --headless alone requires the Prometheus exporter to be enabled
 in Settings. --listen overrides the saved endpoint and enables it for this run.
 The endpoint has no authentication or TLS: use loopback or a trusted LAN only.
@@ -196,6 +196,26 @@ async fn poll_devices(state: Shared, settings: FritzSettings, address: String) {
             missing,
         ))
         .await;
+    }
+}
+
+fn apply_mqtt_reading(state: &Shared, settings: &FritzSettings, address: &str, reading: Option<FritzReading>) {
+    apply(state, settings, address, |state| {
+        state.devices.retain(|device| !crate::device::is_mqtt(&device.ain));
+        if let Some(reading) = reading {
+            state.devices.push(reading);
+        }
+        state.attributed_power = crate::energy::attributed_watts(&state.devices, settings);
+        state.power = crate::energy::LivePower::from_watts(&state.attributed_power, &settings.input_ains);
+    });
+}
+
+async fn poll_mqtt(state: Shared, settings: FritzSettings, address: String) {
+    let mut updates = crate::mqtt::subscribe();
+    apply_mqtt_reading(&state, &settings, &address, updates.borrow_and_update().clone());
+    loop {
+        if updates.changed().await.is_err() { return; }
+        apply_mqtt_reading(&state, &settings, &address, updates.borrow_and_update().clone());
     }
 }
 
@@ -381,6 +401,10 @@ pub fn run(listen_override: Option<&str>) -> Result<(), String> {
         .build()
         .map_err(|error| format!("Cannot start asynchronous monitor runtime: {error}"))?;
     runtime.block_on(async {
+        crate::mqtt::configure(&settings);
+        if crate::mqtt::selected(&settings) {
+            tokio::spawn(poll_mqtt(state.clone(), settings.clone(), address.clone()));
+        }
         if !settings.ains.is_empty() {
             tokio::spawn(poll_devices(
                 state.clone(),

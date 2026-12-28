@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added persistent MQTT QoS 1 sensor subscriptions for power and environmental measurements, including broker authentication, TLS (`mqtts://`), connection testing, reconnect handling, and live headless Prometheus updates.
+
 - Added a read-only Home Assistant REST integration for mapped power and environmental sensor entities, including unit conversion, owner-only token storage, connection testing, and interactive headless setup. The same refresh and cached Prometheus paths serve both desktop and headless operation.
 
 - Added a configurable read-only HTTP(S) JSON device integration with JSON Pointer mappings for power, temperature, humidity, CO₂, pressure, noise and illuminance. Generic readings feed the shared device, energy, environmental and Prometheus data paths.
