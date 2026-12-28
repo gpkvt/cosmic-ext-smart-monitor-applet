@@ -21,3 +21,9 @@ In **Settings → Devices**, a Netatmo module with CO₂ measurements exposes a 
 Under **Settings → Financial → Energy costs**, enter your flat electricity price per kWh and the currency symbol to use. The popup's daily energy summary then shows estimated costs for today and the previous two days, based on measured grid import. Leave the price empty to hide cost calculations.
 
 This is an estimate using one constant import price. It does not include taxes or fixed fees, and it does not subtract export compensation or model time-of-use tariffs.
+
+## Financial graphs and savings
+
+With an electricity price configured, the daily and power graph editors offer **Grid cost**, **Solar savings** and **Surplus value**. Grid cost is recorded grid import multiplied by the configured flat price. Solar savings estimates the value of solar energy consumed directly at home at that same price. Surplus value estimates the value of solar energy not consumed at home; it is not necessarily lost revenue because the surplus may be exported, curtailed or compensated.
+
+The popup financial summary shows daily, month-to-date and year-to-date estimates for grid costs, solar savings and surplus value. Period totals use retained daily energy-flow history. The monitor now retains up to 365 days of flow history; older data is not reconstructed retroactively, so totals may be incomplete while a full year of new history accumulates. Financial values are estimates and exclude taxes, fixed fees, dynamic tariffs and export compensation.
