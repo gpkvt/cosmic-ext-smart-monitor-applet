@@ -7,6 +7,7 @@ mod energy;
 mod energy_ledger;
 mod fritz;
 mod generic_http;
+mod home_assistant;
 mod headless;
 mod headless_setup;
 mod hue;
