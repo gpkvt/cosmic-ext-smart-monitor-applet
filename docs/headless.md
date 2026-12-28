@@ -39,7 +39,7 @@ Run the headless service once on the machine that can reach your devices. It ser
 cosmic-smartenergy-monitor --client http://192.168.1.10:9817
 ```
 
-Replace the address with the headless host's LAN address. Client mode polls the cached snapshot every 10 seconds and does not connect to the configured device integrations itself. The local applet keeps its own panel and popup layout preferences; live device inventory, readings, Hue sensors/lights, Netatmo sensors, Blink status and current weather come from the headless host. Client mode is read-only: device controls and local discovery are not available. Daily energy history and weather forecasts remain local to the desktop applet.
+Replace the address with the headless host's LAN address. Alternatively, open **Settings → Connections → Headless client** in the applet, enable the option and enter the server URL; restart the applet for the setting to take effect. The command-line option overrides the saved setting. Client mode polls the cached snapshot every 10 seconds and does not connect to the configured device integrations itself. The local applet keeps its own panel and popup layout preferences; live device inventory, readings, Hue sensors/lights, Netatmo sensors, Blink status and current weather come from the headless host. Client mode is read-only: device controls and local discovery are not available. Daily energy history and weather forecasts remain local to the desktop applet.
 
 The `/snapshot` endpoint shares the Prometheus listener's security settings and has no authentication or TLS. Bind it only to loopback or a trusted, access-restricted LAN. Do not expose it directly to the Internet. The snapshot contains device names, identifiers and current readings, but no integration credentials.
 
