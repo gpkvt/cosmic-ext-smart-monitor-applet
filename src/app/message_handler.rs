@@ -2207,11 +2207,13 @@ impl AppModel {
             }
             Message::GenericHttpNameChanged(value) => {
                 self.settings.generic_http_name = value;
+                self.generic_http_test = None;
                 self.sync_generic_http_device();
                 self.schedule_settings_save();
             }
             Message::GenericHttpUrlChanged(value) => {
                 self.settings.generic_http_url = value;
+                self.generic_http_test = None;
                 self.sync_generic_http_device();
                 self.schedule_settings_save();
                 if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty() {
@@ -2229,8 +2231,19 @@ impl AppModel {
                     "illuminance" => self.settings.generic_http_illuminance_path = value,
                     _ => return Task::none(),
                 }
+                self.generic_http_test = None;
                 self.sync_generic_http_device();
                 self.schedule_settings_save();
+            }
+            Message::TestGenericHttp => {
+                self.generic_http_test = None;
+                let settings = self.settings.clone();
+                return Task::perform(crate::generic_http::fetch(&settings), |result| {
+                    cosmic::Action::App(Message::GenericHttpTested(result))
+                });
+            }
+            Message::GenericHttpTested(result) => {
+                self.generic_http_test = Some(result);
             }
             Message::TasmotaSubnetScanChanged(value) => {
                 self.settings.tasmota_subnet_scan = value;
