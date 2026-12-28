@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added authenticated Home Assistant sensor entity discovery in connection settings, with native dropdowns for mapping discovered entity IDs to power and environmental measurements. Manual ID entry remains available before fetching the list.
+
+
 - Added persistent On/Off switches for FRITZ!Box, Tasmota, Hue, Netatmo and the Generic HTTP source; disabled sources are skipped during refresh and discovery.
 
 - Reworked connection settings headers to match the popup's shared disclosure design, with existing integration enable switches visible even when sections are collapsed.
