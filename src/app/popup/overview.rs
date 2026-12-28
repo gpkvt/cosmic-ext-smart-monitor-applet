@@ -1312,7 +1312,10 @@ impl AppModel {
             }
             if !power_section_cards.is_empty() {
                 let mut section = widget::Column::new().spacing(0).width(cosmic::iced::Length::Fill);
-                for card in power_section_cards { section = section.push(card); }
+                for (index, card) in power_section_cards.into_iter().enumerate() {
+                    if index > 0 { section = section.push(widget::divider::horizontal::default()); }
+                    section = section.push(card);
+                }
                 dashboard_cards.insert("total-power-output".into(), section.into());
             }
             if !history_section_cards.is_empty() {
