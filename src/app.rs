@@ -222,6 +222,8 @@ pub enum Message {
     ToggleSettingsSection(&'static str),
     ToggleDiagnosticReadings(&'static str),
     LanguageChanged(String),
+    EnergyPricePerKwhChanged(String),
+    EnergyCurrencyChanged(String),
     BackToSettingsCategories,
     UrlChanged(String),
     FritzEnabledChanged(bool),
@@ -618,6 +620,7 @@ fn settings_section_title(section: &str) -> &'static str {
         "relationships" => "Device relationships",
         "menu-order" => "Menu order",
         "notifications" => "Notifications",
+        "energy-costs" => "Energy costs",
         "diagnostics" => "Diagnostics",
         _ => "Settings",
     }
