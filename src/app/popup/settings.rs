@@ -430,7 +430,7 @@ impl AppModel {
 
         if self.settings.settings_section == "connection" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
-            content = content.push(settings_connection_heading("FRITZ!Box", self.settings.collapsed_menu_sections.contains("connection-fritz"), "connection-fritz".to_string()));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center).push(settings_connection_heading("FRITZ!Box", self.settings.collapsed_menu_sections.contains("connection-fritz"), "connection-fritz".to_string())).push(widget::toggler(self.settings.fritz_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::FritzEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-fritz") {
                 content = content.push(widget::settings::section().title("FRITZ!Box")
                 .add(widget::Column::new().spacing(spacing.space_xxs)
@@ -450,7 +450,7 @@ impl AppModel {
                     .description(tr("Unsafe: disables certificate verification only for FRITZ!Box HTTPS. Prefer a trusted CA certificate. Other integrations have separate TLS policies."))
                     .toggler(self.settings.allow_invalid_certs, Message::AllowInvalidCertsChanged)));
             }
-            content = content.push(settings_connection_heading(tr("Tasmota devices"), self.settings.collapsed_menu_sections.contains("connection-tasmota"), "connection-tasmota".to_string()));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center).push(settings_connection_heading(tr("Tasmota devices"), self.settings.collapsed_menu_sections.contains("connection-tasmota"), "connection-tasmota".to_string())).push(widget::toggler(self.settings.tasmota_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::TasmotaEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-tasmota") {
                 content = content.push(widget::settings::section().title(tr("Tasmota devices"))
                 .add(widget::text::caption(tr("Shared credentials used by all Tasmota devices. These are independent of your FRITZ!Box login.")))
@@ -467,7 +467,7 @@ impl AppModel {
             if !self.settings.collapsed_menu_sections.contains("connection-kasa") {
                 content = content.push(widget::text::caption(tr("Uses local network access; no TP-Link account is required.")));
             }
-            content = content.push(settings_connection_heading("Philips Hue Bridge", self.settings.collapsed_menu_sections.contains("connection-hue"), "connection-hue".to_string()));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center).push(settings_connection_heading("Philips Hue Bridge", self.settings.collapsed_menu_sections.contains("connection-hue"), "connection-hue".to_string())).push(widget::toggler(self.settings.hue_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::HueEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-hue") {
                 content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
@@ -534,7 +534,7 @@ impl AppModel {
                 ))
                 ));
             }
-            content = content.push(settings_connection_heading(tr("Netatmo Weather Stations"), self.settings.collapsed_menu_sections.contains("connection-netatmo"), "connection-netatmo".to_string()));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center).push(settings_connection_heading(tr("Netatmo Weather Stations"), self.settings.collapsed_menu_sections.contains("connection-netatmo"), "connection-netatmo".to_string())).push(widget::toggler(self.settings.netatmo_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::NetatmoEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-netatmo") {
                 content = content.push(widget::settings::section().title(tr("Netatmo Weather Stations")).add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
@@ -595,7 +595,7 @@ impl AppModel {
             if !self.settings.collapsed_menu_sections.contains("connection-blink") {
                 content = content.push(blink);
             }
-            content = content.push(settings_connection_heading(tr("Generic HTTP(S) JSON device"), self.settings.collapsed_menu_sections.contains("connection-generic-http"), "connection-generic-http".to_string()));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center).push(settings_connection_heading(tr("Generic HTTP(S) JSON device"), self.settings.collapsed_menu_sections.contains("connection-generic-http"), "connection-generic-http".to_string())).push(widget::toggler(self.settings.generic_http_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::GenericHttpSourceEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-generic-http") {
                 content = content.push(widget::text::caption(tr("Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.")));
                 content = content.push(widget::button::text(tr("Add HTTP device")).on_press(Message::GenericHttpDeviceAdded));
