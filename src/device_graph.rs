@@ -64,9 +64,13 @@ impl Metric {
     }
 
     pub fn stackable(metrics: &[Self]) -> bool {
-        metrics.len() == 2 && ((metrics.contains(&Self::PositivePower) && metrics.contains(&Self::NegativePower))
+        metrics.len() == 2 && (
+            (metrics.contains(&Self::PositivePower) && metrics.contains(&Self::NegativePower))
             || (metrics.contains(&Self::SelfConsumedPower) && metrics.contains(&Self::GridImportPower))
-            || (metrics.contains(&Self::SelfConsumedPower) && metrics.contains(&Self::GridExportPower)))
+            || (metrics.contains(&Self::SelfConsumedPower) && metrics.contains(&Self::GridExportPower))
+            // Solar generation and grid import are distinct energy sources.
+            || (metrics.contains(&Self::SolarEnergy) && metrics.contains(&Self::GridEnergy))
+        )
     }
 }
 
