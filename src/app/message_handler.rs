@@ -104,9 +104,6 @@ impl AppModel {
                     power_meter_capability: capability,
                 });
             }
-            if !self.settings.ains.iter().any(|ain| crate::fritz::canonical_device_key(ain) == crate::fritz::canonical_device_key(id)) {
-                self.settings.ains.push(id.to_owned());
-            }
         } else {
             self.settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
             self.readings.retain(|reading| !crate::device::is_generic_http(&reading.ain));
@@ -2200,6 +2197,11 @@ impl AppModel {
             Message::GenericHttpEnabledChanged(value) => {
                 self.settings.generic_http_enabled = value;
                 self.sync_generic_http_device();
+                if value && !self.settings.generic_http_url.trim().is_empty()
+                    && !self.settings.ains.iter().any(|ain| crate::device::is_generic_http(ain))
+                {
+                    self.settings.ains.push(crate::generic_http::DEVICE_ID_KEY.to_owned());
+                }
                 self.schedule_settings_save();
                 if value && !self.settings.generic_http_url.trim().is_empty() {
                     self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
@@ -2215,6 +2217,11 @@ impl AppModel {
                 self.settings.generic_http_url = value;
                 self.generic_http_test = None;
                 self.sync_generic_http_device();
+                if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty()
+                    && !self.settings.ains.iter().any(|ain| crate::device::is_generic_http(ain))
+                {
+                    self.settings.ains.push(crate::generic_http::DEVICE_ID_KEY.to_owned());
+                }
                 self.schedule_settings_save();
                 if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty() {
                     self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
