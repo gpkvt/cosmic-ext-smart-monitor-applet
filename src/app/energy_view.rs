@@ -7,6 +7,7 @@ use cosmic::iced::{Alignment, Color, Length, Point, Rectangle, mouse};
 use cosmic::widget::{self, canvas};
 use std::collections::HashSet;
 use std::collections::BTreeMap;
+use chrono::Datelike;
 
 pub(super) fn parse_energy_price(value: &str) -> Option<f64> {
     let normalized = value.trim().replace(',', ".");
