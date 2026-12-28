@@ -571,15 +571,6 @@ fn keep_value_unit_together(value: String) -> String {
 
 /// A collapsed Devices group renders one heading regardless of device count.
 /// Omit dividers that would otherwise separate its hidden device cards.
-fn menu_card_needs_divider(
-    index: usize,
-    key: &str,
-    device_section_started: bool,
-    devices_collapsed: bool,
-) -> bool {
-    index > 0 && !(devices_collapsed && device_section_started && key.starts_with("2-"))
-}
-
 fn format_compact_decimal(value: f64) -> String {
     let formatted = format!("{value:.1}");
     formatted
