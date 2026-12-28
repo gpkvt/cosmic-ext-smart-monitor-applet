@@ -569,8 +569,6 @@ fn keep_value_unit_together(value: String) -> String {
         .unwrap_or(value)
 }
 
-/// A collapsed Devices group renders one heading regardless of device count.
-/// Omit dividers that would otherwise separate its hidden device cards.
 fn format_compact_decimal(value: f64) -> String {
     let formatted = format!("{value:.1}");
     formatted
