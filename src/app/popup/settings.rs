@@ -298,7 +298,7 @@ impl AppModel {
                             ("HTTP", self.settings.generic_http_enabled),
                             ("Home Assistant", self.settings.home_assistant_enabled),
                             ("MQTT", self.settings.mqtt_enabled),
-                        ].iter().filter(|(_, enabled)| *enabled).map(|(name, _)| *name).collect::<Vec<_>>().join(", "))));
+                        ].into_iter().filter_map(|(name, enabled)| enabled.then_some(name)).collect::<Vec<_>>().join(", "))));
                 }
             }
             content = content.push(widget::divider::horizontal::default());
