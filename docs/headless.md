@@ -31,4 +31,16 @@ The service is **not installed or enabled by default**. Existing installed servi
 
 **Security:** The exporter has no authentication or TLS. The default `127.0.0.1` binding is local only. Bind to a LAN interface only if access is restricted. Netatmo OAuth refresh tokens may be updated in the saved configuration during headless operation. The process needs normal user access to its settings and network; root is not required. Headless mode exports current readings, not the interactive panel UI or its notifications.
 
+## Connect a desktop applet to this headless instance
+
+Run the headless service once on the machine that can reach your devices. It serves a JSON snapshot at `/snapshot` on the same address as `/metrics`. On each desktop or panel host, launch the applet in client mode:
+
+```bash
+cosmic-smartenergy-monitor --client http://192.168.1.10:9817
+```
+
+Replace the address with the headless host's LAN address. Client mode polls the cached snapshot every 10 seconds and does not connect to the configured device integrations itself. The local applet keeps its own panel and popup layout preferences; live device inventory, readings, Hue sensors/lights, Netatmo sensors, Blink status and current weather come from the headless host. Client mode is read-only: device controls and local discovery are not available. Daily energy history and weather forecasts remain local to the desktop applet.
+
+The `/snapshot` endpoint shares the Prometheus listener's security settings and has no authentication or TLS. Bind it only to loopback or a trusted, access-restricted LAN. Do not expose it directly to the Internet. The snapshot contains device names, identifiers and current readings, but no integration credentials.
+
 See also [Prometheus exporter](prometheus.md).
