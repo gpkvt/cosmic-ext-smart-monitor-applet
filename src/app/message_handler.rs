@@ -2952,6 +2952,7 @@ impl AppModel {
             Message::ToggleDevice(ain, selected) => {
                 let normalized = crate::fritz::normalize_ain_for_selection(&ain);
                 let canonical = crate::fritz::canonical_device_key(&ain);
+                let mqtt_device = crate::device::is_mqtt(&ain);
                 self.settings.ains.retain(|existing| {
                     crate::fritz::normalize_ain_for_selection(existing) != normalized
                 });
@@ -2966,6 +2967,18 @@ impl AppModel {
                 }
                 if !selected {
                     self.missing_device_ains.remove(&canonical);
+                }
+                if mqtt_device {
+                    crate::mqtt::configure(&self.settings);
+                    if selected {
+                        self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                    } else {
+                        self.readings.retain(|reading| !crate::device::is_mqtt(&reading.ain));
+                        self.pending_missing_devices.remove(&canonical);
+                        self.pending_integration_notifications.remove(&canonical);
+                        self.temperature_alert_state.remove(&DeviceId::parse(&ain));
+                        self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
+                    }
                 }
                 self.settings.device_selection_initialized = true;
                 self.persist_settings();
