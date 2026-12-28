@@ -1424,7 +1424,33 @@ impl AppModel {
                 }
             }
             Message::ToggleMenuSection(section) => {
-                toggle_collapsible_state(&mut self.settings.collapsed_menu_sections, section);
+                const CONNECTION_SECTIONS: &[&str] = &[
+                    "connection-fritz",
+                    "connection-tasmota",
+                    "connection-kasa",
+                    "connection-hue",
+                    "connection-netatmo",
+                    "connection-blink",
+                    "connection-generic-http",
+                    "connection-home-assistant",
+                    "connection-mqtt",
+                    "connection-prometheus",
+                    "connection-client",
+                ];
+                if CONNECTION_SECTIONS.contains(&section.as_str())
+                    && self.settings.collapsed_menu_sections.contains(&section)
+                {
+                    // Opening a connection section closes every other connection section.
+                    for other in CONNECTION_SECTIONS {
+                        if *other == section {
+                            self.settings.collapsed_menu_sections.remove(*other);
+                        } else {
+                            self.settings.collapsed_menu_sections.insert((*other).to_string());
+                        }
+                    }
+                } else {
+                    toggle_collapsible_state(&mut self.settings.collapsed_menu_sections, section);
+                }
                 self.persist_settings();
             }
             Message::WeatherUpdated(result) => {
