@@ -17,6 +17,7 @@ mod netatmo;
 mod monitoring;
 mod mqtt;
 mod prometheus;
+mod remote;
 mod refresh_gate;
 mod tasmota;
 mod updater;
@@ -64,6 +65,7 @@ fn main() -> cosmic::iced::Result {
             }
             return Ok(());
         }
+        headless::Command::Client { url } => remote::set_client_url(url),
         headless::Command::Applet => {}
     }
     // Give compositor/panel restarts a durable, privacy-safe journal marker.
