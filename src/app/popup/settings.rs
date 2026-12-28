@@ -1215,8 +1215,9 @@ impl AppModel {
                 tr("Live device data"), Message::ToggleDiagnosticReadings(provider));
             content = content
                 .push(action_button("view-refresh-symbolic", tr("Reload now"), Message::Refresh));
-            for provider in ["FRITZ!Box", "Tasmota", "Kasa"] {
+            for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP"] {
                 if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
+                if provider == "HTTP" && !self.settings.generic_http_enabled { continue; }
                 content = content.push(widget::text::title3(provider));
                 let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
@@ -1224,6 +1225,15 @@ impl AppModel {
                 content = content.push(widget::text::caption(format!("{}: {selected} · {}: {readings} · {}: {missing}", tr("Configured devices"), tr("Available readings"), tr("Missing devices"))));
                 if provider == "FRITZ!Box" {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.fritz_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0 || self.fritzbox_system_info.is_some());
+                    content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                }
+                if provider == "HTTP" && selected > 0 {
+                    let id = crate::fritz::normalize_ain_for_selection(crate::generic_http::DEVICE_ID_KEY);
+                    let (detail, ok) = status(
+                        self.refresh_started_at.is_some(),
+                        self.device_diagnostics.get(&id).map(String::as_str),
+                        readings > 0,
+                    );
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
                 if provider == "Tasmota" {
