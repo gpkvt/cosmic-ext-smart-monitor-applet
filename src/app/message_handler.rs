@@ -111,7 +111,7 @@ impl AppModel {
             self.settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
             self.readings.retain(|reading| !crate::device::is_generic_http(&reading.ain));
             self.missing_device_ains.retain(|ain| !crate::device::is_generic_http(ain));
-            self.next_refresh_at = None;
+            self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
         }
     }
 
