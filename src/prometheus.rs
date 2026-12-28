@@ -240,6 +240,7 @@ pub fn render(data: LiveData<'_>) -> String {
         let source = match crate::device::DeviceId::parse(&id).provider {
             crate::device::Provider::Kasa => "kasa",
             crate::device::Provider::Tasmota => "tasmota",
+            crate::device::Provider::GenericHttp => "http",
             _ => "fritzbox",
         };
         let name = data
