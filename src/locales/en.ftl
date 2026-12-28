@@ -824,3 +824,10 @@ estimated-solar-savings = Estimated value of solar energy consumed at home, usin
 estimated-surplus-value = Estimated value of solar surplus not consumed at home. This is not necessarily lost revenue: surplus may be exported, curtailed or compensated.
 
 graph-template = Graph template
+dashboard-layout = Dashboard layout
+arrange-dashboard-items-in-rows-add-remove-and-reorder-items-changes-are-saved-automatically = Arrange dashboard items in rows. Add, remove and reorder items; changes are saved automatically.
+row = Row
+add-item = Add item
+add-row = Add row
+remove-row = Remove row
+remove-item = Remove item
