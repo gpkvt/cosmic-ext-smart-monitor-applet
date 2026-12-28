@@ -231,7 +231,6 @@ impl Cache {
 
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 static READINGS: OnceLock<watch::Sender<Option<FritzReading>>> = OnceLock::new();
-static READING_VALUE: OnceLock<Mutex<Option<FritzReading>>> = OnceLock::new();
 static CONFIG: OnceLock<watch::Sender<Option<Config>>> = OnceLock::new();
 static CONFIG_STATE: OnceLock<Mutex<Option<Config>>> = OnceLock::new();
 
@@ -244,10 +243,7 @@ fn reading_sender() -> &'static watch::Sender<Option<FritzReading>> {
 }
 
 fn publish_reading(reading: Option<FritzReading>) {
-    if let Ok(mut current) = READING_VALUE.get_or_init(|| Mutex::new(None)).lock() {
-        *current = reading.clone();
-        reading_sender().send_replace(reading);
-    }
+    reading_sender().send_replace(reading);
 }
 
 pub(crate) fn subscribe() -> watch::Receiver<Option<FritzReading>> {
