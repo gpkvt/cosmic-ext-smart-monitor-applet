@@ -611,7 +611,23 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Illuminance (lx)")))
                     .push(widget::text_input("/illuminance", &self.settings.generic_http_illuminance_path).on_input(|value| Message::GenericHttpMappingChanged("illuminance", value))))
+                .add(widget::button::text(tr("Test JSON mapping")).on_press(Message::TestGenericHttp))
                 .add(widget::text::caption(tr("HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally."))));
+            if let Some(result) = &self.generic_http_test {
+                let detail = match result {
+                    Ok(reading) => {
+                        let mut values = Vec::new();
+                        if reading.has_power_meter { values.push(format!("{} W", reading.power_w)); }
+                        if reading.temperature_c.is_finite() { values.push(format!("{:.1} °C", reading.temperature_c)); }
+                        for (value, unit) in [(reading.humidity_percent, "%"), (reading.co2_ppm, "ppm"), (reading.pressure_hpa, "hPa"), (reading.noise_db, "dB"), (reading.illuminance_lux, "lx")] {
+                            if let Some(value) = value { values.push(format!("{value:.1} {unit}")); }
+                        }
+                        format!("{} · {}: {}", reading.name, tr("Mapping test succeeded"), values.join(" · "))
+                    }
+                    Err(error) => format!("{}: {error}", tr("Mapping test failed")),
+                };
+                content = content.push(widget::text::caption(detail));
+            }
             content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
