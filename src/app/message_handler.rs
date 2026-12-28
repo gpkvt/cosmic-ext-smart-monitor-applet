@@ -2297,6 +2297,79 @@ impl AppModel {
                 self.settings.kasa_enabled = value;
                 self.persist_settings();
             }
+            Message::GenericHttpDeviceAdded => {
+                let next_id = self.settings.generic_http_devices.iter()
+                    .filter_map(|device| device.id.parse::<u64>().ok()).max().unwrap_or(0) + 1;
+                self.settings.generic_http_devices.push(crate::fritz::GenericHttpDevice {
+                    id: next_id.to_string(), enabled: true, name: format!("HTTP sensor {next_id}"),
+                    url: String::new(), power_path: String::new(), temperature_path: String::new(),
+                    humidity_path: String::new(), co2_path: String::new(), pressure_path: String::new(),
+                    noise_path: String::new(), illuminance_path: String::new(),
+                });
+                self.schedule_settings_save();
+            }
+            Message::GenericHttpDeviceRemoved(id) => {
+                if let Some(device) = self.settings.generic_http_devices.iter().find(|device| device.id == id) {
+                    let key = device.device_id();
+                    self.settings.ains.retain(|ain| crate::device::selection_key(ain) != crate::device::selection_key(&key));
+                }
+                self.settings.generic_http_devices.retain(|device| device.id != id);
+                self.generic_http_test = None;
+                self.schedule_settings_save();
+            }
+            Message::GenericHttpDeviceEnabledChanged(id, enabled) => {
+                if let Some(device) = self.settings.generic_http_devices.iter_mut().find(|device| device.id == id) {
+                    device.enabled = enabled;
+                    let key = device.device_id();
+                    if enabled && !device.url.trim().is_empty() {
+                        if !self.settings.ains.iter().any(|ain| crate::device::selection_key(ain) == crate::device::selection_key(&key)) {
+                            self.settings.ains.push(key);
+                        }
+                        self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                    } else {
+                        self.settings.ains.retain(|ain| crate::device::selection_key(ain) != crate::device::selection_key(&key));
+                    }
+                }
+                self.generic_http_test = None;
+                self.schedule_settings_save();
+            }
+            Message::GenericHttpDeviceFieldChanged(id, field, value) => {
+                if let Some(device) = self.settings.generic_http_devices.iter_mut().find(|device| device.id == id) {
+                    match field {
+                        "name" => device.name = value,
+                        "url" => device.url = value,
+                        "power" => device.power_path = value,
+                        "temperature" => device.temperature_path = value,
+                        "humidity" => device.humidity_path = value,
+                        "co2" => device.co2_path = value,
+                        "pressure" => device.pressure_path = value,
+                        "noise" => device.noise_path = value,
+                        "illuminance" => device.illuminance_path = value,
+                        _ => return Task::none(),
+                    }
+                    let key = device.device_id();
+                    if device.enabled && !device.url.trim().is_empty() {
+                        if !self.settings.ains.iter().any(|ain| crate::device::selection_key(ain) == crate::device::selection_key(&key)) {
+                            self.settings.ains.push(key);
+                        }
+                        self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                    } else {
+                        self.settings.ains.retain(|ain| crate::device::selection_key(ain) != crate::device::selection_key(&key));
+                    }
+                }
+                self.generic_http_test = None;
+                self.schedule_settings_save();
+            }
+            Message::TestGenericHttpDevice(id) => {
+                let Some(device) = self.settings.generic_http_devices.iter().find(|device| device.id == id).cloned() else {
+                    return Task::none();
+                };
+                return Task::perform(async move { crate::generic_http::fetch_device(&device).await },
+                    move |result| cosmic::Action::App(Message::GenericHttpDeviceTested(id, result)));
+            }
+            Message::GenericHttpDeviceTested(_id, result) => {
+                self.generic_http_test = Some(result);
+            }
             Message::GenericHttpEnabledChanged(value) => {
                 self.settings.generic_http_enabled = value;
                 self.generic_http_test = None;
