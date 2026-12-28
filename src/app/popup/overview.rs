@@ -359,7 +359,7 @@ impl AppModel {
                     .map(|(_, input, output)| (*input, *output))
                     .unwrap_or_default();
                 let solar_surplus = has_input_device.then(|| surplus.clone());
-                let grid_import_wh = grid_import.as_ref().map(|values| [0, 1, 2].map(|offset| {
+                let grid_import_wh = grid_import.map(|values| [0, 1, 2].map(|offset| {
                     values.get(&(today - chrono::Duration::days(offset))).copied()
                 }));
                 let mut solar_history = cache.older_solar.read("all").unwrap_or_default();
@@ -1080,7 +1080,7 @@ impl AppModel {
                     self.live.power,
                     &self.settings,
                     &self.settings.collapsed_menu_sections,
-                    grid_import.as_ref().filter(|_| self.settings.solar_uncompensated_export),
+                    grid_import.filter(|_| self.settings.solar_uncompensated_export),
                     cache,
                     self.device_graph_add_button(crate::device_graph::POWER_OVERVIEW_KEY),
                     if self.settings.collapsed_menu_sections.contains("total-power-overview") { None }
@@ -1097,7 +1097,7 @@ impl AppModel {
                         self.settings.collapsed_menu_sections
                             .contains("daily-energy-history"),
                         has_input_device,
-                        grid_import.as_ref(),
+                        grid_import,
                         has_input_device.then_some(&surplus),
                         &if has_input_device && !self.settings.collapsed_menu_sections.contains("daily-energy-history") {
                             cache.older_solar.read("all").unwrap_or_default()
