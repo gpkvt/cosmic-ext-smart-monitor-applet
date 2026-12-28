@@ -542,7 +542,8 @@ fn graph_templates(id: &str, metrics: &[Metric], language: &str) -> Vec<(String,
     }
 
     if matches!(id, device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) {
-        for &metric in metrics.iter().filter(|metric| ranking_metrics().contains(metric)) {
+        let ranking = ranking_metrics();
+        for &metric in metrics.iter().filter(|metric| ranking.contains(*metric)) {
             let mut config = DeviceGraph::new(metric);
             config.kind = Kind::Ranking;
             templates.push((format!("{} · {}", crate::i18n::tr(language, metric.label()),
