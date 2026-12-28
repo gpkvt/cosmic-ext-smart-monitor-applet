@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Permanently crop the left and bottom capture borders from all documentation screenshot PNGs; remove the CSS crop workaround.
+
 - Crop the narrow left-edge capture gutter from all documentation screenshots.
 - Crop the bottom capture border from all documentation screenshots.
 
