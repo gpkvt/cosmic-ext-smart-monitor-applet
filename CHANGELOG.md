@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connection sections in settings now start collapsed and behave as an exclusive accordion: opening one closes the others.
+
 - Added persistent desktop settings for headless client mode, including an enable switch and server URL, with HTTP(S) validation and restart guidance.
 
 ## v0.41.0
