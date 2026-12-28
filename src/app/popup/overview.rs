@@ -1,4 +1,4 @@
-use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_element_label, format_compact_decimal};
+use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, format_compact_decimal};
 use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, financial_period_summary, parse_energy_price, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
@@ -1351,26 +1351,11 @@ impl AppModel {
                     }
                 }
                 if half_count > 0 { rendered_row = rendered_row.push(half_row); }
-                sections = sections.push(widget::text::caption(format!("{} {}", crate::i18n::tr(&self.settings.language, "Row"), row_index + 1)));
-                sections = sections.push(rendered_row);
-
-                let available: Vec<&'static str> = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied()
-                    .filter(|id| !self.settings.dashboard_rows.iter().flatten().any(|existing| existing.as_str() == *id))
-                    .collect();
-                if !available.is_empty() {
-                    let options = available.iter().map(|id| crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device)).to_owned()).collect();
-                    sections = sections.push(widget::Row::new()
-                        .spacing(spacing.space_xs)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Add item")))
-                        .push(widget::dropdown::dropdown(options, None, move |index| Message::AddDashboardItem(row_index, available[index]))));
+                if row_index > 0 {
+                    sections = sections.push(widget::divider::horizontal::default());
                 }
+                sections = sections.push(rendered_row);
             }
-            sections = sections.push(action_button(
-                "list-add-symbolic",
-                crate::i18n::tr(&self.settings.language, "Add row"),
-                Message::AddDashboardRow,
-            ));
             let device_list = widget::container(sections.finish().spacing(spacing.space_s)
                 .width(cosmic::iced::Length::Fill))
                 .width(cosmic::iced::Length::Fill)
