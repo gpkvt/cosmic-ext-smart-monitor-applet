@@ -576,7 +576,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Enable Kasa", "enable-kasa"),
     ("Requires the optional python-kasa backend. Discover devices in Settings → Devices.", "kasa-backend-info"),
     ("Uses local network access; no TP-Link account is required.", "kasa-local-access-info"),
-    ("FRITZ! / Tasmota / Kasa", "fritz-tasmota-kasa-refresh"),
+    ("FRITZ! / Tasmota / Kasa / HTTP", "fritz-tasmota-kasa-http-refresh"),
     ("Searching FRITZ!Box, Tasmota, Kasa and configured Hue Bridge…", "searching-fritz-tasmota-kasa-hue"),
     ("SELF-CONSUMPTION", "graph-self-consumption"),
     ("ENERGY INDEPENDENCE", "graph-independence"),
