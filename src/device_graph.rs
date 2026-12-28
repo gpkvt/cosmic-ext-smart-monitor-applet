@@ -63,19 +63,11 @@ impl Metric {
         self == other || (self.unit() == other.unit() && self.daily() == other.daily())
     }
 
-    pub fn stacking_partner(self) -> Option<Self> {
-        match self {
-            Self::PositivePower => Some(Self::NegativePower),
-            Self::NegativePower => Some(Self::PositivePower),
-            Self::SelfConsumedPower => Some(Self::GridImportPower),
-            Self::GridImportPower | Self::GridExportPower => Some(Self::SelfConsumedPower),
-            Self::SolarEnergy => Some(Self::GridEnergy),
-            Self::GridEnergy => Some(Self::SolarEnergy),
-            _ => None,
-        }
+    pub fn stackable(metrics: &[Self]) -> bool {
+        metrics.len() > 1 && metrics.iter().all(|metric| metrics[0].compatible(*metric))
     }
 
-    pub fn stackable(metrics: &[Self]) -> bool {
+    pub fn shareable(metrics: &[Self]) -> bool {
         metrics.len() == 2 && (
             (metrics.contains(&Self::PositivePower) && metrics.contains(&Self::NegativePower))
             || (metrics.contains(&Self::SelfConsumedPower) && metrics.contains(&Self::GridImportPower))
