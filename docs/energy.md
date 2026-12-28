@@ -10,7 +10,7 @@ The live energy-flow diagram animates solar supplied to the home (green), grid i
 
 <figure class="app-screenshot" markdown>
 
-[![Current power summary with live solar, home and grid flow](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)
+[![Current power summary with live solar, home and grid flow](assets/screenshots/current-energy-flow.png)](assets/screenshots/current-energy-flow.png)
 
 <figcaption>The current-power section combines the live flow diagram, today's and previous days' energy totals, and configurable energy graphs.</figcaption>
 </figure>
@@ -25,7 +25,7 @@ Two compact percentage graphs complement Energy Flow: Self-Consumption is the sh
 
 <figure class="app-screenshot" markdown>
 
-[![Daily energy dashboard with solar heatmap and multiple energy graphs](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
+[![Daily energy dashboard with solar heatmap and multiple energy graphs](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
 <figcaption>The daily energy section combines the solar production calendar with energy-flow, solar input, home use, grid import, self-consumption and energy-independence graphs.</figcaption>
 </figure>
@@ -46,7 +46,7 @@ Expand a room to see its available seven-day consumption and solar generation gr
 
 <figure class="app-screenshot" markdown>
 
-[![Room and group overview with environmental measurements](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)
+[![Room and group overview with environmental measurements](assets/screenshots/room-monitoring.png)](assets/screenshots/room-monitoring.png)
 
 <figcaption>Room rows summarize available power, temperature, humidity, CO₂, illuminance and noise measurements.</figcaption>
 </figure>
@@ -59,7 +59,7 @@ Compatible measurements with the same unit can be displayed together. Bar and ar
 
 <figure class="app-screenshot" markdown>
 
-[![Expanded energy graph with statistics and graph configuration](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)
+[![Expanded energy graph with statistics and graph configuration](assets/screenshots/graph-details.png)](assets/screenshots/graph-details.png)
 
 <figcaption>Expanded graph details show the time series, per-series minimum, average, maximum and last values, plus graph type and measurement selection.</figcaption>
 </figure>
