@@ -465,8 +465,7 @@ impl AppModel {
                 .push(settings_connection_heading(tr("Kasa devices"), self.settings.collapsed_menu_sections.contains("connection-kasa"), "connection-kasa".to_string()))
                 .push(widget::toggler(self.settings.kasa_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::KasaEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-kasa") {
-                content = content.push(widget::settings::section().title(tr("Kasa devices"))
-                );
+                content = content.push(widget::text::caption(tr("Uses local network access; no TP-Link account is required.")));
             }
             content = content.push(settings_connection_heading("Philips Hue Bridge", self.settings.collapsed_menu_sections.contains("connection-hue"), "connection-hue".to_string()));
             if !self.settings.collapsed_menu_sections.contains("connection-hue") {
@@ -577,8 +576,7 @@ impl AppModel {
                 ))
                 ));
             }
-            let mut blink = widget::settings::section().title(tr("Blink (experimental)"))
-                ;
+            let mut blink = widget::settings::section().title(tr("Blink (experimental)"));
             if self.settings.blink_enabled {
                 let status = if self.blink_loading {
                     tr("Loading Blink devices…").to_owned()
