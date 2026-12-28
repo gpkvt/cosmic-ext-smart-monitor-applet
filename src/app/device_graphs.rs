@@ -176,7 +176,8 @@ impl Plot {
     fn index(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
         if bounds.width <= 0.0 || self.data.count() == 0 { return None; }
         let point = cursor.position_in(bounds)?;
-        Some(((point.x / bounds.width * self.data.count() as f32) as usize).min(self.data.count() - 1))
+        let plot_width = (bounds.width - 16.0).max(1.0);
+        Some((((point.x - 8.0).max(0.0) / plot_width * self.data.count() as f32) as usize).min(self.data.count() - 1))
     }
 
     fn y(&self, value: f64, height: f32) -> f32 {
@@ -205,18 +206,18 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let base = self.cache.draw(renderer, bounds.size(), |frame| {
             let width = frame.width();
             let height = frame.height();
-            let step = width / self.data.count().max(1) as f32;
+            let step = (width - 16.0).max(1.0) / self.data.count().max(1) as f32;
             let grid = Color { a: 0.25, ..Color::from_rgb8(140, 147, 158) };
             for i in 0..=4 {
                 let y = 2.0 + (height - 4.0) * i as f32 / 4.0;
-                frame.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)), canvas::Stroke::default().with_color(grid));
+                frame.stroke(&canvas::Path::line(Point::new(8.0, y), Point::new(width - 8.0, y)), canvas::Stroke::default().with_color(grid));
             }
             for (s, series) in self.data.series.iter().enumerate() {
                 let tint = color(s);
                 let mut previous: Option<(Point, f32)> = None;
                 for (i, sample) in series.samples.iter().enumerate() {
                     let Some((value, base)) = sample.zip(self.base(s, i)) else { continue; };
-                    let x = step * (i as f32 + 0.5);
+                    let x = 8.0 + step * (i as f32 + 0.5);
                     let top = self.y(value + base, height);
                     let bottom = self.y(base, height).clamp(2.0, (height - 2.0).max(2.0));
                     let point = Point::new(x, top);
@@ -253,7 +254,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let fg: Color = theme.cosmic().on_bg_color().into();
         let bg: Color = theme.cosmic().bg_color().into();
-        let x = bounds.width * (index as f32 + 0.5) / self.data.count() as f32;
+        let x = 8.0 + (bounds.width - 16.0).max(1.0) * (index as f32 + 0.5) / self.data.count() as f32;
         frame.stroke(&canvas::Path::line(Point::new(x, 0.0), Point::new(x, bounds.height)), canvas::Stroke::default().with_color(Color { a: 0.6, ..fg }));
         let width = 210.0_f32.min(bounds.width);
         let height = (25.0 + 17.0 * self.data.series.len() as f32).min(bounds.height);
@@ -383,7 +384,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
         }
         return row.into();
     }
-    let mut ticks = widget::Column::new().width(Length::Fixed(38.0)).height(height);
+    let mut ticks = widget::Column::new().width(Length::Fixed(44.0)).height(height);
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let value = low + (high - low) * f64::from(i) / 4.0;
@@ -396,7 +397,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
         let index = tick * data.count().saturating_sub(1) / if large { 4 } else { 2 };
         times = times.push(widget::text::caption(data.timestamp(index, !large, true)).width(Length::Fill).align_x(Alignment::Center));
     }
-    widget::Row::new().spacing(2).width(Length::Fill).push(ticks)
+    widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(image).push(times)).into()
 }
 
