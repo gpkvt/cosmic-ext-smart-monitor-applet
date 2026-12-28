@@ -301,6 +301,16 @@ impl Default for FritzSettings {
             collapsed_menu_sections: HashSet::from([
                 "internet-bandwidth".into(),
                 "daily-energy-history".into(),
+                "connection-fritz".into(),
+                "connection-tasmota".into(),
+                "connection-kasa".into(),
+                "connection-hue".into(),
+                "connection-netatmo".into(),
+                "connection-blink".into(),
+                "connection-generic-http".into(),
+                "connection-home-assistant".into(),
+                "connection-mqtt".into(),
+                "connection-prometheus".into(),
             ]),
             expanded_devices: HashSet::new(),
 
@@ -493,7 +503,7 @@ fn parse_settings_section(value: &str) -> String {
 }
 
 fn parse_collapsed_menu_sections(value: &str) -> Vec<String> {
-    const SECTION_IDS: &[&str] = &["summary", "weather", "weather-details", "devices", "temperatures", "internet-bandwidth", "total-power-overview", "daily-energy-history"];
+    const SECTION_IDS: &[&str] = &["summary", "weather", "weather-details", "devices", "temperatures", "internet-bandwidth", "total-power-overview", "daily-energy-history", "connection-fritz", "connection-tasmota", "connection-kasa", "connection-hue", "connection-netatmo", "connection-blink", "connection-generic-http", "connection-home-assistant", "connection-mqtt", "connection-prometheus"];
     unique_strings(value.split(',').map(str::trim).filter(|id| {
         SECTION_IDS.contains(id)
             || id.strip_prefix("graphs:").is_some_and(|key| {
