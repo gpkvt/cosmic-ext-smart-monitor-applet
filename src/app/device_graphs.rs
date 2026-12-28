@@ -357,8 +357,37 @@ fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, la
     column.into()
 }
 
+struct HistogramPlot { bins: Vec<usize> }
+impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for HistogramPlot {
+    type State = ();
+    fn draw(&self, _: &(), renderer: &cosmic::Renderer, _: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<canvas::Geometry<cosmic::Renderer>> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let max = self.bins.iter().copied().max().unwrap_or(1).max(1) as f32;
+        let width = bounds.width / self.bins.len().max(1) as f32;
+        for (i, count) in self.bins.iter().enumerate() {
+            let height = (bounds.height - 4.0) * (*count as f32 / max);
+            frame.fill_rectangle(Point::new(i as f32 * width + 1.0, bounds.height - height - 2.0), Size::new((width - 2.0).max(1.0), height), color(0));
+        }
+        vec![frame.into_geometry()]
+    }
+}
+fn histogram_chart(data: &Data, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+    let values: Vec<f64> = data.series.first().into_iter().flat_map(|s| s.samples.iter().flatten().copied()).filter(|v| v.is_finite()).collect();
+    if values.is_empty() { return widget::text::caption(crate::i18n::tr(language, "No data")).into(); }
+    let low = values.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mut bins = vec![0usize; 12];
+    for value in values.iter().copied() {
+        let index = if high <= low { 0 } else { (((value-low)/(high-low)*12.0) as usize).min(11) };
+        bins[index] += 1;
+    }
+    widget::Column::new().spacing(4).width(Length::Fill)
+        .push(widget::Canvas::new(HistogramPlot { bins }).width(Length::Fill).height(if large { 260 } else { 92 }))
+        .push(widget::text::caption(format!("{:.2} {} – {:.2} {} · {} samples", low, unit, high, unit, values.len())))
+        .into()
+}
 fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
-    if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }
+    if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }\n    if config.kind == Kind::Histogram { return histogram_chart(data, language, unit, large); }
     if config.kind.ranking_share() { return ranking_share_chart(data, config, language, unit, large); }
     if config.kind.ranking() { return ranking_chart(data, config, language, unit, large); }
     let aggregated;
