@@ -84,7 +84,7 @@ impl AppModel {
                 }
                 1 => {
                     content = content
-                        .push(widget::settings::item(tr("Enable FRITZ!Box"), widget::toggler(self.settings.fritz_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::FritzEnabledChanged)))
+                        .push(widget::settings::item(tr("FRITZ!Box"), widget::toggler(self.settings.fritz_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::FritzEnabledChanged)))
                         .push(widget::text::body(tr("FRITZ!Box address")))
                         .push(widget::text_input(tr("http://fritz.box or https://fritz.box"), &self.settings.url).on_input(Message::UrlChanged))
                         .push(widget::text::body(tr("Username")))
@@ -120,7 +120,7 @@ impl AppModel {
                 }
                 3 => {
                     content = content
-                        .push(widget::settings::item(tr("Enable Tasmota"), widget::toggler(self.settings.tasmota_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::TasmotaEnabledChanged)))
+                        .push(widget::settings::item(tr("Tasmota devices"), widget::toggler(self.settings.tasmota_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::TasmotaEnabledChanged)))
                         .push(widget::text::caption(tr("Tasmota devices are discovered automatically on the local network. Credentials are shared by all devices and are independent of your FRITZ!Box login.")))
                         .push(widget::text::body(tr("Tasmota username")))
                         .push(widget::text_input(tr("Tasmota username"), &self.settings.tasmota_username).on_input(Message::TasmotaUsernameChanged))
@@ -129,12 +129,12 @@ impl AppModel {
                 }
                 4 => {
                     content = content
-                        .push(widget::settings::item(tr("Enable Kasa"), widget::toggler(self.settings.kasa_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::KasaEnabledChanged)))
+                        .push(widget::settings::item(tr("Kasa"), widget::toggler(self.settings.kasa_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::KasaEnabledChanged)))
                         .push(widget::text::caption(tr("Kasa devices are discovered automatically on the local network. Uses local network access; no TP-Link account is required.")));
                 }
                 5 => {
                     content = content
-                        .push(widget::settings::item(tr("Enable Philips Hue"), widget::toggler(self.settings.hue_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::HueEnabledChanged)))
+                        .push(widget::settings::item(tr("Philips Hue Bridge"), widget::toggler(self.settings.hue_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::HueEnabledChanged)))
                         .push(widget::text::caption(tr("Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature.")))
                         .push(widget::text::body(tr("Bridge IP address")))
                         .push(widget::text_input("192.168.1.2", &self.settings.hue_bridge_ip).on_input(Message::HueBridgeIpChanged))
@@ -144,7 +144,7 @@ impl AppModel {
                     }
                     for ip in &self.hue_bridges {
                         if ip != &self.settings.hue_bridge_ip {
-                            content = content.push(widget::button::text(format!("{} {ip}", tr("Use Hue Bridge at"))).on_press(Message::UseHueBridge(ip.clone())));
+                            content = content.push(widget::button::text(format!("{}", tr("Use Hue Bridge"))).on_press(Message::UseHueBridge(ip.clone())));
                         }
                     }
                     content = content
@@ -154,7 +154,7 @@ impl AppModel {
                 }
                 6 => {
                     content = content
-                        .push(widget::settings::item(tr("Enable Netatmo"), widget::toggler(self.settings.netatmo_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::NetatmoEnabledChanged)))
+                        .push(widget::settings::item(tr("Netatmo Weather Stations"), widget::toggler(self.settings.netatmo_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::NetatmoEnabledChanged)))
                         .push(widget::text::caption(tr("Read-only Netatmo cloud API. Create an application and generate a refresh token with read_station scope at dev.netatmo.com. These credentials are saved locally (owner-only); readings are refreshed every five minutes.")))
                         .push(widget::text::body(tr("Netatmo application client ID")))
                         .push(widget::text_input(tr("Client ID"), &self.settings.netatmo_client_id).on_input(Message::NetatmoClientIdChanged))
@@ -230,7 +230,7 @@ impl AppModel {
                 }
                 10 => {
                     content = content
-                        .push(widget::settings::item(tr("Enable MQTT"), widget::toggler(self.settings.mqtt_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::MqttEnabledChanged)))
+                        .push(widget::settings::item(tr("Enable MQTT sensor integration"), widget::toggler(self.settings.mqtt_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::MqttEnabledChanged)))
                         .push(widget::text::body(tr("MQTT broker URL")))
                         .push(widget::text_input("mqtt://broker.local:1883 or mqtts://broker.local:8883", &self.settings.mqtt_broker_url).on_input(Message::MqttBrokerUrlChanged))
                         .push(widget::text::body(tr("MQTT username")))
