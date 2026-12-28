@@ -74,6 +74,74 @@ fn illuminance(value: f64, unit: &str) -> Option<f64> {
         .then_some(value).filter(|v| (0.0..=200_000.0).contains(v))
 }
 
+
+/// A Home Assistant sensor entity available for settings mapping.
+#[derive(Debug, Clone)]
+pub(crate) struct Entity {
+    pub entity_id: String,
+    pub name: String,
+}
+
+/// Fetch the sensor entity catalog using the same read-only authenticated API
+/// and response-size limits as normal measurement polling.
+pub(crate) async fn fetch_entities(settings: &FritzSettings) -> Result<Vec<Entity>, String> {
+    let url = Url::parse(settings.home_assistant_url.trim())
+        .map_err(|_| "Enter a valid Home Assistant URL")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none()
+        || !url.username().is_empty() || url.password().is_some()
+    {
+        return Err("Home Assistant URL must use HTTP or HTTPS without embedded credentials".into());
+    }
+    let token = settings.home_assistant_token.trim();
+    if token.is_empty() {
+        return Err("Enter a Home Assistant long-lived access token".into());
+    }
+    let mut authorization = HeaderValue::from_str(&format!("Bearer {token}"))
+        .map_err(|_| "Home Assistant access token contains invalid header characters")?;
+    authorization.set_sensitive(true);
+    let client = Client::builder()
+        .timeout(Duration::from_secs(10))
+        .connect_timeout(Duration::from_secs(4))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "Could not create the Home Assistant client")?;
+    let endpoint = url.join("/api/states").map_err(|_| "Invalid Home Assistant URL")?;
+    let mut response = client.get(endpoint)
+        .header(reqwest::header::AUTHORIZATION, authorization)
+        .send().await.map_err(|_| "Home Assistant is unavailable")?;
+    if !response.status().is_success() {
+        return Err(match response.status().as_u16() {
+            401 | 403 => "Home Assistant rejected the access token".to_owned(),
+            status => format!("Home Assistant returned HTTP status {status}"),
+        });
+    }
+    if response.content_length().is_some_and(|length| length > MAX_RESPONSE_BYTES as u64) {
+        return Err("Home Assistant state response exceeds the 4 MiB limit".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "Home Assistant response was interrupted")? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+            return Err("Home Assistant state response exceeds the 4 MiB limit".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let states: Vec<Value> = serde_json::from_slice(&bytes)
+        .map_err(|_| "Home Assistant returned invalid state JSON")?;
+    let mut entities: Vec<Entity> = states.iter().filter_map(|state| {
+        let entity_id = state.get("entity_id")?.as_str()?;
+        if !entity_id.starts_with("sensor.") { return None; }
+        let name = state.get("attributes")?.get("friendly_name")?.as_str()
+            .unwrap_or(entity_id).to_owned();
+        Some(Entity { entity_id: entity_id.to_owned(), name })
+    }).collect();
+    entities.sort_by(|a, b| a.entity_id.cmp(&b.entity_id));
+    entities.dedup_by(|a, b| a.entity_id == b.entity_id);
+    if entities.is_empty() {
+        return Err("Home Assistant returned no sensor entities".into());
+    }
+    Ok(entities)
+}
+
 pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, String> {
     let url = Url::parse(settings.home_assistant_url.trim())
         .map_err(|_| "Enter a valid Home Assistant URL")?;
