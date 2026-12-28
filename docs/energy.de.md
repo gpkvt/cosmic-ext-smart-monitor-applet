@@ -14,6 +14,13 @@ Das Energieflussdiagramm zeigt täglich selbst genutzte Solarenergie, Netzbezug 
 
 Zwei kompakte Prozentdiagramme ergänzen den Energiefluss: Eigenverbrauch ist der Anteil der Solarerzeugung, der zuhause genutzt wird; Energieautarkie ist der Anteil des überwachten Haushaltsverbrauchs, der durch Solar gedeckt wird. Beide verwenden abgeglichene Flussschätzungen statt des Erzeugungs-/Verbrauchsverhältnisses. Bei null Nenner oder unbekannter Aufteilung bleibt eine Lücke. Beide haben eine feste 0–100-%-Achse, Hover-Werte, Detailstatistiken und gespeicherte Sortierung.
 
+<figure class="app-screenshot" markdown>
+
+[![Tagesenergie-Dashboard mit Solar-Heatmap und mehreren Energiediagrammen](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
+
+<figcaption>Der Tagesenergiebereich kombiniert den Solarproduktionskalender mit Diagrammen für Energiefluss, Solareingang, Haushaltsverbrauch, Netzbezug, Eigenverbrauch und Energieautarkie.</figcaption>
+</figure>
+
 ## Solar-Heatmap · letzte 365 Tage
 
 Bei konfiguriertem Solar-Eingabegerät zeigt Tagesenergie eine kompakte Heatmap der letzten 365 Tage einschließlich heute. Wochen laufen von links nach rechts, Montag bis Sonntag von oben nach unten. Die Tagesfarbe zeigt die erfasste Solarenergie relativ zum höchsten verfügbaren Tageswert dieses Zeitraums. Vollgrau bedeutet erfasste Nullproduktion; blassgrau bedeutet fehlende Daten. Beim Überfahren wird Datum und erfasste Energie in Wh oder ein Hinweis auf fehlende Daten angezeigt. Zahlenwerte sind sonst ausgeblendet. Die heutige Farbe zeigt den bisherigen Tageswert, keine Prognose.
@@ -28,11 +35,25 @@ Gruppen mit Hue-Lampen besitzen eine kompakte Lampen-Schaltfläche in einer geme
 
 Klappen Sie einen Raum auf, um verfügbare Sieben-Tage-Verbrauchs- und Solarerzeugungsdiagramme unter seinen Mitgliedern zu sehen. Klicken Sie auf eine Vorschau für Details. Mit Pfeilen ordnen Sie verfügbare Diagramme; halten Sie einen Pfeil, um die Breite unabhängig je Raum oder Gruppe umzuschalten. Historische Energie verwendet aktuelle Gruppenzuordnungen und Zählerbeziehungen; nicht verfügbare Kennzahlen werden ausgelassen. Temperaturhistorie wird angezeigt, wenn vorhanden; andere Umweltwerte sind Live-Werte.
 
+<figure class="app-screenshot" markdown>
+
+[![Raum- und Gruppenübersicht mit Umgebungswerten](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)
+
+<figcaption>Raumzeilen fassen verfügbare Leistung sowie Temperatur, Luftfeuchtigkeit, CO₂, Beleuchtungsstärke und Geräuschpegel zusammen.</figcaption>
+</figure>
+
 ## Konfigurierbare Geräte-Diagramme
 
 Mit der + Schaltfläche neben einer Geräteüberschrift fügen Sie ein Diagramm hinzu. Wählen Sie einen gemeldeten Wert und eine Darstellung als Linie, Balken, Fläche, Anzeigeinstrument oder Einzelwert. Öffnen Sie eine Vorschau, um Werte, Darstellung und Zeitraum zu bearbeiten, Änderungen zu speichern oder das Diagramm zu löschen, ohne den Messverlauf zu löschen. Pfeile ordnen Vorschauen; halten Sie einen Pfeil mindestens 600 ms, um zwischen halber und voller Breite zu wechseln. Einstellungen werden pro Gerät gespeichert.
 
 Kompatible Messwerte mit derselben Einheit können gemeinsam angezeigt werden. Balken- und Flächendiagramme können positive und negative gemessene Leistung stapeln; nicht zusammengehörige Messungen werden nicht addiert. Anzeigeinstrumente verwenden eine Skala aus verfügbaren Werten; Anzeigeinstrumente und Einzelwertkarten zeigen den letzten verfügbaren Messwert. Leistungsdiagramme zeigen den Rohzählerwert statt des nach Kindzähler-Abzug zugeordneten Verbrauchs. Tagesenergie verwendet das vorhandene Sieben-Tage-Zähler-Ledger und kennzeichnet geschätzte Daten mit ≈.
+
+<figure class="app-screenshot" markdown>
+
+[![Erweitertes Energiediagramm mit Statistiken und Konfiguration](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)
+
+<figcaption>Die Detailansicht zeigt Zeitreihe, Minimum, Mittelwert, Maximum und letzten Wert je Messreihe sowie Diagrammtyp und Messwertauswahl.</figcaption>
+</figure>
 
 Das grafische Applet speichert eine verfügbare Beobachtung je Fünf-Minuten-Intervall für 72 Stunden anhand vorhandener Provider-Aktualisierungen. Wählen Sie für Zeitreihen 24 h oder 72 h. Fehlende Samples bleiben Lücken; ältere Messungen lassen sich nicht rekonstruieren. Vorhandene Temperatur- und Tagesenergiehistorie kann sofort genutzt werden. Andere Historien beginnen nach dem Update mit dem Sammeln. Eingebaute aggregierte Diagramme bleiben getrennt von konfigurierbaren Geräte-Diagrammen.
 
