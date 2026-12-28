@@ -29,12 +29,14 @@ theme:
         name: Switch to light mode
   features:
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
     - navigation.top
     - navigation.footer
     - search.suggest
     - search.highlight
     - content.code.copy
+    - content.tabs.link
 extra_css:
   - stylesheets/extra.css
 markdown_extensions:
