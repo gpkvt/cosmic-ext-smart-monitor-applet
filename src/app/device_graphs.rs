@@ -693,6 +693,27 @@ impl AppModel {
         } else { Default::default() };
         let series = config.metrics.iter().map(|&metric| {
             if daily && section {
+                if matches!(metric, Metric::GridCost | Metric::SolarSavings | Metric::SurplusValue) {
+                    let price = super::energy_view::parse_energy_price(&self.settings.energy_price_per_kwh);
+                    let samples: Vec<Option<f64>> = (0..7).map(|offset| {
+                        let date = today - chrono::Duration::days(6 - offset as i64);
+                        let price = price?;
+                        let amount_wh = match metric {
+                            Metric::GridCost => imports.get(&date).copied()?,
+                            Metric::SolarSavings => {
+                                let generation = history.iter().find(|(day, _, _)| *day == date).and_then(|(_, solar, _)| *solar)?;
+                                let exported = exports.get(&date).copied()?;
+                                (generation - exported).max(0.0)
+                            }
+                            Metric::SurplusValue => exports.get(&date).copied()?,
+                            _ => return None,
+                        };
+                        Some(amount_wh / 1000.0 * price)
+                    }).collect();
+                    let samples: [Option<f64>; 7] = samples.try_into().unwrap_or([None; 7]);
+                    let current = samples[6];
+                    return Series { metric, samples: samples.to_vec(), current, estimated: true };
+                }
                 let daily_metric = match metric {
                     Metric::SolarEnergy => DailyMetric::Solar,
                     Metric::HomeEnergy => DailyMetric::Home,
