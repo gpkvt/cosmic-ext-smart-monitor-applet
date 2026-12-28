@@ -8,6 +8,7 @@
 | **Philips Hue Bridge** | Lampensteuerung; kompatible Sensorwerte zu Temperatur, Helligkeit und Bewegung | Lokale CLIP-v2-API |
 | **Blink** | Zuletzt gemeldete Kamera-/Türklingeltemperatur, Batterie und Bewegungserkennungskonfiguration sofern verfügbar; kein Video oder Schalten | Inoffizielle Blink-Cloud-HTTPS-API, OAuth/2FA |
 | **Netatmo Wetterstationen** | Nur Lesezugriff auf Stations-, Modul- und Sensorwerte; keine Stromdaten | Netatmo-Cloud-HTTPS-API, OAuth `read_station` |
+| **Generisches HTTP(S)-JSON** | Frei zugeordnete Leistungs- und Umgebungswerte eines JSON-Endpunkts | Konfigurierter HTTP(S)-GET-Endpunkt |
 | **OpenWeatherMap** | Wetterbedingungen, Außenluft-Schadstoffwerte und Luftqualitätsindex von 1–5 sowie Vorhersage | Internet-API-Schlüssel |
 
 Die tatsächlichen Messwerte hängen von Gerät, Firmware und API ab. Hue-Szenen, Dimmen, Räume und Gruppen werden nicht implementiert. Netatmo unterstützt Wetterstationen und deren Module, nicht Thermostate, Kameras oder andere Netatmo-Produktfamilien.
