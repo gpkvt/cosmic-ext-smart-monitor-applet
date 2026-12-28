@@ -1234,7 +1234,8 @@ impl FritzSettings {
             .map(|address| address.to_string())
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into());
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
-        contents.push_str(&format!("CLIENT_MODE_ENABLED={}\nCLIENT_MODE_URL={}\n", self.client_mode_enabled, self.client_mode_url));
+        let client_mode_url = crate::remote::normalize_client_url(&self.client_mode_url).unwrap_or_default();
+        contents.push_str(&format!("CLIENT_MODE_ENABLED={}\nCLIENT_MODE_URL={}\n", self.client_mode_enabled && !client_mode_url.is_empty(), client_mode_url));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
         contents.push_str(&format!("GENERIC_HTTP_DEVICES={}\n", serde_json::to_string(&self.generic_http_devices).unwrap_or_default()));
         contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_POWER_ENTITY={}\nHOME_ASSISTANT_TEMPERATURE_ENTITY={}\nHOME_ASSISTANT_HUMIDITY_ENTITY={}\nHOME_ASSISTANT_CO2_ENTITY={}\nHOME_ASSISTANT_PRESSURE_ENTITY={}\nHOME_ASSISTANT_NOISE_ENTITY={}\nHOME_ASSISTANT_ILLUMINANCE_ENTITY={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, self.home_assistant_power_entity, self.home_assistant_temperature_entity, self.home_assistant_humidity_entity, self.home_assistant_co2_entity, self.home_assistant_pressure_entity, self.home_assistant_noise_entity, self.home_assistant_illuminance_entity));
