@@ -733,3 +733,6 @@ generic-http-illuminance = Illuminance (lx)
 generic-http-security-note = HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally.
 
 fritz-tasmota-kasa-http-refresh = FRITZ! / Tasmota / Kasa / HTTP
+generic-http-test-mapping = Test JSON mapping
+generic-http-test-success = Mapping test succeeded
+generic-http-test-failed = Mapping test failed
