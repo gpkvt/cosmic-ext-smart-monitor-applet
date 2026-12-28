@@ -1575,7 +1575,7 @@ impl AppModel {
                 self.settings_status = None;
             }
             Message::SetupNext => {
-                self.setup_step = self.setup_step.saturating_add(1).min(4);
+                self.setup_step = self.setup_step.saturating_add(1).min(12);
                 // Device discovery is started explicitly from Settings → Devices.
             }
             Message::SetupBack => {
