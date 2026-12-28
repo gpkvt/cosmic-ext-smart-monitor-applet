@@ -13,7 +13,7 @@ use mdns_sd::{ServiceDaemon, ServiceEvent};
 use reqwest::Client;
 use serde_json::{Value, json};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HueLight {
     pub id: String,
     pub name: String,
@@ -26,7 +26,7 @@ pub struct HueLight {
 }
 
 /// Measurements and motion-service state published by Hue sensors.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HueSensor {
     /// Stable physical Hue device resource ID (not a power meter AIN).
     pub id: String,

@@ -73,6 +73,9 @@ pub struct AppModel {
     flow_animation_frame: u8,
     popup_max_height: Option<f32>,
     readings: Vec<FritzReading>,
+    remote_client_url: Option<String>,
+    remote_loading: bool,
+    remote_next_refresh_at: Option<Instant>,
     hue_lights: Vec<HueLight>,
     hue_sensors: Vec<HueSensor>,
     hue_sensor_warning: Option<String>,
@@ -205,6 +208,7 @@ pub enum Message {
     PanelCacheSaved,
 
     StartupReadings(Vec<crate::fritz::FritzReading>),
+    RemoteSnapshotLoaded(Result<crate::remote::Snapshot, String>),
     Updated(Box<Result<FritzFetchResult, String>>),
     SetDevicePower(String, bool),
     PowerCommandFinished(String, bool, Result<(), String>),
@@ -1024,6 +1028,7 @@ impl cosmic::Application for AppModel {
         _flags: Self::Flags,
     ) -> (Self, Task<cosmic::Action<Self::Message>>) {
         let mut settings = FritzSettings::load().unwrap_or_default();
+        let remote_url = crate::remote::client_url().map(str::to_owned);
         let mut auto_blur = core.auto_blur();
         if settings.popup_blur == 0 {
             auto_blur.remove(cosmic::core::Auto::Popup);
@@ -1031,7 +1036,7 @@ impl cosmic::Application for AppModel {
             auto_blur.insert(cosmic::core::Auto::Popup);
         }
         core.set_auto_blur(auto_blur);
-        let setup_assistant = !settings.setup_completed;
+        let setup_assistant = !settings.setup_completed && remote_url.is_none();
         if setup_assistant && settings.url.trim().is_empty() {
             settings.url = "http://fritz.box".into();
         }
@@ -1047,33 +1052,39 @@ impl cosmic::Application for AppModel {
         // before showing devices restored from the user's settings.
         let saved_devices_loaded = !settings.known_devices.is_empty();
         let daily_energy_retention_preview = settings.daily_energy_retention_minutes;
-        let restore_forecast = settings.weather_forecast_expanded
+        let restore_forecast = remote_url.is_none() && settings.weather_forecast_expanded
             && settings.weather_enabled
             && !settings.weather_location.trim().is_empty();
         let forecast_location = settings.weather_location.clone();
         // Device discovery is intentionally user-initiated from Settings → Devices.
         // The saved inventory is restored synchronously above; startup only fetches
         // readings for the already configured selection.
-        let mut tasks = vec![Task::run(cosmic::iced::stream::channel(8, |mut output: futures::channel::mpsc::Sender<Message>| async move {
-            let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-            let fetch = crate::fritz::fetch_fritz_progressive(move |readings| {
-                if !readings.is_empty() { let _ = sender.send(readings.to_vec()); }
-            });
-            tokio::pin!(fetch);
-            loop {
-                tokio::select! {
-                    biased;
-                    Some(readings) = receiver.recv() => {
-                        if output.send(Message::StartupReadings(readings)).await.is_err() { return; }
-                    }
-                    result = &mut fetch => {
-                        let _ = output.send(Message::Updated(Box::new(result))).await;
-                        break;
+        let mut tasks = if let Some(url) = remote_url.clone() {
+            vec![Task::perform(crate::remote::fetch_snapshot(url), |result| {
+                cosmic::Action::App(Message::RemoteSnapshotLoaded(result))
+            })]
+        } else {
+            vec![Task::run(cosmic::iced::stream::channel(8, |mut output: futures::channel::mpsc::Sender<Message>| async move {
+                let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+                let fetch = crate::fritz::fetch_fritz_progressive(move |readings| {
+                    if !readings.is_empty() { let _ = sender.send(readings.to_vec()); }
+                });
+                tokio::pin!(fetch);
+                loop {
+                    tokio::select! {
+                        biased;
+                        Some(readings) = receiver.recv() => {
+                            if output.send(Message::StartupReadings(readings)).await.is_err() { return; }
+                        }
+                        result = &mut fetch => {
+                            let _ = output.send(Message::Updated(Box::new(result))).await;
+                            break;
+                        }
                     }
                 }
-            }
-        }), cosmic::Action::App)];
-        if !setup_assistant {
+            }), cosmic::Action::App)]
+        };
+        if !setup_assistant && remote_url.is_none() {
             tasks.push(Task::perform(async {
                 tokio::task::spawn_blocking(panel_cache::Snapshot::load).await.ok().flatten().map(Box::new)
             }, |snapshot| cosmic::Action::App(Message::StartupPanelCacheLoaded(snapshot))));
@@ -1085,7 +1096,7 @@ impl cosmic::Application for AppModel {
             hue_configured
         ));
         let hue_auto_discover = settings.hue_bridge_ip.trim().is_empty();
-        if hue_auto_discover {
+        if remote_url.is_none() && hue_auto_discover {
             tasks.push(Task::perform(crate::hue::discover_bridges(), |result| {
                 cosmic::Action::App(Message::HueBridgesDiscovered(result))
             }));
@@ -1094,12 +1105,12 @@ impl cosmic::Application for AppModel {
             || panel_layout::panel_item_is_enabled(&settings, "temperature")
                 && (settings.panel_average_temperature || settings.panel_temperature_device.is_empty() || settings.panel_temperature_device.starts_with("BLINK"))
             || !settings.notifications_muted && settings.temperature_alerts.keys().any(|id| id.provider == crate::device::Provider::Blink));
-        if blink_needed {
+        if remote_url.is_none() && blink_needed {
             tasks.push(Task::perform(crate::blink::fetch_cameras(settings.blink_refresh_interval_minutes, false),
                 |result| cosmic::Action::App(Message::BlinkLoaded(0, result))));
         }
         let netatmo_configured = crate::monitoring::netatmo_configured(&settings);
-        if netatmo_configured {
+        if remote_url.is_none() && netatmo_configured {
             tasks.push(Task::perform(
                 crate::netatmo::fetch_stations(
                     settings.netatmo_client_id.clone(),
@@ -1110,7 +1121,7 @@ impl cosmic::Application for AppModel {
                 |result| cosmic::Action::App(Message::NetatmoLoaded(0, result)),
             ));
         }
-        if hue_configured {
+        if remote_url.is_none() && hue_configured {
             tasks.push(Task::perform(
                 crate::hue::fetch_snapshot(
                     settings.hue_bridge_ip.clone(),
@@ -1120,7 +1131,7 @@ impl cosmic::Application for AppModel {
                 |result| cosmic::Action::App(Message::HueSnapshotLoaded(result)),
             ));
         }
-        if restore_forecast {
+        if remote_url.is_none() && restore_forecast {
             tasks.push(Task::perform(
                 fetch_weather_forecast(forecast_location, 7),
                 |result| cosmic::Action::App(Message::WeatherForecastUpdated(7, result)),
@@ -1129,14 +1140,14 @@ impl cosmic::Application for AppModel {
         (
             Self {
                 core,
-                startup_pending: !setup_assistant,
-                startup_started_at: (!setup_assistant).then(Instant::now),
-                startup_power_pending: !setup_assistant,
-                hue_loading: hue_configured,
-                blink_loading: blink_needed,
-                blink_next_refresh_at: (settings.blink_enabled && !blink_needed).then(Instant::now),
-                netatmo_loading: netatmo_configured,
-                hue_discovering: hue_auto_discover,
+                startup_pending: !setup_assistant && remote_url.is_none(),
+                startup_started_at: (!setup_assistant && remote_url.is_none()).then(Instant::now),
+                startup_power_pending: !setup_assistant && remote_url.is_none(),
+                hue_loading: remote_url.is_none() && hue_configured,
+                blink_loading: remote_url.is_none() && blink_needed,
+                blink_next_refresh_at: (remote_url.is_none() && settings.blink_enabled && !blink_needed).then(Instant::now),
+                netatmo_loading: remote_url.is_none() && netatmo_configured,
+                hue_discovering: remote_url.is_none() && hue_auto_discover,
                 devices_loaded: saved_devices_loaded,
                 devices_loading: false,
                 energy_cache_context: Some(EnergyCacheContext::from(&settings)),
@@ -1150,7 +1161,10 @@ impl cosmic::Application for AppModel {
                 daily_energy_retention_preview,
                 weather_forecast_days: restore_forecast.then_some(7),
                 weather_forecast_loading: restore_forecast,
-                refresh_started_at: Some(Instant::now()),
+                refresh_started_at: remote_url.is_none().then(Instant::now),
+                remote_client_url: remote_url.clone(),
+                remote_loading: remote_url.is_some(),
+                remote_next_refresh_at: remote_url.as_ref().map(|_| Instant::now() + Duration::from_secs(10)),
                 ..Default::default()
             },
             Task::batch(tasks),
@@ -1238,7 +1252,7 @@ impl cosmic::Application for AppModel {
 
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
         let refresh_live = matches!(&message,
-            Message::StartupReadings(_) | Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
+            Message::StartupReadings(_) | Message::RemoteSnapshotLoaded(_) | Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
             | Message::HueSnapshotLoaded(_) | Message::HueGroupSwitchFinished(..) | Message::HueSceneCycleFinished(..) | Message::NetatmoLoaded(..)
             | Message::BlinkLoaded(..) | Message::BlinkEnabledChanged(_) | Message::ToggleBlinkVisible(..)
             | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_)
@@ -1269,8 +1283,9 @@ impl cosmic::Application for AppModel {
                 retention_task = Some(self.handle_message(Message::CommitDailyEnergyRetention));
             }
         }
-        let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok());
-        let source_update = matches!(&message, Message::StartupReadings(_) | Message::Updated(_) | Message::HueSnapshotLoaded(_)
+        let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok())
+            || matches!(&message, Message::RemoteSnapshotLoaded(Ok(_)));
+        let source_update = matches!(&message, Message::StartupReadings(_) | Message::RemoteSnapshotLoaded(_) | Message::Updated(_) | Message::HueSnapshotLoaded(_)
             | Message::NetatmoLoaded(..) | Message::BlinkLoaded(..));
         let fresh_source = fresh_power
             || matches!(&message, Message::HueSnapshotLoaded(Ok(_)))

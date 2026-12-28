@@ -92,6 +92,7 @@ Verbinden Sie vorhandene Geräte und Dienste. Jede Integration lässt sich unabh
 - Optional einen systemd-Benutzerdienst für den unbeaufsichtigten Betrieb installieren.
 - Gespeicherte Messwerte über einen Prometheus-`/metrics`-Endpunkt für externe Dashboards und Überwachung bereitstellen.
 - Dieselben Integrationen und Einstellungen im Desktop- und Headless-Modus verwenden.
+- Mehrere Desktop-Applets im schreibgeschützten Client-Modus mit einer Headless-Instanz verbinden und deren zwischengespeicherte Messwerte gemeinsam nutzen, statt dieselben Geräte mehrfach abzufragen.
 
 Der Exporter liest zwischengespeicherte Messwerte; ein Scrape löst keine neuen Geräteabfragen aus. Er ist standardmäßig deaktiviert und bindet nur an localhost, sofern keine andere Adresse konfiguriert wird.
 

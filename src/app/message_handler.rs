@@ -244,6 +244,17 @@ impl AppModel {
     }
 
     fn handle_message_inner(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
+        if self.remote_client_url.is_some() && matches!(&message,
+            Message::SetDevicePower(..) | Message::SetHueLightPower(..) | Message::LightOff(..)
+            | Message::ApplyLightBrightness | Message::ApplyLightColor | Message::SetGroupLightsPower(..)
+            | Message::CycleGroupLightScene(..) | Message::SetHueMotionEnabled(..)
+            | Message::DiscoverDevices | Message::DiscoverTasmota | Message::DiscoverHueBridges
+            | Message::PairHueBridge | Message::RefreshHueLights | Message::RefreshBlink
+            | Message::RefreshNetatmo | Message::TestGenericHttpDevice(..) | Message::TestHomeAssistant
+            | Message::TestMqttConnection | Message::ToggleWeatherForecast | Message::FetchForecastFromDiagnostics
+        ) {
+            return Task::none();
+        }
         if crate::diagnostics::enabled() {
             APPLET_UPDATE_COUNT.fetch_add(1, Ordering::Relaxed);
         }
@@ -321,6 +332,14 @@ impl AppModel {
                 }
             }
             Message::Refresh => {
+                if let Some(url) = self.remote_client_url.clone() {
+                    if self.remote_loading { return Task::none(); }
+                    self.remote_loading = true;
+                    self.remote_next_refresh_at = None;
+                    return Task::perform(crate::remote::fetch_snapshot(url), |result| {
+                        cosmic::Action::App(Message::RemoteSnapshotLoaded(result))
+                    });
+                }
                 // Explicit reload bypasses deadlines, but never duplicates in-flight requests.
                 let mut tasks = Vec::new();
                 if self.settings.blink_enabled && !self.blink_loading { tasks.push(self.blink_refresh_task(true)); }
@@ -472,6 +491,16 @@ impl AppModel {
                 {
                     self.persist_settings();
                 }
+                if let Some(url) = self.remote_client_url.clone() {
+                    if !self.remote_loading && self.remote_next_refresh_at.is_some_and(|deadline| now >= deadline) {
+                        self.remote_loading = true;
+                        self.remote_next_refresh_at = None;
+                        return Task::perform(crate::remote::fetch_snapshot(url), |result| {
+                            cosmic::Action::App(Message::RemoteSnapshotLoaded(result))
+                        });
+                    }
+                    return Task::none();
+                }
                 if self.popup.is_some() && self.settings.weather_enabled && self.settings.weather_forecast_expanded
                     && !self.weather_forecast_loading && self.forecast_next_refresh_at.is_some_and(|at| now >= at)
                     && !self.settings.weather_location.trim().is_empty()
@@ -566,6 +595,7 @@ impl AppModel {
                 }
             }
             Message::SetDevicePower(ain, on) => {
+                if self.remote_client_url.is_some() { return Task::none(); }
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
                 if key.is_empty() || self.tasmota_discovering || self.pending_power_targets.contains_key(&key) {
                     return Task::none();
@@ -618,6 +648,48 @@ impl AppModel {
             Message::StartupReadings(readings) => {
                 if self.startup_power_pending {
                     self.readings.extend(readings.into_iter().filter(|reading| self.settings.ains.contains(&reading.ain)));
+                }
+            }
+            Message::RemoteSnapshotLoaded(result) => {
+                self.remote_loading = false;
+                self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(10));
+                match result {
+                    Ok(snapshot) => {
+                        let snapshot_stale = chrono::Utc::now().timestamp().saturating_sub(snapshot.timestamp) > 60;
+                        self.settings.ains = snapshot.ains;
+                        self.settings.known_devices = snapshot.known_devices;
+                        self.settings.input_ains = snapshot.input_ains.iter()
+                            .map(|id| crate::device::DeviceId::parse(id))
+                            .collect();
+                        self.settings.weather_enabled = snapshot.weather_enabled;
+                        self.settings.blink_enabled = snapshot.blink_enabled;
+                        self.settings.weather_temperature_ain = snapshot.weather_temperature_ain;
+                        self.settings.outdoor_temperature_devices = snapshot.outdoor_temperature_devices;
+                        self.readings = snapshot.devices;
+                        self.hue_lights = snapshot.hue_lights;
+                        self.hue_sensors = snapshot.hue_sensors;
+                        self.blink_cameras = snapshot.blink_cameras;
+                        self.blink_up = snapshot.blink_up;
+                        self.netatmo_sensors = snapshot.netatmo_sensors;
+                        self.weather = snapshot.weather;
+                        self.internet_bandwidth = snapshot.bandwidth;
+                        self.fritzbox_system_info = snapshot.router;
+                        self.error = (snapshot.fritz_error || snapshot_stale).then(|| {
+                            if snapshot_stale { "Headless snapshot is stale".into() }
+                            else { "Headless source reports a device integration error".into() }
+                        });
+                        self.hue_error = snapshot.hue_error.then(|| "Headless source reports a Hue integration error".into());
+                        self.netatmo_error = snapshot.netatmo_error.then(|| "Headless source reports a Netatmo integration error".into());
+                        self.weather_error = snapshot.weather_error.then(|| "Headless source reports a weather integration error".into());
+                        self.startup_pending = false;
+                        self.startup_power_pending = false;
+                        self.refresh_started_at = None;
+                        self.devices_loaded = true;
+                    }
+                    Err(error) => {
+                        self.error = Some(format!("Headless client: {error}"));
+                        crate::diagnostics::warn(format!("Headless client refresh failed: {error}"));
+                    }
                 }
             }
             Message::Updated(result) => {

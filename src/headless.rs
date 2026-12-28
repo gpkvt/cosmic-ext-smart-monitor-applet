@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Applet,
+    Client { url: String },
     Headless { listen: Option<String> },
     ConfigureHeadless,
     Help,
@@ -22,6 +23,7 @@ COSMIC SmartEnergy Monitor
 
 Usage:
   cosmic-smartenergy-monitor                       Run the COSMIC panel applet
+  cosmic-smartenergy-monitor --client URL          Use a headless monitor as the data source
   cosmic-smartenergy-monitor --headless            Run without the desktop UI
   cosmic-smartenergy-monitor --headless --listen IP:PORT
                                            Enable the metrics endpoint at IP:PORT
@@ -36,11 +38,27 @@ configuration. --headless alone requires the Prometheus exporter to be enabled
 in Settings. --listen overrides the saved endpoint and enables it for this run.
 The endpoint has no authentication or TLS: use loopback or a trusted LAN only.
 Do not start the applet and headless exporter on the same listening port.
+Client mode is read-only and polls the headless /snapshot endpoint every 10 seconds.
 ";
 
 pub fn parse_command_line(args: &[String]) -> Result<Command, String> {
     if args.is_empty() {
         return Ok(Command::Applet);
+    }
+    if args.len() == 2 && args[0] == "--client" {
+        let parsed = reqwest::Url::parse(&args[1])
+            .map_err(|_| "Invalid client URL; use http://HOST:PORT or https://HOST:PORT")?;
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+            || parsed.path() != "/"
+        {
+            return Err("Invalid client URL; use an HTTP(S) base URL without credentials, query or fragment".into());
+        }
+        return Ok(Command::Client { url: args[1].trim_end_matches('/').to_owned() });
     }
     if args.len() == 1 {
         match args[0].as_str() {
@@ -145,6 +163,33 @@ fn publish(state: &Shared, settings: &FritzSettings, address: &str) {
             weather_error: state.weather_error,
         }),
     );
+    let snapshot = crate::remote::Snapshot {
+        timestamp: chrono::Utc::now().timestamp(),
+        devices: state.devices.clone(),
+        known_devices: settings.known_devices.clone(),
+        ains: settings.ains.clone(),
+        input_ains: settings.input_ains.iter().map(|id| id.as_str().to_owned()).collect(),
+        hue_lights: state.hue_lights.clone(),
+        hue_sensors: state.hue_sensors.clone(),
+        blink_cameras: state.blink_cameras.clone(),
+        blink_up: state.blink_up,
+        netatmo_sensors: state.netatmo_sensors.clone(),
+        weather: state.weather.clone(),
+        weather_enabled: settings.weather_enabled,
+        blink_enabled: settings.blink_enabled,
+        weather_temperature_ain: settings.weather_temperature_ain.clone(),
+        outdoor_temperature_devices: settings.outdoor_temperature_devices.clone(),
+        bandwidth: state.bandwidth.clone(),
+        router: state.router.clone(),
+        fritz_error: state.fritz_error,
+        hue_error: state.hue_error,
+        netatmo_error: state.netatmo_error,
+        weather_error: state.weather_error,
+    };
+    match serde_json::to_string(&snapshot) {
+        Ok(payload) => crate::prometheus::publish_snapshot(true, address, payload),
+        Err(error) => crate::diagnostics::warn(format!("Could not encode headless client snapshot: {error}")),
+    }
 }
 
 fn apply(

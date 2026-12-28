@@ -14,7 +14,7 @@ use std::{
 const MAX_JSON: usize = 2 * 1024 * 1024;
 const TOKEN_URL: &str = "https://api.oauth.blink.com/oauth/token";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct BlinkCamera {
     pub id: String,
     pub name: String,

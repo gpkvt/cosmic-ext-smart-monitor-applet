@@ -2,7 +2,7 @@ use reqwest::Client;
 
 use std::time::Duration;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WeatherData {
     pub icon_code: String,
     pub description: String,
@@ -23,7 +23,7 @@ pub struct WeatherData {
 
 /// Ambient air pollutants supplied by OpenWeatherMap's Air Pollution API.
 /// AQI is the provider's 1–5 scale; concentrations are in µg/m³, never ppm.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AirPollutionData {
     pub aqi: u8,
     pub pm2_5: Option<f64>,

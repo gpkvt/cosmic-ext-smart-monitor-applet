@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added a read-only client mode that consumes cached device, sensor and weather snapshots from a headless instance, avoiding duplicate integration polling across machines. The headless endpoint serves `/snapshot` alongside Prometheus metrics.
+
+## v0.40.0
+
+- Added a read-only client mode that consumes cached device, sensor and weather snapshots from a headless instance, avoiding duplicate integration polling across machines. The headless endpoint serves `/snapshot` alongside Prometheus metrics.
+
+
 - Expanded the English and German Features pages to document the implemented energy, dashboard, device, sensor, weather, integration, notification and headless monitoring capabilities.
 
 - Updated the English and German compatibility pages to include Home Assistant, MQTT and multiple generic HTTP(S) JSON devices, with their supported measurements, connection types and headless availability.
