@@ -291,7 +291,13 @@ pub(super) fn daily_energy_history_section(
                         .align_x(cosmic::iced::Alignment::End),
                 );
             }
-            rows = rows.push(widget::button(row).on_press(Message::SelectDailyEnergyDate(date)));
+            rows = rows.push(
+                widget::button::custom(row)
+                    .on_press(Message::SelectDailyEnergyDate(date))
+                    .width(cosmic::iced::Length::Fill)
+                    .padding([3, 0])
+                    .class(cosmic::theme::Button::Text),
+            );
             if selected_date == Some(date) {
                 let mut detail_rows = widget::Column::new().spacing(2)
                     .padding([2, 8])
