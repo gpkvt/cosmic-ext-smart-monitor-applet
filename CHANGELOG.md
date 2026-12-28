@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enabled stacking for bar and area graphs with any two or more selected measurements that share compatible units; retained complementary-measurement restrictions for pie and donut charts.
+
 - Fixed a missing histogram graph description match arm that prevented release builds from compiling.
 
 - Enabled stacked area and bar graphs for combined solar generation and grid-import energy, alongside existing complementary power-flow combinations.

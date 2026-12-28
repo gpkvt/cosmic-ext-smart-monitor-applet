@@ -42,14 +42,7 @@ impl Editor {
                 if kind.ranking() && !ranking_metrics().contains(&self.config.metrics[0]) { self.config.metrics = vec![Metric::Power]; }
                 if !kind.ranking() && matches!(self.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) && self.config.metrics[0] == Metric::Power { self.config.metrics = vec![Metric::Temperature]; }
             },
-            Edit::Stacked(value) => {
-                if value {
-                    if let Some(partner) = self.config.metrics.first().and_then(|metric| metric.stacking_partner()) {
-                        if !self.config.metrics.contains(&partner) { self.config.metrics.push(partner); }
-                    }
-                }
-                self.config.stacked = value;
-            },
+            Edit::Stacked(value) => self.config.stacked = value,
             Edit::Range(value) => self.config.long_range = value,
             Edit::RankingLimit(value) => {
                 if value.is_empty() { self.config.ranking_limit = 0; }
@@ -350,7 +343,7 @@ fn share_legend(entries: impl IntoIterator<Item = (String, String)>, large: bool
 
 fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
     let values = data.series.iter().map(|s| s.current.filter(|v| v.is_finite() && *v >= 0.0)).collect::<Option<Vec<_>>>();
-    let Some(values) = values.filter(|v| Metric::stackable(&config.metrics) && v.iter().sum::<f64>().is_finite() && v.iter().sum::<f64>() > 0.0) else {
+    let Some(values) = values.filter(|v| Metric::shareable(&config.metrics) && v.iter().sum::<f64>().is_finite() && v.iter().sum::<f64>() > 0.0) else {
         return widget::text::caption(crate::i18n::tr(language, "Select complementary measurements with available nonnegative values.")).into();
     };
     let total: f64 = values.iter().sum();
@@ -885,8 +878,7 @@ impl AppModel {
             controls = controls.push(widget::checkbox(config.metrics.contains(&metric)).label(tr(metric.label()))
                 .on_toggle(move |checked| Message::EditDeviceGraph(Edit::Value(metric, checked))));
         }
-        if matches!(config.kind, Kind::Bar | Kind::Area)
-            && primary.stacking_partner().is_some_and(|partner| metrics.contains(&partner)) {
+        if matches!(config.kind, Kind::Bar | Kind::Area) && config.metrics.len() > 1 {
             controls = controls.push(widget::checkbox(config.stacked).label(tr("device-graph-stack"))
                 .on_toggle(|checked| Message::EditDeviceGraph(Edit::Stacked(checked))));
         }
