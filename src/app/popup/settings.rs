@@ -328,6 +328,7 @@ impl AppModel {
                 ("Interface", vec![("Language", "language")]),
                 ("Display & updates", vec![("Panel", "panel"), ("Automatic refresh", "refresh"), ("Notifications", "notifications")]),
                 ("Data sources", vec![("Connection", "connection"), ("Devices", "device"), ("Device relationships", "relationships"), ("Weather", "weather")]),
+                ("Financial", vec![("Energy costs", "energy-costs")]),
                 ("Layout", vec![("Menu order", "menu-order"), ("Groups / Rooms", "temperatures")]),
                 ("Support", vec![("Diagnostics", "diagnostics")]),
             ] {
@@ -359,6 +360,20 @@ impl AppModel {
                     .control(widget::dropdown::dropdown(language_labels, selected_language,
                         move |index| Message::LanguageChanged(language_options[index].1.to_string())))
             ));
+        }
+        if self.settings.settings_section == "energy-costs" {
+            let tr = |key| crate::i18n::tr(&self.settings.language, key);
+            content = content.push(widget::settings::section().title(tr("Energy costs"))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Electricity price per kWh")))
+                    .push(widget::text_input("0.30", &self.settings.energy_price_per_kwh)
+                        .on_input(Message::EnergyPricePerKwhChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Currency symbol")))
+                    .push(widget::text_input("€", &self.settings.energy_currency)
+                        .on_input(Message::EnergyCurrencyChanged)))
+                .add(widget::text::caption(tr("Set a flat price per kWh to estimate the cost of imported grid energy. Leave the price empty to disable calculations.")))
+                .add(widget::text::caption(tr("Costs use measured grid import only; taxes, fixed fees and export compensation are not included."))));
         }
         if self.settings.settings_section == "panel" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
