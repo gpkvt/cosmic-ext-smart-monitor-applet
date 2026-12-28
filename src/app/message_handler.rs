@@ -251,7 +251,7 @@ impl AppModel {
             | Message::DiscoverDevices | Message::DiscoverTasmota | Message::DiscoverHueBridges
             | Message::PairHueBridge | Message::RefreshHueLights | Message::RefreshBlink
             | Message::RefreshNetatmo | Message::TestGenericHttpDevice(..) | Message::TestHomeAssistant
-            | Message::TestMqttConnection
+            | Message::TestMqttConnection | Message::ToggleWeatherForecast | Message::FetchForecastFromDiagnostics
         ) {
             return Task::none();
         }
@@ -661,6 +661,9 @@ impl AppModel {
                             .map(|id| crate::device::DeviceId::parse(id))
                             .collect();
                         self.settings.weather_enabled = snapshot.weather_enabled;
+                        self.settings.blink_enabled = snapshot.blink_enabled;
+                        self.settings.weather_temperature_ain = snapshot.weather_temperature_ain;
+                        self.settings.outdoor_temperature_devices = snapshot.outdoor_temperature_devices;
                         self.readings = snapshot.devices;
                         self.hue_lights = snapshot.hue_lights;
                         self.hue_sensors = snapshot.hue_sensors;
