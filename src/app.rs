@@ -62,6 +62,7 @@ pub struct AppModel {
     core: cosmic::Core,
     popup: Option<Id>,
     daily_graph: Option<daily_graphs::DailyGraph>,
+    selected_daily_energy_date: Option<chrono::NaiveDate>,
     graph_position_press: Option<(Option<String>, crate::fritz::GraphItem, bool, Instant)>,
     device_graph_editor: Option<device_graphs::Editor>,
     scroll_to_new_graph: bool,
@@ -183,6 +184,7 @@ pub enum LightTarget { Room(String), Light(String) }
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
+    SelectDailyEnergyDate(chrono::NaiveDate),
     OpenWeatherImageSource(u8),
     WeatherImageSourceOpened(Result<(), String>),
     SliderHovered(SliderTarget),
