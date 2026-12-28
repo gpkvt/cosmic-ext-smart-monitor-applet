@@ -779,6 +779,4 @@ mqtt-connected = Mit MQTT-Broker verbunden
 
 generic-http-devices-description = Beliebig viele schreibgeschützte HTTP(S)-JSON-Sensoren konfigurieren. Jedes Gerät hat eigene JSON-Pointer-Zuordnungen.
 generic-http-add-device = HTTP-Gerät hinzufügen
-generic-http-device = HTTP-Gerät
-generic-http-enabled = Aktiviert
-generic-http-remove-device = Gerät entfernen
+generic-http-device = HTTP-Gerätgeneric-http-remove-device = Gerät entfernen
