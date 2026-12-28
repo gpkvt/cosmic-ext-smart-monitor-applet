@@ -468,6 +468,9 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
             Metric::SolarShare => "Solar generation as a percentage of the sum of generation and monitored consumption. This is not the percentage of consumption covered by solar.",
             Metric::SelfConsumption => "Percentage of generated solar energy used at home instead of exported. A value of 100% means all generated solar energy was used at home.",
             Metric::Independence => "Percentage of monitored household energy consumption covered by simultaneous solar generation. A value of 100% means the monitored consumption was fully covered by solar.",
+            Metric::GridCost => "Estimated electricity cost of recorded grid imports at the configured flat price per kWh.",
+            Metric::SolarSavings => "Estimated value of solar energy consumed at home, using the configured grid electricity price as an avoided-cost estimate.",
+            Metric::SurplusValue => "Estimated value of solar surplus not consumed at home. This is not necessarily lost revenue: surplus may be exported, curtailed or compensated.",
             Metric::HomePower => "Total instantaneous power of monitored household devices in watts (W), before deducting solar generation. Unmonitored devices are not included.",
             Metric::SolarPower => "Instantaneous generation of configured solar input devices in watts (W), including power used at home and surplus.",
             Metric::GridImportPower => "Estimated instantaneous grid import in watts (W): monitored consumption minus solar generation, with a minimum of zero. This is not a direct utility-meter reading.",
@@ -613,7 +616,7 @@ impl AppModel {
         if id == device_graph::DAILY_KEY {
             let mut metrics = vec![Metric::HomeEnergy];
             if crate::energy::has_input_device(&self.settings) {
-                metrics.extend([Metric::SolarEnergy, Metric::GridEnergy, Metric::SolarShare, Metric::SelfConsumption, Metric::Independence]);
+                metrics.extend([Metric::SolarEnergy, Metric::GridEnergy, Metric::SolarShare, Metric::SelfConsumption, Metric::Independence, Metric::GridCost, Metric::SolarSavings, Metric::SurplusValue]);
             }
             return metrics;
         }
