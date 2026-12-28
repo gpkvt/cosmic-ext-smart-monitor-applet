@@ -481,7 +481,7 @@ pub fn run() -> Result<(), String> {
     }
     println!("\nReview:");
     println!(
-        "  Saved FRITZ!/Tasmota/Kasa device selection: {}",
+        "  Selected devices (including Home Assistant): {}",
         settings.ains.len()
     );
     println!(
