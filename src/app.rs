@@ -389,8 +389,12 @@ pub enum Message {
     MoveGraph(Option<String>, crate::fritz::GraphItem, bool),
     GraphPositionPressed(Option<String>, crate::fritz::GraphItem, bool),
     GraphPositionReleased(Option<String>, crate::fritz::GraphItem, bool, bool, bool),
-    MoveMenuElement(&'static str, bool),
-    ToggleMenuElementVisibility(&'static str, bool),
+    AddDashboardRow,
+    RemoveDashboardRow(usize),
+    MoveDashboardRow(usize, bool),
+    AddDashboardItem(usize, &'static str),
+    RemoveDashboardItem(usize, &'static str),
+    MoveDashboardItem(usize, &'static str, bool),
     TogglePanelItemVisibility(&'static str, bool),
     MovePanelItem(&'static str, bool),
 
@@ -565,17 +569,6 @@ fn keep_value_unit_together(value: String) -> String {
         .unwrap_or(value)
 }
 
-/// A collapsed Devices group renders one heading regardless of device count.
-/// Omit dividers that would otherwise separate its hidden device cards.
-fn menu_card_needs_divider(
-    index: usize,
-    key: &str,
-    device_section_started: bool,
-    devices_collapsed: bool,
-) -> bool {
-    index > 0 && !(devices_collapsed && device_section_started && key.starts_with("2-"))
-}
-
 fn format_compact_decimal(value: f64) -> String {
     let formatted = format!("{value:.1}");
     formatted
@@ -589,7 +582,7 @@ fn format_bandwidth(bits_per_second: u64) -> String {
     format!("{} Mb/s", format_compact_decimal(megabits_per_second))
 }
 
-fn menu_element_label(id: &str, has_input: bool) -> &'static str {
+fn dashboard_item_label(id: &str, has_input: bool) -> &'static str {
     match id {
         "summary" => "Live power summary",
         "weather" => "Weather",
@@ -618,7 +611,7 @@ fn settings_section_title(section: &str) -> &'static str {
         "device" => "Devices",
         "temperatures" => "Groups / Rooms",
         "relationships" => "Device relationships",
-        "menu-order" => "Menu order",
+        "menu-order" => "Dashboard layout",
         "notifications" => "Notifications",
         "energy-costs" => "Energy costs",
         "diagnostics" => "Diagnostics",
@@ -758,7 +751,7 @@ impl AppModel {
             || (self.refresh_started_at.is_some() && !self.startup_pending) {
             return Task::none();
         }
-        let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
+        let visible = |key: &str| self.settings.dashboard_rows.iter().flatten().any(|item| item == key);
         // The toolbar's daily summary is available even when energy sections
         // are hidden. Keep its shared daily values current while the popup is open.
         let summary = !self.settings.ains.is_empty();
@@ -1227,7 +1220,7 @@ impl cosmic::Application for AppModel {
             && self.daily_graph.is_none()
             && self.error.is_none()
             && !self.settings.collapsed_menu_sections.contains("summary")
-            && !self.settings.hidden_menu_elements.iter().any(|item| item == "summary")
+            && self.settings.dashboard_rows.iter().flatten().any(|item| item == "summary")
             && self.live.flow.is_some_and(|flow| flow.solar_to_home_w > 0 || flow.grid_import_w > 0
                 || flow.grid_export_w > 0);
         let mut subscriptions = vec![clock];

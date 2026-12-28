@@ -171,7 +171,6 @@ manage-fritz-box-and-tasmota-power-meters-hue-lights-sensors-and-netatmo-weather
 manage-connected-devices = Verbundene Geräte verwalten
 maximum-download-rate = Max. Downloadrate
 maximum-upload-rate = Max. Uploadrate
-menu-order = Menüreihenfolge
 motion = Bewegung
 motion-detected = Bewegung erkannt
 motion-unavailable = Bewegungsstatus nicht verfügbar
@@ -244,7 +243,6 @@ panel-text-size = Panel-Schriftgröße
 password = Passwort
 per-device-switch-state = Schaltzustand je Gerät
 plain-http-tls-is-not-enabled = Einfaches HTTP · TLS ist nicht aktiviert
-popup-element-order = Reihenfolge der Popup-Elemente
 power-consumption = Stromverbrauch
 preferences = Einstellungen
 pressure = Luftdruck
@@ -825,3 +823,10 @@ estimated-solar-savings = Geschätzter Wert des direkt selbst genutzten Solarstr
 estimated-surplus-value = Geschätzter Wert des Solarüberschusses, der nicht im Haushalt verbraucht wurde. Das ist nicht zwangsläufig entgangener Erlös: Überschuss kann eingespeist, abgeregelt oder vergütet werden.
 
 graph-template = Diagrammvorlage
+dashboard-layout = Dashboard-Layout
+arrange-dashboard-items-in-rows-add-remove-and-reorder-items-changes-are-saved-automatically = Ordne Dashboard-Elemente in Zeilen an. Elemente hinzufügen, entfernen und neu anordnen; Änderungen werden automatisch gespeichert.
+row = Zeile
+add-item = Element hinzufügen
+add-row = Zeile hinzufügen
+remove-row = Zeile entfernen
+remove-item = Element entfernen
