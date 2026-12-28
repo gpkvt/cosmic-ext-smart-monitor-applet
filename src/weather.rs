@@ -2,7 +2,7 @@ use reqwest::Client;
 
 use std::time::Duration;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WeatherData {
     pub icon_code: String,
     pub description: String,
