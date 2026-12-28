@@ -779,3 +779,11 @@ mqtt-connected = Connected to MQTT broker
 generic-http-devices-description = Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.
 generic-http-add-device = Add HTTP device
 generic-http-device = HTTP devicegeneric-http-remove-device = Remove device
+
+headless-client = Headless client
+use-a-headless-instance-as-data-source = Use a headless instance as data source
+read-cached-measurements-from-another-cosmic-smartenergy-monitor-instead-of-connecting-to-devices-on-this-computer = Read cached measurements from another COSMIC SmartEnergy Monitor instead of connecting to devices on this computer.
+headless-server-url = Headless server URL
+restart-the-applet-for-client-mode-changes-to-take-effect = Restart the applet for client mode changes to take effect.
+enter-a-valid-http-s-base-url-for-example-http-192-168-1-10-9817 = Enter a valid HTTP(S) base URL, for example http://192.168.1.10:9817.
+client-mode-is-read-only-the-headless-server-must-allow-access-to-its-snapshot-endpoint-use-only-a-trusted-network = Client mode is read-only. The headless server must allow access to its snapshot endpoint; use only a trusted network.
