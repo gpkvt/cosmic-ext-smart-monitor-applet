@@ -1477,6 +1477,7 @@ impl AppModel {
                 self.persist_settings();
             }
             Message::ClientModeUrlChanged(url) => {
+                let was_enabled = self.settings.client_mode_enabled;
                 self.settings.client_mode_url = url;
                 let normalized = crate::remote::normalize_client_url(&self.settings.client_mode_url);
                 if normalized.is_none() {
@@ -1484,7 +1485,7 @@ impl AppModel {
                 }
                 if self.settings.client_mode_url.trim().is_empty() || normalized.is_some() {
                     self.persist_settings();
-                } else if self.settings.client_mode_enabled {
+                } else if was_enabled {
                     self.settings.client_mode_enabled = false;
                     let entered = std::mem::replace(&mut self.settings.client_mode_url, String::new());
                     self.persist_settings();
