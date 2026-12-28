@@ -37,7 +37,7 @@ impl FritzReading {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FritzInternetBandwidth {
     pub download_bits_per_second: u64,
     pub upload_bits_per_second: u64,
