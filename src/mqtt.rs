@@ -194,10 +194,26 @@ impl Cache {
 }
 
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+static READINGS: OnceLock<watch::Sender<Option<FritzReading>>> = OnceLock::new();
 static CONFIG: OnceLock<watch::Sender<Option<Config>>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<Cache> {
     CACHE.get_or_init(|| Mutex::new(Cache::default()))
+}
+
+fn reading_sender() -> &'static watch::Sender<Option<FritzReading>> {
+    READINGS.get_or_init(|| watch::channel(None).0)
+}
+
+pub(crate) fn subscribe() -> watch::Receiver<Option<FritzReading>> {
+    reading_sender().subscribe()
+}
+
+fn publish_stale_state(config: &Config) {
+    let is_stale = cache().lock().ok().is_some_and(|cache| cache.reading(config).is_none());
+    if is_stale && reading_sender().borrow().is_some() {
+        reading_sender().send_replace(None);
+    }
 }
 
 pub(crate) fn configured(settings: &FritzSettings) -> bool {
@@ -208,6 +224,7 @@ pub(crate) fn configured(settings: &FritzSettings) -> bool {
 /// both the applet runtime and the headless Tokio runtime.
 pub(crate) fn configure(settings: &FritzSettings) {
     let config = Config::from(settings);
+    let _ = reading_sender();
     if let Some(sender) = CONFIG.get() {
         if *sender.borrow() != Some(config.clone()) {
             if let Ok(mut cache) = cache().lock() {
@@ -220,6 +237,7 @@ pub(crate) fn configure(settings: &FritzSettings) {
                 cache.illuminance = None;
                 cache.status = "MQTT configuration changed".into();
             }
+            reading_sender().send_replace(None);
             sender.send_replace(Some(config));
         }
         return;
@@ -427,6 +445,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                     break;
                 }
                 _ = keep_alive.tick() => {
+                    publish_stale_state(&config);
                     if writer.write_all(&[0xC0, 0x00]).await.is_err() {
                         set_status("MQTT keep-alive failed");
                         break;
@@ -437,10 +456,12 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                     match packet {
                         Ok((header, body)) if header >> 4 == 3 => {
                             if let Some((topic, payload)) = publish_message(header, &body) {
-                                if let Ok(mut cache) = cache().lock() {
+                                let reading = if let Ok(mut cache) = cache().lock() {
                                     cache.update(&config, &topic, payload);
                                     cache.status = "Connected".into();
-                                }
+                                    cache.reading(&config)
+                                } else { None };
+                                reading_sender().send_replace(reading);
                             }
                         }
                         Ok((header, _)) if header >> 4 == 14 => {}
@@ -459,6 +480,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             continue;
         }
         set_status("MQTT connection lost; reconnecting");
+        publish_stale_state(&config);
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_secs(5)) => {},
             changed = receiver.changed() => if changed.is_err() { return; },
