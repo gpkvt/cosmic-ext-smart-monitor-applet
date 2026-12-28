@@ -427,7 +427,6 @@ fn parse_dashboard_rows(value: &str, legacy_order: &[String], hidden: &[String])
     rows.into_iter().map(|row| row.into_iter()
         .filter(|id| DASHBOARD_ITEM_IDS.contains(&id.as_str()) && assigned.insert(id.clone()))
         .collect::<Vec<_>>())
-        .filter(|row| !row.is_empty())
         .collect()
 }
 
