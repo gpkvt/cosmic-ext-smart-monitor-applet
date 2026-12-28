@@ -15,6 +15,7 @@ mod kasa;
 mod i18n;
 mod netatmo;
 mod monitoring;
+mod mqtt;
 mod prometheus;
 mod refresh_gate;
 mod tasmota;
