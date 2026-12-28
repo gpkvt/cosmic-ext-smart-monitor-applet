@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reworked connection settings headers to match the popup's shared disclosure design, with existing integration enable switches visible even when sections are collapsed.
+
 - Connection sections in settings now start collapsed and behave as an exclusive accordion: opening one closes the others.
 
 - Added persistent desktop settings for headless client mode, including an enable switch and server URL, with HTTP(S) validation and restart guidance.
