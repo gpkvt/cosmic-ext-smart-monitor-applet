@@ -1012,8 +1012,8 @@ impl AppModel {
                     .push(icon_action_button("list-remove-symbolic", tr("Remove row"), Message::RemoveDashboardRow(row_index)));
                 section = section.add(widget::settings::item::builder(format!("{} {}", tr("Row"), row_index + 1)).control(row_controls));
 
-                for (item_index, id) in items.iter().enumerate() {
-                    let Some(&id) = crate::fritz::DASHBOARD_ITEM_IDS.iter().find(|candidate| **candidate == id) else { continue };
+                for id in items {
+                    let Some(id) = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied().find(|candidate| *candidate == id.as_str()) else { continue };
                     let label = crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device));
                     let controls = widget::Row::new()
                         .width(cosmic::iced::Length::Shrink)
@@ -1023,7 +1023,6 @@ impl AppModel {
                         .push(icon_action_button("go-down-symbolic", tr("Move down"), Message::MoveDashboardItem(row_index, id, false)))
                         .push(icon_action_button("list-remove-symbolic", tr("Remove item"), Message::RemoveDashboardItem(row_index, id)));
                     section = section.add(widget::settings::item::builder(label).control(controls));
-                    let _ = item_index;
                 }
 
                 let available: Vec<&'static str> = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied()
