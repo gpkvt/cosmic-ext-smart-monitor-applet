@@ -389,8 +389,6 @@ pub enum Message {
     MoveGraph(Option<String>, crate::fritz::GraphItem, bool),
     GraphPositionPressed(Option<String>, crate::fritz::GraphItem, bool),
     GraphPositionReleased(Option<String>, crate::fritz::GraphItem, bool, bool, bool),
-    MoveMenuElement(&'static str, bool),
-    ToggleMenuElementVisibility(&'static str, bool),
     AddDashboardRow,
     RemoveDashboardRow(usize),
     MoveDashboardRow(usize, bool),
