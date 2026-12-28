@@ -775,3 +775,7 @@ mqtt-security-help = MQTT uses a persistent read-only subscription. mqtts:// ver
 mqtt-test-failed = MQTT connection test failed
 mqtt-auto-client-id = Auto (unique per process)
 mqtt-connected = Connected to MQTT broker
+
+generic-http-devices-description = Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.
+generic-http-add-device = Add HTTP device
+generic-http-device = HTTP devicegeneric-http-remove-device = Remove device

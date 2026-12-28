@@ -776,3 +776,7 @@ mqtt-security-help = MQTT verwendet ein dauerhaftes Nur-Lese-Abonnement. mqtts:/
 mqtt-test-failed = MQTT-Verbindungstest fehlgeschlagen
 mqtt-auto-client-id = Automatisch (pro Prozess eindeutig)
 mqtt-connected = Mit MQTT-Broker verbunden
+
+generic-http-devices-description = Beliebig viele schreibgeschützte HTTP(S)-JSON-Sensoren konfigurieren. Jedes Gerät hat eigene JSON-Pointer-Zuordnungen.
+generic-http-add-device = HTTP-Gerät hinzufügen
+generic-http-device = HTTP-Gerätgeneric-http-remove-device = Gerät entfernen

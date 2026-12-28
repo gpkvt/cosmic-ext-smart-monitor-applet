@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support multiple independently configured HTTP(S) JSON devices, each with its own URL, enable state and JSON Pointer mappings. Existing single-device settings migrate automatically; all devices share desktop and headless monitoring paths.
+
 - Made each connection integration settings section independently collapsible, with collapsed states persisted across restarts.
 
 - Added persistent MQTT QoS 1 sensor subscriptions for power and environmental measurements, including broker authentication, TLS (`mqtts://`), connection testing, reconnect handling, and live headless Prometheus updates.

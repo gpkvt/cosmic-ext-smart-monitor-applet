@@ -3,6 +3,41 @@ use super::{FritzDevice, canonical_device_key, normalize_ain_for_selection};
 use crate::device::DeviceId;
 use std::{collections::{HashMap, HashSet}, env, fs, io::Write};
 
+/// One independently configured read-only HTTP(S) JSON sensor.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GenericHttpDevice {
+    pub id: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub power_path: String,
+    #[serde(default)]
+    pub temperature_path: String,
+    #[serde(default)]
+    pub humidity_path: String,
+    #[serde(default)]
+    pub co2_path: String,
+    #[serde(default)]
+    pub pressure_path: String,
+    #[serde(default)]
+    pub noise_path: String,
+    #[serde(default)]
+    pub illuminance_path: String,
+}
+
+fn default_true() -> bool { true }
+
+impl GenericHttpDevice {
+    pub(crate) fn device_id(&self) -> String {
+        format!("GENERIC:HTTP:{}", self.id.chars().filter(char::is_ascii_alphanumeric).collect::<String>())
+    }
+
+}
+
 /// Stable persisted identifiers for the energy displays within a popup section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -68,16 +103,7 @@ pub struct FritzSettings {
     pub tasmota_username: String,
     pub tasmota_password: String,
     pub kasa_enabled: bool,
-    pub generic_http_enabled: bool,
-    pub generic_http_name: String,
-    pub generic_http_url: String,
-    pub generic_http_power_path: String,
-    pub generic_http_temperature_path: String,
-    pub generic_http_humidity_path: String,
-    pub generic_http_co2_path: String,
-    pub generic_http_pressure_path: String,
-    pub generic_http_noise_path: String,
-    pub generic_http_illuminance_path: String,
+    pub generic_http_devices: Vec<GenericHttpDevice>,
     pub home_assistant_enabled: bool,
     pub home_assistant_url: String,
     pub home_assistant_token: String,
@@ -196,16 +222,7 @@ impl Default for FritzSettings {
             tasmota_username: String::new(),
             tasmota_password: String::new(),
             kasa_enabled: false,
-            generic_http_enabled: false,
-            generic_http_name: "ESP32 sensor".into(),
-            generic_http_url: String::new(),
-            generic_http_power_path: String::new(),
-            generic_http_temperature_path: String::new(),
-            generic_http_humidity_path: String::new(),
-            generic_http_co2_path: String::new(),
-            generic_http_pressure_path: String::new(),
-            generic_http_noise_path: String::new(),
-            generic_http_illuminance_path: String::new(),
+            generic_http_devices: Vec::new(),
             home_assistant_enabled: false,
             home_assistant_url: String::new(),
             home_assistant_token: String::new(),
@@ -708,19 +725,19 @@ impl FritzSettings {
             tasmota_username: get("TASMOTA_USERNAME"),
             tasmota_password: get("TASMOTA_PASSWORD"),
             kasa_enabled: get("KASA_ENABLED").eq_ignore_ascii_case("true"),
-            generic_http_enabled: get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true"),
-            generic_http_name: {
-                let name = get("GENERIC_HTTP_NAME");
-                if name.trim().is_empty() { "ESP32 sensor".into() } else { name }
+            generic_http_devices: {
+                let saved: Vec<GenericHttpDevice> = serde_json::from_str(&get("GENERIC_HTTP_DEVICES")).unwrap_or_default();
+                if values.contains_key("GENERIC_HTTP_DEVICES") { saved } else if get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true") && !get("GENERIC_HTTP_URL").trim().is_empty() {
+                    vec![GenericHttpDevice {
+                        id: "1".into(), enabled: true,
+                        name: { let value = get("GENERIC_HTTP_NAME"); if value.trim().is_empty() { "ESP32 sensor".into() } else { value } },
+                        url: get("GENERIC_HTTP_URL"), power_path: get("GENERIC_HTTP_POWER_PATH"),
+                        temperature_path: get("GENERIC_HTTP_TEMPERATURE_PATH"), humidity_path: get("GENERIC_HTTP_HUMIDITY_PATH"),
+                        co2_path: get("GENERIC_HTTP_CO2_PATH"), pressure_path: get("GENERIC_HTTP_PRESSURE_PATH"),
+                        noise_path: get("GENERIC_HTTP_NOISE_PATH"), illuminance_path: get("GENERIC_HTTP_ILLUMINANCE_PATH"),
+                    }]
+                } else { Vec::new() }
             },
-            generic_http_url: get("GENERIC_HTTP_URL"),
-            generic_http_power_path: get("GENERIC_HTTP_POWER_PATH"),
-            generic_http_temperature_path: get("GENERIC_HTTP_TEMPERATURE_PATH"),
-            generic_http_humidity_path: get("GENERIC_HTTP_HUMIDITY_PATH"),
-            generic_http_co2_path: get("GENERIC_HTTP_CO2_PATH"),
-            generic_http_pressure_path: get("GENERIC_HTTP_PRESSURE_PATH"),
-            generic_http_noise_path: get("GENERIC_HTTP_NOISE_PATH"),
-            generic_http_illuminance_path: get("GENERIC_HTTP_ILLUMINANCE_PATH"),
             home_assistant_enabled: get("HOME_ASSISTANT_ENABLED").eq_ignore_ascii_case("true"),
             home_assistant_url: get("HOME_ASSISTANT_URL"),
             home_assistant_token: get("HOME_ASSISTANT_TOKEN"),
@@ -892,28 +909,34 @@ impl FritzSettings {
         // inventory. Do not resurrect stale entries from the auxiliary JSON
         // cache when KNOWN_DEVICES is empty: an empty config means discovery is
         // required and the UI should offer it immediately.
-        if settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
-            let id = crate::generic_http::DEVICE_ID_KEY;
-            let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device" } else { settings.generic_http_name.trim() };
-            let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
-            if let Some(device) = settings.known_devices.iter_mut().find(|device| canonical_device_key(&device.ain) == canonical_device_key(id)) {
-                device.name = name.to_owned();
-                device.power_meter_capability = Some(!settings.generic_http_power_path.trim().is_empty());
+        let generic_devices = settings.generic_http_devices.clone();
+        for device in generic_devices.iter().filter(|device| device.enabled && !device.url.trim().is_empty()) {
+            let id = device.device_id();
+            let name = if device.name.trim().is_empty() { "Generic HTTP device" } else { device.name.trim() };
+            let already_known = settings.known_devices.iter().any(|known| canonical_device_key(&known.ain) == canonical_device_key(&id));
+            if let Some(known) = settings.known_devices.iter_mut().find(|known| canonical_device_key(&known.ain) == canonical_device_key(&id)) {
+                known.name = name.to_owned();
+                known.power_meter_capability = Some(!device.power_path.trim().is_empty());
             } else {
                 settings.known_devices.push(FritzDevice {
                     name: name.to_owned(),
-                    ain: id.to_owned(),
-                    power_meter_capability: Some(!settings.generic_http_power_path.trim().is_empty()),
+                    ain: id.clone(),
+                    power_meter_capability: Some(!device.power_path.trim().is_empty()),
                 });
             }
-            // Select the device only on first registration. Later loads must
-            // respect an explicit visibility/selection choice made by the user.
-            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
-                settings.ains.push(id.to_owned());
+            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(&id)) {
+                settings.ains.push(id);
             }
-        } else {
-            settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
         }
+        let active_generic_ids: HashSet<_> = generic_devices.iter()
+            .filter(|device| device.enabled && !device.url.trim().is_empty())
+            .map(GenericHttpDevice::device_id)
+            .map(|id| canonical_device_key(&id))
+            .collect();
+        settings.ains.retain(|ain| {
+            !crate::device::is_generic_http(ain)
+                || active_generic_ids.contains(&canonical_device_key(ain))
+        });
         if crate::home_assistant::configured(&settings) {
             let id = crate::home_assistant::DEVICE_ID_KEY;
             let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
@@ -969,15 +992,6 @@ impl FritzSettings {
             &self.netatmo_client_secret,
             &self.netatmo_refresh_token,
             &self.ca_cert_path,
-            &self.generic_http_name,
-            &self.generic_http_url,
-            &self.generic_http_power_path,
-            &self.generic_http_temperature_path,
-            &self.generic_http_humidity_path,
-            &self.generic_http_co2_path,
-            &self.generic_http_pressure_path,
-            &self.generic_http_noise_path,
-            &self.generic_http_illuminance_path,
             &self.home_assistant_url,
             &self.home_assistant_token,
             &self.home_assistant_power_entity,
@@ -1212,7 +1226,7 @@ impl FritzSettings {
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into());
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
-        contents.push_str(&format!("GENERIC_HTTP_ENABLED={}\nGENERIC_HTTP_NAME={}\nGENERIC_HTTP_URL={}\nGENERIC_HTTP_POWER_PATH={}\nGENERIC_HTTP_TEMPERATURE_PATH={}\nGENERIC_HTTP_HUMIDITY_PATH={}\nGENERIC_HTTP_CO2_PATH={}\nGENERIC_HTTP_PRESSURE_PATH={}\nGENERIC_HTTP_NOISE_PATH={}\nGENERIC_HTTP_ILLUMINANCE_PATH={}\n", self.generic_http_enabled, self.generic_http_name, self.generic_http_url, self.generic_http_power_path, self.generic_http_temperature_path, self.generic_http_humidity_path, self.generic_http_co2_path, self.generic_http_pressure_path, self.generic_http_noise_path, self.generic_http_illuminance_path));
+        contents.push_str(&format!("GENERIC_HTTP_DEVICES={}\n", serde_json::to_string(&self.generic_http_devices).unwrap_or_default()));
         contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_POWER_ENTITY={}\nHOME_ASSISTANT_TEMPERATURE_ENTITY={}\nHOME_ASSISTANT_HUMIDITY_ENTITY={}\nHOME_ASSISTANT_CO2_ENTITY={}\nHOME_ASSISTANT_PRESSURE_ENTITY={}\nHOME_ASSISTANT_NOISE_ENTITY={}\nHOME_ASSISTANT_ILLUMINANCE_ENTITY={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, self.home_assistant_power_entity, self.home_assistant_temperature_entity, self.home_assistant_humidity_entity, self.home_assistant_co2_entity, self.home_assistant_pressure_entity, self.home_assistant_noise_entity, self.home_assistant_illuminance_entity));
         contents.push_str(&format!("MQTT_ENABLED={}\nMQTT_NAME={}\nMQTT_BROKER_URL={}\nMQTT_USERNAME={}\nMQTT_PASSWORD={}\nMQTT_CLIENT_ID={}\nMQTT_POWER_TOPIC={}\nMQTT_TEMPERATURE_TOPIC={}\nMQTT_HUMIDITY_TOPIC={}\nMQTT_CO2_TOPIC={}\nMQTT_PRESSURE_TOPIC={}\nMQTT_NOISE_TOPIC={}\nMQTT_ILLUMINANCE_TOPIC={}\n", self.mqtt_enabled, self.mqtt_name, self.mqtt_broker_url, self.mqtt_username, self.mqtt_password, self.mqtt_client_id, self.mqtt_power_topic, self.mqtt_temperature_topic, self.mqtt_humidity_topic, self.mqtt_co2_topic, self.mqtt_pressure_topic, self.mqtt_noise_topic, self.mqtt_illuminance_topic));
         contents.push_str(&format!("BLINK_ENABLED={}\nBLINK_REFRESH_INTERVAL_MINUTES={}\nBLINK_HIDDEN_DEVICES={}\n", self.blink_enabled, self.blink_refresh_interval_minutes.clamp(5, 1440), self.hidden_blink_devices.join(",")));

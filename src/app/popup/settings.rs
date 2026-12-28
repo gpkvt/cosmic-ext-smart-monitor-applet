@@ -599,40 +599,46 @@ impl AppModel {
             }
             content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-generic-http") { "▸" } else { "▾" }, tr("Generic HTTP(S) JSON device"))).on_press(Message::ToggleMenuSection("connection-generic-http")));
             if !self.settings.collapsed_menu_sections.contains("connection-generic-http") {
-                content = content.push(widget::settings::section().title(tr("Generic HTTP(S) JSON device"))
-                .add(widget::settings::item::builder(tr("Enable generic HTTP device"))
-                    .description(tr("Read one local sensor or meter from an HTTP(S) JSON endpoint. The device is added to the normal device list when enabled."))
-                    .toggler(self.settings.generic_http_enabled, Message::GenericHttpEnabledChanged))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Device name")))
-                    .push(widget::text_input("ESP32 sensor", &self.settings.generic_http_name).on_input(Message::GenericHttpNameChanged)))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("JSON endpoint URL")))
-                    .push(widget::text_input("http://esp32.local/data", &self.settings.generic_http_url).on_input(Message::GenericHttpUrlChanged)))
-                .add(widget::text::caption(tr("Map JSON fields to applet measurements using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty. Values are interpreted in the units shown.")))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Power (W)")))
-                    .push(widget::text_input("/power", &self.settings.generic_http_power_path).on_input(|value| Message::GenericHttpMappingChanged("power", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Temperature (°C)")))
-                    .push(widget::text_input("/temperature", &self.settings.generic_http_temperature_path).on_input(|value| Message::GenericHttpMappingChanged("temperature", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Humidity (%)")))
-                    .push(widget::text_input("/humidity", &self.settings.generic_http_humidity_path).on_input(|value| Message::GenericHttpMappingChanged("humidity", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("CO₂ (ppm)")))
-                    .push(widget::text_input("/co2", &self.settings.generic_http_co2_path).on_input(|value| Message::GenericHttpMappingChanged("co2", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Pressure (hPa)")))
-                    .push(widget::text_input("/pressure", &self.settings.generic_http_pressure_path).on_input(|value| Message::GenericHttpMappingChanged("pressure", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Noise (dB)")))
-                    .push(widget::text_input("/noise", &self.settings.generic_http_noise_path).on_input(|value| Message::GenericHttpMappingChanged("noise", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Illuminance (lx)")))
-                    .push(widget::text_input("/illuminance", &self.settings.generic_http_illuminance_path).on_input(|value| Message::GenericHttpMappingChanged("illuminance", value))))
-                .add(widget::button::text(tr("Test JSON mapping")).on_press(Message::TestGenericHttp))
-                .add(widget::text::caption(tr("HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally."))));
+                content = content.push(widget::text::caption(tr("Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.")));
+                content = content.push(widget::button::text(tr("Add HTTP device")).on_press(Message::GenericHttpDeviceAdded));
+                for device in &self.settings.generic_http_devices {
+                    let id = device.id.clone();
+                    let mut section = widget::settings::section().title(
+                        if device.name.trim().is_empty() { tr("HTTP device") } else { device.name.clone() }
+                    )
+                    .add(widget::settings::item::builder(tr("Enabled"))
+                        .toggler(device.enabled, Message::GenericHttpDeviceEnabledChanged(id.clone(), !device.enabled)))
+                    .add(widget::Column::new().spacing(spacing.space_xxs)
+                        .push(widget::text::body(tr("Device name")))
+                        .push(widget::text_input("ESP32 sensor", &device.name)
+                            .on_input({ let id = id.clone(); move |value| Message::GenericHttpDeviceFieldChanged(id.clone(), "name", value) })))
+                    .add(widget::Column::new().spacing(spacing.space_xxs)
+                        .push(widget::text::body(tr("JSON endpoint URL")))
+                        .push(widget::text_input("http://esp32.local/data", &device.url)
+                            .on_input({ let id = id.clone(); move |value| Message::GenericHttpDeviceFieldChanged(id.clone(), "url", value) })))
+                    .add(widget::text::caption(tr("Map JSON fields using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty.")));
+                    for (label, field, value, placeholder) in [
+                        (tr("Power (W)"), "power", device.power_path.as_str(), "/power"),
+                        (tr("Temperature (°C)"), "temperature", device.temperature_path.as_str(), "/temperature"),
+                        (tr("Humidity (%)"), "humidity", device.humidity_path.as_str(), "/humidity"),
+                        (tr("CO₂ (ppm)"), "co2", device.co2_path.as_str(), "/co2"),
+                        (tr("Pressure (hPa)"), "pressure", device.pressure_path.as_str(), "/pressure"),
+                        (tr("Noise (dB)"), "noise", device.noise_path.as_str(), "/noise"),
+                        (tr("Illuminance (lx)"), "illuminance", device.illuminance_path.as_str(), "/illuminance"),
+                    ] {
+                        section = section.add(widget::Column::new().spacing(spacing.space_xxs)
+                            .push(widget::text::body(label))
+                            .push(widget::text_input(placeholder, value).on_input({
+                                let id = id.clone();
+                                move |value| Message::GenericHttpDeviceFieldChanged(id.clone(), field, value)
+                            })));
+                    }
+                    section = section
+                        .add(widget::button::text(tr("Test JSON mapping")).on_press(Message::TestGenericHttpDevice(id.clone())))
+                        .add(widget::button::text(tr("Remove device")).on_press(Message::GenericHttpDeviceRemoved(id)));
+                    content = content.push(section);
+                }
+                content = content.push(widget::text::caption(tr("HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally.")));
             }
             if let Some(result) = &self.generic_http_test {
                 let detail = match result {

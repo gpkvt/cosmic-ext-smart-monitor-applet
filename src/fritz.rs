@@ -113,7 +113,7 @@ pub use diagnostics::{collect_fritzbox_debug_dump, http_request_diagnostics};
 use diagnostics::record_http_response_with_method;
 use transport::{read_xml_response, authenticated_client};
 use soap::{fetch_box_info, FritzSoapClient};
-pub use settings::{FritzSettings, GraphItem, TemperatureAlertThresholds};
+pub use settings::{FritzSettings, GenericHttpDevice, GraphItem, TemperatureAlertThresholds};
 
 fn validate_settings(settings: &FritzSettings, require_ain: bool) -> Result<(), String> {
     if !(settings.url.starts_with("http://") || settings.url.starts_with("https://")) {
@@ -565,9 +565,6 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     for (position, id) in selected_ains.iter().enumerate() {
         selected_positions.entry(normalize_ain_for_selection(id)).or_insert(position);
     }
-    if !selected_generic.is_empty() {
-        selected_positions.entry(normalize_ain_for_selection(crate::generic_http::DEVICE_ID_KEY)).or_insert(selected_ains.len());
-    }
     if !selected_home_assistant.is_empty() {
         selected_positions.entry(normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY)).or_insert(selected_ains.len());
     }
@@ -909,15 +906,22 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
             result.tasmota_error = provider.tasmota_error;
         }
     }
-    if !selected_generic.is_empty() && settings.generic_http_enabled {
-        match crate::generic_http::fetch(&settings).await {
-            Ok(reading) => result.readings.push(reading),
-            Err(error) => {
-                crate::diagnostics::warn(format!("Generic HTTP device refresh failed: {error}"));
-                let id = crate::generic_http::DEVICE_ID_KEY.to_owned();
-                let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device".to_owned() } else { settings.generic_http_name.trim().to_owned() };
-                result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
-                result.missing_devices.push((id, name));
+    if !selected_generic.is_empty() {
+        let devices = settings.generic_http_devices.clone();
+        for device in devices.into_iter().filter(|device| device.enabled && !device.url.trim().is_empty()) {
+            let id = device.device_id();
+            if !selected_generic.iter().any(|selected| normalize_ain_for_selection(selected) == normalize_ain_for_selection(&id))
+ {
+                continue;
+            }
+            match crate::generic_http::fetch_device(&device).await {
+                Ok(reading) => result.readings.push(reading),
+                Err(error) => {
+                    crate::diagnostics::warn(format!("Generic HTTP device refresh failed: {error}"));
+                    let name = if device.name.trim().is_empty() { "Generic HTTP device".to_owned() } else { device.name.trim().to_owned() };
+                    result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
+                    result.missing_devices.push((id, name));
+                }
             }
         }
     }

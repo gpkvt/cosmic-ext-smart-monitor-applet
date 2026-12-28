@@ -1,11 +1,10 @@
 //! Read-only HTTP(S) JSON integration for generic local sensors and meters.
-use crate::fritz::{FritzReading, FritzSettings};
+use crate::fritz::FritzReading;
 use reqwest::{Client, Response, Url};
 use serde_json::Value;
 use std::time::Duration;
 
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-const DEVICE_ID: &str = "GENERIC:HTTP";
 
 async fn limited_json(mut response: Response) -> Result<Value, String> {
     if let Some(length) = response.content_length()
@@ -35,9 +34,8 @@ fn bounded(value: Option<f64>, min: f64, max: f64) -> Option<f64> {
     value.filter(|value| (*value >= min) && (*value <= max))
 }
 
-/// Fetch and map one JSON document to the applet's common device measurement.
-pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, String> {
-    let url = Url::parse(settings.generic_http_url.trim())
+pub(crate) async fn fetch_device(device: &crate::fritz::GenericHttpDevice) -> Result<FritzReading, String> {
+    let url = Url::parse(device.url.trim())
         .map_err(|_| "Enter a valid HTTP(S) endpoint URL")?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none()
         || !url.username().is_empty() || url.password().is_some()
@@ -58,20 +56,20 @@ pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, Stri
     }
     let json = limited_json(response).await?;
 
-    let power = bounded(number(&json, &settings.generic_http_power_path), -1_000_000.0, 1_000_000.0);
-    let temperature = bounded(number(&json, &settings.generic_http_temperature_path), -100.0, 150.0);
-    let humidity = bounded(number(&json, &settings.generic_http_humidity_path), 0.0, 100.0);
-    let co2 = bounded(number(&json, &settings.generic_http_co2_path), 0.0, 100_000.0);
-    let pressure = bounded(number(&json, &settings.generic_http_pressure_path), 100.0, 2_000.0);
-    let noise = bounded(number(&json, &settings.generic_http_noise_path), 0.0, 200.0);
-    let illuminance = bounded(number(&json, &settings.generic_http_illuminance_path), 0.0, 200_000.0);
+    let power = bounded(number(&json, &device.power_path), -1_000_000.0, 1_000_000.0);
+    let temperature = bounded(number(&json, &device.temperature_path), -100.0, 150.0);
+    let humidity = bounded(number(&json, &device.humidity_path), 0.0, 100.0);
+    let co2 = bounded(number(&json, &device.co2_path), 0.0, 100_000.0);
+    let pressure = bounded(number(&json, &device.pressure_path), 100.0, 2_000.0);
+    let noise = bounded(number(&json, &device.noise_path), 0.0, 200.0);
+    let illuminance = bounded(number(&json, &device.illuminance_path), 0.0, 200_000.0);
     if [power, temperature, humidity, co2, pressure, noise, illuminance].iter().all(Option::is_none) {
         return Err("JSON mapping did not find any supported numeric measurements".into());
     }
 
     Ok(FritzReading {
-        ain: DEVICE_ID.into(),
-        name: if settings.generic_http_name.trim().is_empty() { "Generic HTTP device".into() } else { settings.generic_http_name.trim().to_owned() },
+        ain: device.device_id(),
+        name: if device.name.trim().is_empty() { "Generic HTTP device".into() } else { device.name.trim().to_owned() },
         power_w: power.unwrap_or_default().round() as i64,
         has_power_meter: power.is_some(),
         temperature_c: temperature.unwrap_or(f64::NAN),
@@ -86,4 +84,3 @@ pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, Stri
     })
 }
 
-pub(crate) const DEVICE_ID_KEY: &str = DEVICE_ID;
