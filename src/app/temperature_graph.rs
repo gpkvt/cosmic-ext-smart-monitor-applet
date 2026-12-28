@@ -142,12 +142,8 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
     let height = if large { 280 } else { 92 };
     let (min, max) = history.samples.iter().flatten().map(|v| temperature_in_unit(*v, unit))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), v| (min.min(v), max.max(v)));
-    let (minimum, maximum) = if min.is_finite() {
-        let step = ((max - min).max(2.0) / 4.0).ceil().max(1.0);
-        let minimum = (min / step).floor() * step;
-        (minimum, minimum + 4.0 * step.max(((max - minimum) / 4.0).ceil()))
-    } else { (0.0, 4.0) };
-    let mut ticks = widget::Column::new().width(Length::Fixed(44.0)).height(height);
+    let (minimum, maximum) = super::graph_scale::bounds(min, max, false, 0.1);
+    let mut ticks = widget::Column::new().width(Length::Fixed(38.0)).height(height);
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let v = minimum + (maximum - minimum) * f64::from(i) / 4.0;
@@ -162,7 +158,7 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
         let format = if history.long_range() { if large { "%d.%m. %H:%M" } else { "%d.%m." } } else { "%H:%M" };
         labels = labels.push(widget::text::caption(history.time_label(index, format)).width(Length::Fill).align_x(Alignment::Center));
     }
-    widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
+    widget::Row::new().spacing(2).width(Length::Fill).push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(plot).push(labels)).into()
 }
 
