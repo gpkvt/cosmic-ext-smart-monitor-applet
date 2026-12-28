@@ -614,9 +614,9 @@ impl AppModel {
             return metrics;
         }
         if id == device_graph::DAILY_KEY {
-            let mut metrics = vec![Metric::HomeEnergy];
+            let mut metrics = vec![Metric::HomeEnergy, Metric::GridCost];
             if crate::energy::has_input_device(&self.settings) {
-                metrics.extend([Metric::SolarEnergy, Metric::GridEnergy, Metric::SolarShare, Metric::SelfConsumption, Metric::Independence, Metric::GridCost, Metric::SolarSavings, Metric::SurplusValue]);
+                metrics.extend([Metric::SolarEnergy, Metric::GridEnergy, Metric::SolarShare, Metric::SelfConsumption, Metric::Independence, Metric::SolarSavings, Metric::SurplusValue]);
             }
             return metrics;
         }
