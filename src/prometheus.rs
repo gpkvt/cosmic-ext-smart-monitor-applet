@@ -34,6 +34,7 @@ struct Snapshot {
     enabled: bool,
     bind_address: Option<SocketAddr>,
     text: String,
+    json: String,
 }
 static SNAPSHOT: LazyLock<Mutex<Snapshot>> = LazyLock::new(|| Mutex::new(Snapshot::default()));
 
@@ -514,11 +515,21 @@ pub fn publish(enabled: bool, bind_address: &str, data: Option<LiveData<'_>>) {
             }
         } else {
             snapshot.text.clear();
+            snapshot.json.clear();
         }
     }
 }
 
-fn reply(mut stream: TcpStream, enabled: bool, payload: &str) -> std::io::Result<()> {
+/// Publish the headless-only application snapshot for read-only panel clients.
+pub fn publish_snapshot(enabled: bool, bind_address: &str, payload: String) {
+    if let Ok(mut snapshot) = SNAPSHOT.lock() {
+        snapshot.enabled = enabled;
+        snapshot.bind_address = parse_bind_address(bind_address);
+        snapshot.json = if enabled { payload } else { String::new() };
+    }
+}
+
+fn reply(mut stream: TcpStream, enabled: bool, metrics: &str, snapshot: &str) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_millis(500)))?;
     stream.set_write_timeout(Some(Duration::from_secs(1)))?;
     let mut request = [0_u8; 2048];
@@ -537,9 +548,11 @@ fn reply(mut stream: TcpStream, enabled: bool, payload: &str) -> std::io::Result
     } else if matches!(line, "GET /metrics HTTP/1.1" | "GET /metrics HTTP/1.0") {
         (
             "200 OK",
-            payload,
+            metrics,
             "text/plain; version=0.0.4; charset=utf-8",
         )
+    } else if matches!(line, "GET /snapshot HTTP/1.1" | "GET /snapshot HTTP/1.0") && !snapshot.is_empty() {
+        ("200 OK", snapshot, "application/json; charset=utf-8")
     } else {
         ("404 Not Found", "Not found\n", "text/plain")
     };
@@ -595,11 +608,11 @@ pub fn serve() {
             match socket.accept() {
                 Ok((stream, _)) => {
                     // Read fresh state in case the toggle changed while waiting.
-                    let (now_enabled, body) = SNAPSHOT
+                    let (now_enabled, metrics, snapshot) = SNAPSHOT
                         .lock()
-                        .map(|state| (state.enabled, state.text.clone()))
-                        .unwrap_or((false, String::new()));
-                    let _ = reply(stream, now_enabled, &body);
+                        .map(|state| (state.enabled, state.text.clone(), state.json.clone()))
+                        .unwrap_or((false, String::new(), String::new()));
+                    let _ = reply(stream, now_enabled, &metrics, &snapshot);
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(error) => eprintln!("Prometheus accept failed: {error}"),
