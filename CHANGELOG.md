@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rename all Prometheus metric families from the FRITZ!-specific `fritz_monitor_` prefix to the provider-neutral `smartmon_` prefix. This changes the exported metric names; update Prometheus queries and dashboards accordingly.
+
 - Add the detailed graph screenshot to the main Features page in English and German.
 
 - Permanently crop the left and bottom capture borders from all documentation screenshot PNGs; remove the CSS crop workaround.
