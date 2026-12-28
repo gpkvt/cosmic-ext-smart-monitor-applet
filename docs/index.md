@@ -22,11 +22,11 @@ Monitor power, solar generation and your smart home from one elegant desktop app
 </div>
 </div>
 
-<figure class="concept-preview hero-preview" markdown>
+<figure class="app-screenshot hero-preview" markdown>
 
-[![Illustrative COSMIC SmartEnergy Monitor dashboard](assets/concepts/overview.svg)](assets/concepts/overview.svg)
+[![COSMIC SmartEnergy Monitor showing weather, live energy flow and dashboard graphs](assets/screenshots/Screenshot_2026-12-28_16-56-46.png)](assets/screenshots/Screenshot_2026-12-28_16-56-46.png)
 
-<figcaption>Interface concept with illustrative sample values — not a screenshot of the running applet.</figcaption>
+<figcaption>Live application dashboard combining weather, environmental readings, current energy flow and configurable graphs.</figcaption>
 </figure>
 
 <div class="product-facts" markdown>
@@ -138,11 +138,11 @@ Measured values, estimates and unavailable readings remain distinct. Energy tota
 
 </div>
 
-<figure class="concept-preview" markdown>
+<figure class="app-screenshot" markdown>
 
-[![Illustrative device and room overview](assets/concepts/devices.svg)](assets/concepts/devices.svg)
+[![COSMIC SmartEnergy Monitor device and room overview](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)
 
-<figcaption>Concept preview of device and room information — illustrative, not an actual application screenshot.</figcaption>
+<figcaption>Actual device monitoring view with measured power, temperature history, device comparisons and room devices.</figcaption>
 </figure>
 
 ## Open source. Made for COSMIC.
