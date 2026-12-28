@@ -388,9 +388,15 @@ fn histogram_chart(data: &Data, language: &str, unit: &str, currency: &str, larg
         let index = if high <= low { 0 } else { (((value-low)/(high-low)*12.0) as usize).min(11) };
         bins[index] += 1;
     }
+    let range = if data.series.first().is_some_and(|series| matches!(series.metric, Metric::GridCost | Metric::SolarSavings | Metric::SurplusValue)) {
+        let currency = if currency.trim().is_empty() { "€" } else { currency.trim() };
+        format!("{currency}{low:.2} – {currency}{high:.2}")
+    } else {
+        format!("{low:.2} {unit} – {high:.2} {unit}")
+    };
     widget::Column::new().spacing(4).width(Length::Fill)
         .push(widget::Canvas::new(HistogramPlot { bins }).width(Length::Fill).height(if large { 260 } else { 92 }))
-        .push(widget::text::caption(format!("{:.2} {} – {:.2} {} · {} samples", low, unit, high, unit, values.len())))
+        .push(widget::text::caption(format!("{range} · {} samples", values.len())))
         .into()
 }
 fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, currency: &str, large: bool) -> cosmic::Element<'static, Message> {
