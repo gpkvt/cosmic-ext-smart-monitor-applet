@@ -825,3 +825,10 @@ estimated-solar-savings = Geschätzter Wert des direkt selbst genutzten Solarstr
 estimated-surplus-value = Geschätzter Wert des Solarüberschusses, der nicht im Haushalt verbraucht wurde. Das ist nicht zwangsläufig entgangener Erlös: Überschuss kann eingespeist, abgeregelt oder vergütet werden.
 
 graph-template = Diagrammvorlage
+dashboard-layout = Dashboard-Layout
+arrange-dashboard-items-in-rows-add-remove-and-reorder-items-changes-are-saved-automatically = Ordne Dashboard-Elemente in Zeilen an. Elemente hinzufügen, entfernen und neu anordnen; Änderungen werden automatisch gespeichert.
+row = Zeile
+add-item = Element hinzufügen
+add-row = Zeile hinzufügen
+remove-row = Zeile entfernen
+remove-item = Element entfernen
