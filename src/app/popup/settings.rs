@@ -1029,7 +1029,7 @@ impl AppModel {
                     .filter(|id| !self.settings.dashboard_rows.iter().flatten().any(|existing| existing.as_str() == *id))
                     .collect();
                 if !available.is_empty() {
-                    let options = available.iter().map(|id| crate::i18n::tr(&self.settings.language, dashboard_item_label(id, has_input_device)).to_owned()).collect();
+                    let options: Vec<String> = available.iter().map(|id| crate::i18n::tr(&self.settings.language, dashboard_item_label(id, has_input_device)).to_owned()).collect();
                     let row = widget::Row::new()
                         .width(cosmic::iced::Length::Shrink)
                         .spacing(spacing.space_xs)
