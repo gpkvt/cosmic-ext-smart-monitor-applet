@@ -291,6 +291,8 @@ pub enum Message {
     NetatmoCo2ThresholdChanged(String, u16),
     PrometheusEnabledChanged(bool),
     PrometheusBindChanged(String),
+    ClientModeEnabledChanged(bool),
+    ClientModeUrlChanged(String),
     AllowInvalidCertsChanged(bool),
     CaCertPathChanged(String),
     PanelTextSizeChanged(u8),
@@ -1028,7 +1030,9 @@ impl cosmic::Application for AppModel {
         _flags: Self::Flags,
     ) -> (Self, Task<cosmic::Action<Self::Message>>) {
         let mut settings = FritzSettings::load().unwrap_or_default();
-        let remote_url = crate::remote::client_url().map(str::to_owned);
+        let remote_url = crate::remote::client_url().map(str::to_owned).or_else(|| {
+            settings.client_mode_enabled.then(|| crate::remote::normalize_client_url(&settings.client_mode_url)).flatten()
+        });
         let mut auto_blur = core.auto_blur();
         if settings.popup_blur == 0 {
             auto_blur.remove(cosmic::core::Auto::Popup);
