@@ -593,7 +593,10 @@ impl AppModel {
                     .push(widget::button::text(tr("Connect / Refresh Blink")).on_press(Message::RefreshBlink))
                     .push(widget::text::caption(status)));
             }
-            content = content.push(blink);
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-blink") { "▸" } else { "▾" }, tr("Blink (experimental)"))).on_press(Message::ToggleMenuSection("connection-blink")));
+            if !self.settings.collapsed_menu_sections.contains("connection-blink") {
+                content = content.push(blink);
+            }
             content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-generic-http") { "▸" } else { "▾" }, tr("Generic HTTP(S) JSON device"))).on_press(Message::ToggleMenuSection("connection-generic-http")));
             if !self.settings.collapsed_menu_sections.contains("connection-generic-http") {
                 content = content.push(widget::settings::section().title(tr("Generic HTTP(S) JSON device"))
