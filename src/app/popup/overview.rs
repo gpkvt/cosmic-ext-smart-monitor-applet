@@ -20,7 +20,7 @@ impl AppModel {
             .filter(|snapshot| self.startup_pending && snapshot.matches(&self.settings));
 
         let mut weather_menu_card: Option<cosmic::Element<'_, Message>> = None;
-        let show_weather = !self.settings.hidden_menu_elements.iter().any(|key| key == "weather");
+        let show_weather = self.settings.dashboard_rows.iter().flatten().any(|item| item == "weather");
         if let Some(weather) = self.weather.as_ref().filter(|_| show_weather) {
             let mut weather_section = widget::Column::new().spacing(0);
             let weather_collapsed = self.settings.collapsed_menu_sections.contains("weather-details");
@@ -315,7 +315,7 @@ impl AppModel {
             || !self.live.groups.is_empty()
             || self.tasmota_diagnostic_error.is_some();
         if show_device_list {
-            let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
+            let visible = |key: &str| self.settings.dashboard_rows.iter().flatten().any(|item| item == key);
             let cache = &self.menu_energy_cache;
             let daily = || cache.daily.read("all").unwrap_or_default();
             let show_summary = visible("summary");
