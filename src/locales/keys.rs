@@ -706,4 +706,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("FINANCIAL SUMMARY", "financial-summary"),
     ("THIS MONTH", "this-month"),
     ("THIS YEAR", "this-year"),
+    ("Estimated electricity cost of recorded grid imports at the configured flat price per kWh.", "estimated-grid-cost"),
+    ("Estimated value of solar energy consumed at home, using the configured grid electricity price as an avoided-cost estimate.", "estimated-solar-savings"),
+    ("Estimated value of solar surplus not consumed at home. This is not necessarily lost revenue: surplus may be exported, curtailed or compensated.", "estimated-surplus-value"),
 ];
