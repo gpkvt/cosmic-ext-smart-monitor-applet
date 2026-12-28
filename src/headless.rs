@@ -199,19 +199,23 @@ async fn poll_devices(state: Shared, settings: FritzSettings, address: String) {
     }
 }
 
+fn apply_mqtt_reading(state: &Shared, settings: &FritzSettings, address: &str, reading: Option<FritzReading>) {
+    apply(state, settings, address, |state| {
+        state.devices.retain(|device| !crate::device::is_mqtt(&device.ain));
+        if let Some(reading) = reading {
+            state.devices.push(reading);
+        }
+        state.attributed_power = crate::energy::attributed_watts(&state.devices, settings);
+        state.power = crate::energy::LivePower::from_watts(&state.attributed_power, &settings.input_ains);
+    });
+}
+
 async fn poll_mqtt(state: Shared, settings: FritzSettings, address: String) {
     let mut updates = crate::mqtt::subscribe();
+    apply_mqtt_reading(&state, &settings, &address, updates.borrow_and_update().clone());
     loop {
         if updates.changed().await.is_err() { return; }
-        let reading = updates.borrow_and_update().clone();
-        apply(&state, &settings, &address, |state| {
-            state.devices.retain(|device| !crate::device::is_mqtt(&device.ain));
-            if let Some(reading) = reading {
-                state.devices.push(reading);
-            }
-            state.attributed_power = crate::energy::attributed_watts(&state.devices, &settings);
-            state.power = crate::energy::LivePower::from_watts(&state.attributed_power, &settings.input_ains);
-        });
+        apply_mqtt_reading(&state, &settings, &address, updates.borrow_and_update().clone());
     }
 }
 
