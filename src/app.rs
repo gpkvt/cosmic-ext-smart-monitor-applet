@@ -1052,7 +1052,7 @@ impl cosmic::Application for AppModel {
         // before showing devices restored from the user's settings.
         let saved_devices_loaded = !settings.known_devices.is_empty();
         let daily_energy_retention_preview = settings.daily_energy_retention_minutes;
-        let restore_forecast = settings.weather_forecast_expanded
+        let restore_forecast = remote_url.is_none() && settings.weather_forecast_expanded
             && settings.weather_enabled
             && !settings.weather_location.trim().is_empty();
         let forecast_location = settings.weather_location.clone();
@@ -1145,7 +1145,7 @@ impl cosmic::Application for AppModel {
                 startup_power_pending: !setup_assistant && remote_url.is_none(),
                 hue_loading: remote_url.is_none() && hue_configured,
                 blink_loading: remote_url.is_none() && blink_needed,
-                blink_next_refresh_at: (settings.blink_enabled && !blink_needed).then(Instant::now),
+                blink_next_refresh_at: (remote_url.is_none() && settings.blink_enabled && !blink_needed).then(Instant::now),
                 netatmo_loading: remote_url.is_none() && netatmo_configured,
                 hue_discovering: remote_url.is_none() && hue_auto_discover,
                 devices_loaded: saved_devices_loaded,
