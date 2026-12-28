@@ -577,12 +577,6 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
         selected_fritz.len(),
         selected_tasmota.len()
     ));
-    if !selected_fritz.is_empty() {
-        validate_settings(&settings, true)?;
-    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() && selected_generic.is_empty() && selected_home_assistant.is_empty() && selected_mqtt.is_empty() {
-        return Err("Select at least one device to monitor".into());
-    }
-
     let empty_result = || FritzFetchResult {
         readings: Vec::new(),
         missing_devices: Vec::new(),
@@ -593,6 +587,14 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
         system_info: None,
         native_history: Vec::new(),
     };
+    if !selected_fritz.is_empty() {
+        validate_settings(&settings, true)?;
+    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() && selected_generic.is_empty() && selected_home_assistant.is_empty() && selected_mqtt.is_empty() {
+        if selected_ains.is_empty() {
+            return Err("Select at least one device to monitor".into());
+        }
+        return Ok(empty_result());
+    }
     let (mut result, tasmota, kasa) = tokio::join!(
         async {
             let mut result = empty_result();
