@@ -14,7 +14,7 @@ pub(super) fn bounds(min: f64, max: f64, include_zero: bool, minimum_step: f64) 
 
     let span = max - min;
     if span <= f64::EPSILON {
-        let padding = minimum_step.max(max.abs() * 0.05);
+        let padding = minimum_step * 2.0;
         min -= padding;
         max += padding;
     } else if !include_zero {
