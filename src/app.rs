@@ -125,6 +125,9 @@ pub struct AppModel {
     settings_status: Option<String>,
     generic_http_test: Option<Result<FritzReading, String>>,
     home_assistant_test: Option<Result<FritzReading, String>>,
+    home_assistant_entities: Vec<crate::home_assistant::Entity>,
+    home_assistant_entities_loading: bool,
+    home_assistant_entities_error: Option<String>,
     mqtt_test: Option<Result<String, String>>,
     settings_save_at: Option<Instant>,
 
@@ -243,6 +246,8 @@ pub enum Message {
     HomeAssistantEntityChanged(&'static str, String),
     TestHomeAssistant,
     HomeAssistantTested(Result<FritzReading, String>),
+    FetchHomeAssistantEntities,
+    HomeAssistantEntitiesFetched(Result<Vec<crate::home_assistant::Entity>, String>),
     MqttEnabledChanged(bool),
     MqttNameChanged(String),
     MqttBrokerUrlChanged(String),

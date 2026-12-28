@@ -788,3 +788,10 @@ headless-server-url = URL des Headless-Servers
 restart-the-applet-for-client-mode-changes-to-take-effect = Applet neu starten, damit Änderungen am Client-Modus wirksam werden.
 enter-a-valid-http-s-base-url-for-example-http-192-168-1-10-9817 = Eine gültige HTTP(S)-Basis-URL eingeben, z. B. http://192.168.1.10:9817.
 client-mode-is-read-only-the-headless-server-must-allow-access-to-its-snapshot-endpoint-use-only-a-trusted-network = Der Client-Modus ist schreibgeschützt. Der Headless-Server muss den Zugriff auf seinen Snapshot-Endpunkt erlauben; nur in einem vertrauenswürdigen Netzwerk verwenden.
+ 
+home-assistant-fetch-entities = Home-Assistant-Entities abrufen
+home-assistant-fetching-entities = Home-Assistant-Entities werden abgerufen…
+home-assistant-fetch-entity-help = Entity-Liste abrufen, um Sensor-IDs aus Home Assistant auszuwählen.
+home-assistant-entities-fetched = Home-Assistant-Sensor-Entities abgerufen
+home-assistant-entity-fetch-failed = Abruf der Home-Assistant-Entities fehlgeschlagen
+not-set = Nicht festgelegt
