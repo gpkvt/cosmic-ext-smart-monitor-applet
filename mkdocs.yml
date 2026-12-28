@@ -44,6 +44,37 @@ markdown_extensions:
   - pymdownx.superfences
 plugins:
   - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      languages:
+        - locale: en
+          name: English
+          default: true
+          build: true
+        - locale: de
+          name: Deutsch
+          build: true
+          nav_translations:
+            Home: Startseite
+            Features: Funktionen
+            Compatibility: Kompatibilität
+            Documentation: Dokumentation
+            Getting started: Erste Schritte
+            Installation: Installation
+            First launch: Erster Start
+            Integrations: Integrationen
+            Using the applet: Applet verwenden
+            Panel and popup: Panel und Popup
+            Energy and groups: Energie und Gruppen
+            Weather and sensors: Wetter und Sensoren
+            Refresh intervals: Aktualisierungsintervalle
+            Monitoring: Überwachung
+            Prometheus exporter: Prometheus-Exporter
+            Headless mode: Headless-Modus
+            Help: Hilfe
+            Privacy and security: Datenschutz und Sicherheit
+            Troubleshooting: Fehlerbehebung
 nav:
   - Home: index.md
   - Features: features.md
