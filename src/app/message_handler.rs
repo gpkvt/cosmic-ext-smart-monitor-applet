@@ -994,6 +994,9 @@ impl AppModel {
                     self.schedule_settings_save();
                 }
             }
+            Message::SelectDailyEnergyDate(date) => {
+                self.selected_daily_energy_date = (self.selected_daily_energy_date != Some(date)).then_some(date);
+            }
             Message::SortTable(table, column) => {
                 let state = self.table_sorts.entry(table).or_insert(if table == "daily" { ("date", true) } else { ("", false) });
                 *state = (column, state.0 == column && !state.1);

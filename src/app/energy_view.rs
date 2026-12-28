@@ -177,6 +177,8 @@ pub(super) fn daily_energy_history_section(
     solar_surplus: Option<&BTreeMap<chrono::NaiveDate, f64>>,
     older_solar: &BTreeMap<chrono::NaiveDate, f64>,
     graph_button: cosmic::Element<'static, Message>,
+    group_history: Vec<(String, Vec<(chrono::NaiveDate, Option<f64>, Option<f64>)>)>,
+    selected_date: Option<chrono::NaiveDate>,
     custom_graphs: Option<cosmic::Element<'static, Message>>,
 ) -> cosmic::Element<'static, Message> {
     let language = &settings.language;
@@ -289,7 +291,27 @@ pub(super) fn daily_energy_history_section(
                         .align_x(cosmic::iced::Alignment::End),
                 );
             }
-            rows = rows.push(row);
+            rows = rows.push(widget::button(row).on_press(Message::SelectDailyEnergyDate(date)));
+            if selected_date == Some(date) {
+                let mut detail_rows = widget::Column::new().spacing(2)
+                    .padding([2, 8])
+                    .push(widget::text::caption(crate::i18n::tr(language, "ROOM / GROUP ENERGY")));
+                let mut any_group = false;
+                for (name, days) in &group_history {
+                    let Some((_, input, output)) = days.iter().find(|(day, _, _)| *day == date) else { continue; };
+                    let total = input.unwrap_or(0.0) + output.unwrap_or(0.0);
+                    if total <= 0.0 || !total.is_finite() { continue; }
+                    any_group = true;
+                    detail_rows = detail_rows.push(widget::Row::new().spacing(8)
+                        .push(widget::text::body(name.clone()).width(cosmic::iced::Length::Fill))
+                        .push(widget::text::body(keep_value_unit_together(format!("{total:.0} Wh")))
+                            .align_x(cosmic::iced::Alignment::End)));
+                }
+                if !any_group {
+                    detail_rows = detail_rows.push(widget::text::caption(crate::i18n::tr(language, "No room/group energy recorded for this day")));
+                }
+                rows = rows.push(detail_rows);
+            }
         }
         section = section.push(super::daily_graphs::daily_items(
             settings, &history, grid_import, solar_surplus, has_input_device, today, older_solar, rows.into(),
