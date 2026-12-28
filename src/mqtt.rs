@@ -345,7 +345,7 @@ async fn connect(config: &Config, test: bool) -> Result<(Stream, String), String
     let (header, body) = tokio::time::timeout(Duration::from_secs(5), read_packet(stream.as_mut()))
         .await.map_err(|_| "MQTT broker did not acknowledge topic subscriptions")?
         .map_err(|_| "MQTT connection closed before topic subscriptions were acknowledged")?;
-    if header >> 4 != 9 || body.len() != topics.len() + 2 || body.get(..2) != Some(&[0, 1]) {
+    if header >> 4 != 9 || body.len() != topics.len() + 2 || body.get(..2) != Some(&[0_u8, 1_u8][..]) {
         return Err("MQTT broker returned an invalid SUBACK".into());
     }
     if body[2..].contains(&0x80) {
