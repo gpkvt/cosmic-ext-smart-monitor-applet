@@ -34,6 +34,13 @@ COSMIC SmartEnergy Monitor brings electricity meters, environmental sensors, sma
 - Create per-device graphs for available measurements. Choose line, bar, area, gauge or single-value views, compare compatible series, and open detailed charts with hover values and statistics.
 - Review up to 72 hours of recent sensor history. Missing observations remain gaps rather than being presented as zero.
 
+<figure class="app-screenshot" markdown>
+
+[![Expanded graph with its time series, statistics and graph settings](assets/screenshots/graph-details.png)](assets/screenshots/graph-details.png)
+
+<figcaption>Detailed graph view with the time series, per-series statistics, measurement selection and visualization settings.</figcaption>
+</figure>
+
 [Panel, popup and notifications](usage.md) · [Energy and graph details](energy.md)
 
 ## Devices, rooms and smart-home controls
