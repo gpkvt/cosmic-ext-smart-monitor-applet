@@ -13,4 +13,4 @@ When Prometheus runs in Docker or on another machine, `127.0.0.1` refers to that
 
 See [headless mode](headless.md) for unattended operation and [privacy and security](security.md) for security boundaries.
 
-Blink metrics (when available): `fritz_monitor_blink_up`, `fritz_monitor_blink_online`, `fritz_monitor_blink_temperature_celsius`, `fritz_monitor_blink_battery_low`, `fritz_monitor_blink_battery_voltage` and `fritz_monitor_blink_motion_enabled`. These are last-reported cloud values, not live camera measurements. Unknown readings are omitted; motion enabled is a configuration flag, not a motion event.
+Blink metrics (when available): `smartmon_blink_up`, `smartmon_blink_online`, `smartmon_blink_temperature_celsius`, `smartmon_blink_battery_low`, `smartmon_blink_battery_voltage` and `smartmon_blink_motion_enabled`. These are last-reported cloud values, not live camera measurements. Unknown readings are omitted; motion enabled is a configuration flag, not a motion event.
