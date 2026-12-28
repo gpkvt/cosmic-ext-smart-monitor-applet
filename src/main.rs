@@ -116,9 +116,13 @@ fn main() -> cosmic::iced::Result {
             });
     }
     // The listener uses the configured bind address only when explicitly enabled.
-    let _exporter = std::thread::Builder::new()
-        .name("fritz-monitor-prometheus".to_string())
-        .spawn(prometheus::serve);
+    let _exporter = if remote::client_url().is_none() {
+        Some(std::thread::Builder::new()
+            .name("fritz-monitor-prometheus".to_string())
+            .spawn(prometheus::serve))
+    } else {
+        None
+    };
     let result = cosmic::applet::run::<app::AppModel>(());
     if result.is_err() {
         diagnostics::error("COSMIC applet runtime exited with an error");
