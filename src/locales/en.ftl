@@ -778,6 +778,4 @@ mqtt-connected = Connected to MQTT broker
 
 generic-http-devices-description = Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.
 generic-http-add-device = Add HTTP device
-generic-http-device = HTTP device
-generic-http-enabled = Enabled
-generic-http-remove-device = Remove device
+generic-http-device = HTTP devicegeneric-http-remove-device = Remove device
