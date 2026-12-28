@@ -588,7 +588,7 @@ fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate,
         let value = limit * f64::from(i) / 4.0;
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         ticks = ticks.push(widget::text::caption(if metric.is_percentage() { format!("{value:.0}%") }
-            else if limit < 10.0 { format!("{value:.1}") } else { format!("{value:.0}") }));
+            else if limit < 1.0 { format!("{value:.2}") } else if limit < 10.0 { format!("{value:.1}") } else { format!("{value:.0}") }));
     }
     let hover = hover_days(metric, data, language, today, has_solar);
     let flows = match data { ChartData::Flow(flows) => Some(flows), ChartData::Single(_) => None };
