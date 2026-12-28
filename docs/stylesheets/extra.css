@@ -281,3 +281,28 @@
     border-color: var(--md-accent-fg-color);
   }
 }
+
+
+/* Real application screenshots used throughout the handbook. */
+.md-typeset .app-screenshot {
+  max-width: 62rem;
+  margin: 1.8rem auto 2.4rem;
+}
+
+.md-typeset .app-screenshot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: var(--site-radius);
+  background: #171a19;
+  box-shadow: 0 1rem 2.8rem #00000018;
+}
+
+.md-typeset .app-screenshot figcaption {
+  margin-top: .65rem;
+  color: var(--md-default-fg-color--light);
+  font-size: .76rem;
+  line-height: 1.55;
+  text-align: center;
+}
