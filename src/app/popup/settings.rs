@@ -940,7 +940,7 @@ impl AppModel {
                     .settings.known_devices
                     .iter()
                     .filter(|device| (!crate::device::is_generic_http(&device.ain) || self.settings.generic_http_enabled)
-                        && (!crate::device::is_home_assistant(&device.ain) || self.settings.home_assistant_enabled))
+                        && (!crate::device::is_home_assistant(&device.ain) || crate::home_assistant::configured(&self.settings)))
                     .map(SettingsDeviceEntry::Metered)
                     .chain(self.hue_lights.iter().map(SettingsDeviceEntry::HueLight))
                     .chain(self.hue_sensors.iter().map(SettingsDeviceEntry::HueSensor))
@@ -1269,7 +1269,7 @@ impl AppModel {
             for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP", "Home Assistant"] {
                 if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
                 if provider == "HTTP" && !self.settings.generic_http_enabled { continue; }
-                if provider == "Home Assistant" && !self.settings.home_assistant_enabled { continue; }
+                if provider == "Home Assistant" && !crate::home_assistant::configured(&self.settings) { continue; }
                 content = content.push(widget::text::title3(provider));
                 let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
