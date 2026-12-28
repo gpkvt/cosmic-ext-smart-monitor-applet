@@ -403,7 +403,7 @@ pub const DASHBOARD_ITEM_IDS: [&str; 7] = [
     "history",
 ];
 
-fn default_menu_order() -> Vec<String> {
+fn default_legacy_menu_order() -> Vec<String> {
     DASHBOARD_ITEM_IDS
         .iter()
         .map(|id| (*id).to_string())
@@ -441,9 +441,9 @@ fn unique_strings(values: impl IntoIterator<Item = String>) -> Vec<String> {
     unique
 }
 
-fn parse_menu_order(value: &str) -> Vec<String> {
+fn parse_legacy_menu_order(value: &str) -> Vec<String> {
     if value.trim().is_empty() {
-        return default_menu_order();
+        return default_legacy_menu_order();
     }
 
     let order: Vec<String> = value
@@ -491,7 +491,7 @@ fn parse_unique_known_ids(value: &str, allowed: &[&str]) -> Vec<String> {
     unique_strings(ids)
 }
 
-fn parse_hidden_menu_elements(value: &str) -> Vec<String> {
+fn parse_legacy_hidden_menu_elements(value: &str) -> Vec<String> {
     parse_unique_known_ids(value, &DASHBOARD_ITEM_IDS)
 }
 
@@ -901,8 +901,8 @@ impl FritzSettings {
             ),
             dashboard_rows: parse_dashboard_rows(
                 &get("DASHBOARD_ROWS"),
-                &parse_menu_order(&get("MENU_ORDER")),
-                &parse_hidden_menu_elements(&get("HIDDEN_MENU_ELEMENTS")),
+                &parse_legacy_menu_order(&get("MENU_ORDER")),
+                &parse_legacy_hidden_menu_elements(&get("HIDDEN_MENU_ELEMENTS")),
             ),
             hidden_panel_items: {
                 let saved_hidden = get("HIDDEN_PANEL_ITEMS");
