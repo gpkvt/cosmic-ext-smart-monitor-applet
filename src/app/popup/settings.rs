@@ -144,7 +144,7 @@ impl AppModel {
                     }
                     for ip in &self.hue_bridges {
                         if ip != &self.settings.hue_bridge_ip {
-                            content = content.push(widget::button::text(format!("{}", tr("Use Hue Bridge"))).on_press(Message::UseHueBridge(ip.clone())));
+                            content = content.push(widget::button::text(format!("{} · {ip}", tr("Use Hue Bridge"))).on_press(Message::UseHueBridge(ip.clone())));
                         }
                     }
                     content = content
@@ -202,6 +202,9 @@ impl AppModel {
                                 move |value| Message::GenericHttpDeviceFieldChanged(id.clone(), field, value)
                             }));
                         }
+                        content = content
+                            .push(widget::button::text(tr("Test JSON mapping")).on_press(Message::TestGenericHttpDevice(id.clone())))
+                            .push(widget::button::text(tr("Remove device")).on_press(Message::GenericHttpDeviceRemoved(id)));
                     }
                 }
                 9 => {
