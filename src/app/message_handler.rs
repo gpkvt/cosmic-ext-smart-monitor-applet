@@ -2253,7 +2253,7 @@ impl AppModel {
             Message::TestGenericHttp => {
                 self.generic_http_test = None;
                 let settings = self.settings.clone();
-                return Task::perform(crate::generic_http::fetch(&settings), |result| {
+                return Task::perform(async move { crate::generic_http::fetch(&settings).await }, |result| {
                     cosmic::Action::App(Message::GenericHttpTested(result))
                 });
             }
