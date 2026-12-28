@@ -517,7 +517,7 @@ pub fn run() -> Result<(), String> {
     if settings.ains.is_empty()
         && settings.hue_bridge_ip.is_empty()
         && settings.netatmo_client_id.is_empty()
-        && !crate::mqtt::configured(&settings)
+        && !settings.ains.iter().any(|id| crate::device::is_mqtt(id))
         && !settings.blink_enabled
         && !settings.weather_enabled
     {
@@ -527,7 +527,7 @@ pub fn run() -> Result<(), String> {
     }
     println!("\nReview:");
     println!(
-        "  Selected devices (including Home Assistant): {}",
+        "  Selected devices (including Home Assistant and MQTT): {},
         settings.ains.len()
     );
     println!(
