@@ -387,7 +387,8 @@ fn histogram_chart(data: &Data, language: &str, unit: &str, large: bool) -> cosm
         .into()
 }
 fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
-    if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }\n    if config.kind == Kind::Histogram { return histogram_chart(data, language, unit, large); }
+    if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }
+    if config.kind == Kind::Histogram { return histogram_chart(data, language, unit, large); }
     if config.kind.ranking_share() { return ranking_share_chart(data, config, language, unit, large); }
     if config.kind.ranking() { return ranking_chart(data, config, language, unit, large); }
     let aggregated;
