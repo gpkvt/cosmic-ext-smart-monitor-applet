@@ -1,6 +1,6 @@
 # Energy and groups
 
-Popup scrolling eases between positions on every page, with magnetic snap points at overview sections, room and device cards, weather forecasts, daily-energy graph rows, settings sections, diagnostic headings and graph details. Discrete wheel input briefly holds at crossed or nearby section boundaries; continuous pixel input (including touchpad gestures) is attracted to nearby boundaries during the gesture and on release. Continued scrolling moves past snap points. Scrollbar dragging and nested controls retain native behavior.
+Popup scrolling remains smooth and continuous, without section snap points.
 
 ## Measurements
 
