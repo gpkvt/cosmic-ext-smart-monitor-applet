@@ -8,7 +8,7 @@ Das Live-Energieflussdiagramm animiert Solarenergie für den Haushalt (grün), N
 
 <figure class="app-screenshot" markdown>
 
-[![Aktuelle Leistungsübersicht mit Live-Fluss von Solar, Haushalt und Netz](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)
+[![Aktuelle Leistungsübersicht mit Live-Fluss von Solar, Haushalt und Netz](assets/screenshots/current-energy-flow.png)](assets/screenshots/current-energy-flow.png)
 
 <figcaption>Der Bereich Aktuelle Leistung kombiniert den Live-Energiefluss, heutige und vergangene Energiewerte sowie konfigurierbare Energiediagramme.</figcaption>
 </figure>
@@ -23,7 +23,7 @@ Zwei kompakte Prozentdiagramme ergänzen den Energiefluss: Eigenverbrauch ist de
 
 <figure class="app-screenshot" markdown>
 
-[![Tagesenergie-Dashboard mit Solar-Heatmap und mehreren Energiediagrammen](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
+[![Tagesenergie-Dashboard mit Solar-Heatmap und mehreren Energiediagrammen](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
 <figcaption>Der Tagesenergiebereich kombiniert den Solarproduktionskalender mit Diagrammen für Energiefluss, Solareingang, Haushaltsverbrauch, Netzbezug, Eigenverbrauch und Energieautarkie.</figcaption>
 </figure>
@@ -44,7 +44,7 @@ Klappen Sie einen Raum auf, um verfügbare Sieben-Tage-Verbrauchs- und Solarerze
 
 <figure class="app-screenshot" markdown>
 
-[![Raum- und Gruppenübersicht mit Umgebungswerten](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)
+[![Raum- und Gruppenübersicht mit Umgebungswerten](assets/screenshots/room-monitoring.png)](assets/screenshots/room-monitoring.png)
 
 <figcaption>Raumzeilen fassen verfügbare Leistung sowie Temperatur, Luftfeuchtigkeit, CO₂, Beleuchtungsstärke und Geräuschpegel zusammen.</figcaption>
 </figure>
@@ -57,7 +57,7 @@ Kompatible Messwerte mit derselben Einheit können gemeinsam angezeigt werden. B
 
 <figure class="app-screenshot" markdown>
 
-[![Erweitertes Energiediagramm mit Statistiken und Konfiguration](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)
+[![Erweitertes Energiediagramm mit Statistiken und Konfiguration](assets/screenshots/graph-details.png)](assets/screenshots/graph-details.png)
 
 <figcaption>Die Detailansicht zeigt Zeitreihe, Minimum, Mittelwert, Maximum und letzten Wert je Messreihe sowie Diagrammtyp und Messwertauswahl.</figcaption>
 </figure>
