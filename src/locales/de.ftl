@@ -822,3 +822,6 @@ surplus-value = ÜBERSCHUSS-WERT
 today = HEUTE
 this-month = DIESEN MONAT
 this-year = DIESES JAHR
+estimated-grid-cost = Geschätzte Stromkosten des gemessenen Netzbezugs zum eingestellten Festpreis pro kWh.
+estimated-solar-savings = Geschätzter Wert des direkt selbst genutzten Solarstroms zum eingestellten Netzstrompreis.
+estimated-surplus-value = Geschätzter Wert des Solarüberschusses, der nicht im Haushalt verbraucht wurde. Das ist nicht zwangsläufig entgangener Erlös: Überschuss kann eingespeist, abgeregelt oder vergütet werden.
