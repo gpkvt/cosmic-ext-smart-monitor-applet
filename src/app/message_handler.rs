@@ -1567,6 +1567,14 @@ impl AppModel {
                 self.settings.language = crate::i18n::language_setting(&language).to_string();
                 self.persist_settings();
             }
+            Message::EnergyPricePerKwhChanged(value) => {
+                self.settings.energy_price_per_kwh = value;
+                self.schedule_settings_save();
+            }
+            Message::EnergyCurrencyChanged(value) => {
+                self.settings.energy_currency = value.chars().take(8).collect();
+                self.schedule_settings_save();
+            }
             Message::ToggleSettings => {
                 self.device_graph_editor = None;
                 self.daily_graph = None;

@@ -15,3 +15,9 @@ Under **Settings → Panel**, enable **Humidity** to show both indoor and outdoo
 Use **Settings → Notifications** to mute all desktop alerts. Temperature and CO₂ alerts trigger on threshold crossings, with a 15-minute cooldown per device and alert type.
 
 In **Settings → Devices**, a Netatmo module with CO₂ measurements exposes a toggle and an adjustable high threshold (600–5,000 ppm; default 1,200 ppm). Alerts are disabled by default, notify only when a valid reading rises from safe to above the limit, and re-arm after returning to the safe range. Missing or stale readings do not notify. Threshold changes reset the alarm baseline.
+
+## Energy costs
+
+Under **Settings → Financial → Energy costs**, enter your flat electricity price per kWh and the currency symbol to use. The popup's daily energy summary then shows estimated costs for today and the previous two days, based on measured grid import. Leave the price empty to hide cost calculations.
+
+This is an estimate using one constant import price. It does not include taxes or fixed fees, and it does not subtract export compensation or model time-of-use tariffs.

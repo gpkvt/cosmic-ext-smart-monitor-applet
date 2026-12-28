@@ -1,6 +1,6 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
 use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, action_button};
-use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, LivePowerSummaryData, live_power_summary, total_power_overview};
+use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, parse_energy_price, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
 use crate::energy::{energy_for_calendar_days, has_input_device};
@@ -321,7 +321,7 @@ impl AppModel {
             let show_summary = visible("summary");
             let show_overview = visible("total-power-output");
             let show_history = visible("history");
-            let show_grid_import = has_input_device && (show_history
+            let show_grid_import = has_input_device && (show_summary || show_history
                 || (self.settings.solar_uncompensated_export && show_overview
                     && !self.settings.collapsed_menu_sections.contains("total-power-overview")));
             let (imports, surplus) = if has_input_device && (show_summary || show_grid_import) {
@@ -359,6 +359,9 @@ impl AppModel {
                     .map(|(_, input, output)| (*input, *output))
                     .unwrap_or_default();
                 let solar_surplus = has_input_device.then(|| surplus.clone());
+                let grid_import_wh = grid_import.as_ref().map(|values| [0, 1, 2].map(|offset| {
+                    values.get(&(today - chrono::Duration::days(offset))).copied()
+                }));
                 let summary_card = live_power_summary(
                     &self.settings.language,
                     LivePowerSummaryData {
@@ -372,6 +375,9 @@ impl AppModel {
                         previous_output_wh,
                         has_input_device,
                         solar_surplus,
+                        grid_import_wh,
+                        energy_price_per_kwh: parse_energy_price(&self.settings.energy_price_per_kwh),
+                        energy_currency: self.settings.energy_currency.clone(),
                     },
 
                 );

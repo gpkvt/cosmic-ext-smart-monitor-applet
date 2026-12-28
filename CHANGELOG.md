@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add configurable electricity price and currency settings with daily grid-import cost estimates.
+
 - Expand the first-run assistant to guide users through FRITZ!Box, Tasmota, Kasa, Hue, Netatmo, Blink, generic HTTP(S) JSON, Home Assistant, MQTT and optional weather setup, with a skip option for each integration.
 
 - Rename all Prometheus metric families from the FRITZ!-specific `fritz_monitor_` prefix to the provider-neutral `smartmon_` prefix. This changes the exported metric names; update Prometheus queries and dashboards accordingly.

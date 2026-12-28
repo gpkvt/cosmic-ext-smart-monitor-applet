@@ -694,4 +694,11 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("MQTT sensors", "mqtt-sensors"),
     ("Weather is independent of device monitoring. You can skip this and configure it later.", "weather-is-independent-of-device-monitoring"),
     ("Enabled integrations", "enabled-integrations"),
+    ("Financial", "financial"),
+    ("Energy costs", "energy-costs"),
+    ("Electricity price per kWh", "electricity-price-per-kwh"),
+    ("Currency symbol", "currency-symbol"),
+    ("Set a flat price per kWh to estimate the cost of imported grid energy. Leave the price empty to disable calculations.", "set-a-flat-price-per-kwh-to-estimate-the-cost-of-imported-grid-energy"),
+    ("Costs use measured grid import only; taxes, fixed fees and export compensation are not included.", "costs-use-measured-grid-import-only-taxes-fixed-fees-and-export-compensation-are-not-included"),
+    ("GRID COST", "grid-cost"),
 ];
