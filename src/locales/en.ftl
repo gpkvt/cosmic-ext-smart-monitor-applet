@@ -794,3 +794,5 @@ home-assistant-fetch-entity-help = Fetch the entity list to choose sensor IDs fr
 home-assistant-entities-fetched = Home Assistant sensor entities fetched
 home-assistant-entity-fetch-failed = Home Assistant entity fetch failed
 not-set = Not set
+
+histogram = Histogram
