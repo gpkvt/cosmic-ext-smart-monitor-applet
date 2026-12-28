@@ -328,7 +328,7 @@ pub(crate) async fn test_connection(settings: &FritzSettings) -> Result<String, 
     let config = Config::from(settings);
     let (mut stream, host) = connect(&config, true).await?;
     let _ = stream.write_all(&[0xE0, 0x00]).await;
-    Ok(format!("Connected to MQTT broker {host}"))
+    Ok(host)
 }
 
 trait MqttStream: AsyncRead + AsyncWrite + Unpin + Send {}
