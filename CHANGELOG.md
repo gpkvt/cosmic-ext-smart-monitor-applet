@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed a Rust string typo in Home Assistant entity discovery that prevented compilation.
+
+
 - Added authenticated Home Assistant sensor entity discovery in connection settings, with native dropdowns for mapping discovered entity IDs to power and environmental measurements. Manual ID entry remains available before fetching the list.
 
 
