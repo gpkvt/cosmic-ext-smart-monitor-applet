@@ -1,4 +1,4 @@
-use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, menu_element_label, format_compact_decimal};
+use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_element_label, format_compact_decimal};
 use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, financial_period_summary, parse_energy_price, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
@@ -1306,19 +1306,19 @@ impl AppModel {
                 dashboard_cards.insert(section.0.to_owned(), section_column.into());
             }
             if device_section_started {
-                dashboard_cards.insert("devices".into(), widget::Column::new()
-                    .spacing(0).width(cosmic::iced::Length::Fill)
-                    .extend(device_section_cards).into());
+                let mut section = widget::Column::new().spacing(0).width(cosmic::iced::Length::Fill);
+                for card in device_section_cards { section = section.push(card); }
+                dashboard_cards.insert("devices".into(), section.into());
             }
             if !power_section_cards.is_empty() {
-                dashboard_cards.insert("total-power-output".into(), widget::Column::new()
-                    .spacing(0).width(cosmic::iced::Length::Fill)
-                    .extend(power_section_cards).into());
+                let mut section = widget::Column::new().spacing(0).width(cosmic::iced::Length::Fill);
+                for card in power_section_cards { section = section.push(card); }
+                dashboard_cards.insert("total-power-output".into(), section.into());
             }
             if !history_section_cards.is_empty() {
-                dashboard_cards.insert("history".into(), widget::Column::new()
-                    .spacing(0).width(cosmic::iced::Length::Fill)
-                    .extend(history_section_cards).into());
+                let mut section = widget::Column::new().spacing(0).width(cosmic::iced::Length::Fill);
+                for card in history_section_cards { section = section.push(card); }
+                dashboard_cards.insert("history".into(), section.into());
             }
 
             let full_width = |item: &str| !matches!(item, "summary" | "internet-bandwidth");
@@ -1352,7 +1352,7 @@ impl AppModel {
                 }
                 if half_count > 0 { rendered_row = rendered_row.push(half_row); }
                 if !row_items.is_empty() {
-                    sections = sections.push(widget::text::caption(format!("{} {}", crate::i18n::tr(&self.settings.language, "ROW"), row_index + 1)));
+                    sections = sections.push(widget::text::caption(format!("{} {}", crate::i18n::tr(&self.settings.language, "Row"), row_index + 1)));
                 }
                 sections = sections.push(rendered_row);
 
@@ -1364,7 +1364,7 @@ impl AppModel {
                     sections = sections.push(widget::Row::new()
                         .spacing(spacing.space_xs)
                         .align_y(cosmic::iced::Alignment::Center)
-                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "ADD ITEM")))
+                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Add item")))
                         .push(widget::dropdown::dropdown(options, None, move |index| Message::AddDashboardItem(row_index, available[index]))));
                 }
             }
