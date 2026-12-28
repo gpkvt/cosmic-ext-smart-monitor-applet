@@ -679,7 +679,9 @@ impl AppModel {
                             .collect();
                         let missing_devices: Vec<_> = result.missing_devices.into_iter()
                             .filter(|(id, _)| (!crate::device::is_generic_http(id) || generic_selected)
-                                && (!crate::device::is_home_assistant(id) || home_assistant_selected))
+                                && (!crate::device::is_home_assistant(id) || home_assistant_selected)
+                                && (!crate::device::is_mqtt(id) || (crate::mqtt::configured(&self.settings)
+                                    && self.settings.ains.iter().any(|selected| crate::device::is_mqtt(selected)))))
                             .collect();
                         let (newly_inactive, recovered) = update_missing_device_state(
                             &mut self.pending_missing_devices,
