@@ -171,17 +171,17 @@ pub async fn discover_fritz_devices(settings: FritzSettings) -> Result<Vec<Fritz
 }
 
 pub async fn discover_devices(settings: FritzSettings) -> Result<Vec<FritzDevice>, String> {
-    let fritz_result = discover_fritz_devices(settings.clone()).await;
+    let fritz_result = if settings.fritz_enabled { discover_fritz_devices(settings.clone()).await } else { Ok(Vec::new()) };
 
     // Tasmota discovery is independent of FRITZ!Box availability and uses the
     // same credentials configured for the FRITZ!Box connection.
-    let tasmota_result = crate::tasmota::discover_devices(
+    let tasmota_result = if settings.tasmota_enabled { crate::tasmota::discover_devices(
         settings.tasmota_username.clone(),
         settings.tasmota_password.clone(),
         settings.url.clone(),
         settings.tasmota_subnet_scan,
     )
-    .await;
+    .await } else { Ok(Vec::new()) };
     let mut devices = fritz_result.unwrap_or_default();
     if let Ok(tasmota_devices) = tasmota_result {
         devices.extend(tasmota_devices.into_iter().map(|device| FritzDevice {
@@ -552,12 +552,12 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     let _refresh_guard = crate::refresh_gate::FRITZ.enter_device(Duration::from_secs(10), manual).await;
     let settings = FritzSettings::load()?;
     let selected_ains = settings.ains.clone();
-    let selected_kasa: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_kasa(id)).cloned().collect();
+    let selected_kasa: Vec<_> = selected_ains.iter().filter(|id| settings.kasa_enabled && crate::device::is_kasa(id)).cloned().collect();
     let selected_tasmota: Vec<_> = selected_ains.iter().filter(|id| settings.tasmota_enabled && crate::device::is_tasmota(id)).cloned().collect();
     let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| settings.fritz_enabled && crate::device::is_fritz(id)).cloned().collect();
     let selected_generic: Vec<_> = selected_ains.iter().filter(|id| settings.generic_http_enabled && crate::device::is_generic_http(id)).cloned().collect();
-    let selected_home_assistant: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_home_assistant(id)).cloned().collect();
-    let selected_mqtt: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_mqtt(id)).cloned().collect();
+    let selected_home_assistant: Vec<_> = selected_ains.iter().filter(|id| settings.home_assistant_enabled && crate::device::is_home_assistant(id)).cloned().collect();
+    let selected_mqtt: Vec<_> = selected_ains.iter().filter(|id| settings.mqtt_enabled && crate::device::is_mqtt(id)).cloned().collect();
     crate::mqtt::configure(&settings);
     // Preserve the first configured position and existing case-sensitive
     // selection keys while avoiding repeated normalization during polling.
