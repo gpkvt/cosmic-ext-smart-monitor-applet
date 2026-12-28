@@ -8,7 +8,7 @@ Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate prod
 
 The live energy-flow diagram animates solar supplied to the home (green), grid import (orange) and surplus exported directly from solar to the grid (purple). Inactive connections are dimmed. The percentages refer to current monitored household demand. Export animation reflects the estimated physical flow regardless of the compensation setting.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--energy-flow" markdown>
 
 [![Current power summary with live solar, home and grid flow](assets/screenshots/current-energy-flow.png)](assets/screenshots/current-energy-flow.png)
 
@@ -23,7 +23,7 @@ The Energy Flow graph shows daily self-consumed solar energy, grid import and ex
 
 Two compact percentage graphs complement Energy Flow: Self-Consumption is the share of solar generation used at home, and Energy Independence is the share of monitored household consumption supplied by solar. Both use reconciled flow estimates rather than the generation-to-consumption ratio. A zero denominator or unknown flow split leaves a gap. Both have a fixed 0–100% axis, hover values, detailed statistics and saved ordering.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--daily-energy" markdown>
 
 [![Daily energy dashboard with solar heatmap and multiple energy graphs](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
@@ -44,7 +44,7 @@ Groups containing Hue lights have a compact lightbulb button in a shared column 
 
 Expand a room to see its available seven-day consumption and solar generation graphs below its members. Click a preview for a detailed view. Use the arrows to reorder available graphs and hold either arrow to switch their width independently for each room or group. Historical energy uses current group assignments and meter relationships; unavailable metrics are omitted. Temperature history is shown when available; other environmental readings are live values.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--rooms" markdown>
 
 [![Room and group overview with environmental measurements](assets/screenshots/room-monitoring.png)](assets/screenshots/room-monitoring.png)
 
