@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refreshed the English and German project homepages with a modern responsive layout and clearer feature and integration highlights.
+- Updated the handbook theme with improved typography, navigation, responsive feature panels and a clearer visual hierarchy.
+
 - Fix the per-device HTTP enable toggle callback.
 
 - Support multiple independently configured HTTP(S) JSON devices, each with its own URL, enable state and JSON Pointer mappings. Existing single-device settings migrate automatically; all devices share desktop and headless monitoring paths.
