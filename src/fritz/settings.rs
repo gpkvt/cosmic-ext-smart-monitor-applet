@@ -194,8 +194,6 @@ pub struct FritzSettings {
     pub weather_temperature_ain: String,
     pub weather_temperature_source_initialized: bool,
     pub weather_refresh_interval_minutes: u16,
-    pub menu_order: Vec<String>,
-    pub hidden_menu_elements: Vec<String>,
     pub dashboard_rows: Vec<Vec<String>>,
     pub hidden_panel_items: Vec<String>,
     pub panel_order: Vec<String>,
@@ -318,8 +316,6 @@ impl Default for FritzSettings {
             weather_temperature_ain: String::new(),
             weather_temperature_source_initialized: false,
             weather_refresh_interval_minutes: 10,
-            menu_order: default_menu_order(),
-            hidden_menu_elements: Vec::new(),
             dashboard_rows: default_dashboard_rows(),
             hidden_panel_items: vec!["humidity".into()],
             panel_order: default_panel_order(),
@@ -425,7 +421,7 @@ fn parse_dashboard_rows(value: &str, legacy_order: &[String], hidden: &[String])
             .map(|id| vec![id.clone()])
             .collect()
     } else {
-        serde_json::from_str::<Vec<Vec<String>>>(value).unwrap_or_default()
+        serde_json::from_str::<Vec<Vec<String>>>(value).unwrap_or_else(|_| default_dashboard_rows())
     };
     let mut assigned = HashSet::new();
     rows.into_iter().map(|row| row.into_iter()
@@ -903,8 +899,6 @@ impl FritzSettings {
                 5,
                 1440,
             ),
-            menu_order: parse_menu_order(&get("MENU_ORDER")),
-            hidden_menu_elements: parse_hidden_menu_elements(&get("HIDDEN_MENU_ELEMENTS")),
             dashboard_rows: parse_dashboard_rows(
                 &get("DASHBOARD_ROWS"),
                 &parse_menu_order(&get("MENU_ORDER")),
@@ -1109,9 +1103,6 @@ impl FritzSettings {
             .collect();
         input_ains.sort_unstable();
         let input_ains = input_ains.join(",");
-        let menu_order = parse_menu_order(&self.menu_order.join(",")).join(",");
-        let hidden_menu_elements =
-            parse_hidden_menu_elements(&self.hidden_menu_elements.join(",")).join(",");
         let dashboard_rows = serde_json::to_string(&self.dashboard_rows)
             .map_err(|error| error.to_string())?;
         let hidden_panel_items =
@@ -1127,7 +1118,7 @@ impl FritzSettings {
         expanded.sort();
         let expanded_devices = parse_expanded_devices(&expanded.join(",")).join(",");
         let mut contents = format!(
-            "LANGUAGE={}\nFRITZ_URL={}\nUSERNAME={}\nPASSWORD={}\nTASMOTA_USERNAME={}\nTASMOTA_PASSWORD={}\nHUE_BRIDGE_IP={}\nHUE_APPLICATION_KEY={}\nHUE_HIDDEN_DEVICES={}\nTASMOTA_SUBNET_SCAN={}\nAINS={}\nKNOWN_DEVICES={}\nALLOW_INVALID_CERTS={}\nCA_CERT_PATH={}\nPANEL_TEXT_SIZE={}\nPANEL_ITEM_SPACING={}\nPOPUP_TRANSPARENCY={}\nPOPUP_BLUR={}\nPANEL_MULTILINE={}\nPANEL_REFRESH_BUTTON={}\nPANEL_AVERAGE_TEMPERATURE={}\nPANEL_EXCLUDE_SOLAR_TEMPERATURE={}\nPANEL_AVERAGE_HUMIDITY={}\nPANEL_EXCLUDE_OUTDOOR_HUMIDITY={}\nPANEL_TEMPERATURE_DEVICE={}\nPANEL_HUMIDITY_DEVICE={}\nPANEL_INTERNET_BANDWIDTH={}\nPANEL_NET_POWER={}\nSOLAR_UNCOMPENSATED_EXPORT={}\nTEMPERATURE_UNIT={}\nREFRESH_INTERVAL_SECONDS={}\nTEMPERATURE_ALERTS={}\nWEATHER_ENABLED={}\nOPENWEATHERMAP_API_KEY={}\nWEATHER_LOCATION={}\nWEATHER_TEMPERATURE_AIN={}\nWEATHER_TEMPERATURE_SOURCE_INITIALIZED={}\nWEATHER_REFRESH_INTERVAL_MINUTES={}\nINPUT_AINS={}\nINPUT_DEFAULTS_INITIALIZED={}\nMENU_ORDER={}\nDASHBOARD_ROWS={}\nHIDDEN_MENU_ELEMENTS={}\nHIDDEN_PANEL_ITEMS={}\nPANEL_ORDER={}\nDEVICE_ORDER={}\nTEMPERATURE_ORDER={}\nOUTDOOR_TEMPERATURE_DEVICES={}\nDEVICE_SORT={}\nDEVICE_SORT_DESCENDING={}\nCOLLAPSED_MENU_SECTIONS={}\nEXPANDED_DEVICES={}\nWEATHER_FORECAST_EXPANDED={}\nSETTINGS_SECTION={}\nSETUP_COMPLETED={}\nDEVICE_SELECTION_INITIALIZED={}\n",
+            "LANGUAGE={}\nFRITZ_URL={}\nUSERNAME={}\nPASSWORD={}\nTASMOTA_USERNAME={}\nTASMOTA_PASSWORD={}\nHUE_BRIDGE_IP={}\nHUE_APPLICATION_KEY={}\nHUE_HIDDEN_DEVICES={}\nTASMOTA_SUBNET_SCAN={}\nAINS={}\nKNOWN_DEVICES={}\nALLOW_INVALID_CERTS={}\nCA_CERT_PATH={}\nPANEL_TEXT_SIZE={}\nPANEL_ITEM_SPACING={}\nPOPUP_TRANSPARENCY={}\nPOPUP_BLUR={}\nPANEL_MULTILINE={}\nPANEL_REFRESH_BUTTON={}\nPANEL_AVERAGE_TEMPERATURE={}\nPANEL_EXCLUDE_SOLAR_TEMPERATURE={}\nPANEL_AVERAGE_HUMIDITY={}\nPANEL_EXCLUDE_OUTDOOR_HUMIDITY={}\nPANEL_TEMPERATURE_DEVICE={}\nPANEL_HUMIDITY_DEVICE={}\nPANEL_INTERNET_BANDWIDTH={}\nPANEL_NET_POWER={}\nSOLAR_UNCOMPENSATED_EXPORT={}\nTEMPERATURE_UNIT={}\nREFRESH_INTERVAL_SECONDS={}\nTEMPERATURE_ALERTS={}\nWEATHER_ENABLED={}\nOPENWEATHERMAP_API_KEY={}\nWEATHER_LOCATION={}\nWEATHER_TEMPERATURE_AIN={}\nWEATHER_TEMPERATURE_SOURCE_INITIALIZED={}\nWEATHER_REFRESH_INTERVAL_MINUTES={}\nINPUT_AINS={}\nINPUT_DEFAULTS_INITIALIZED={}\nDASHBOARD_ROWS={}\nHIDDEN_PANEL_ITEMS={}\nPANEL_ORDER={}\nDEVICE_ORDER={}\nTEMPERATURE_ORDER={}\nOUTDOOR_TEMPERATURE_DEVICES={}\nDEVICE_SORT={}\nDEVICE_SORT_DESCENDING={}\nCOLLAPSED_MENU_SECTIONS={}\nEXPANDED_DEVICES={}\nWEATHER_FORECAST_EXPANDED={}\nSETTINGS_SECTION={}\nSETUP_COMPLETED={}\nDEVICE_SELECTION_INITIALIZED={}\n",
             match self.language.as_str() {
                 "de" => "de",
                 "en" => "en",
@@ -1220,8 +1211,6 @@ impl FritzSettings {
             } else {
                 "false"
             },
-            menu_order,
-            hidden_menu_elements,
             dashboard_rows,
             hidden_panel_items,
             panel_order,
