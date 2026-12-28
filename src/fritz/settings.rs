@@ -78,6 +78,16 @@ pub struct FritzSettings {
     pub generic_http_pressure_path: String,
     pub generic_http_noise_path: String,
     pub generic_http_illuminance_path: String,
+    pub home_assistant_enabled: bool,
+    pub home_assistant_url: String,
+    pub home_assistant_token: String,
+    pub home_assistant_power_entity: String,
+    pub home_assistant_temperature_entity: String,
+    pub home_assistant_humidity_entity: String,
+    pub home_assistant_co2_entity: String,
+    pub home_assistant_pressure_entity: String,
+    pub home_assistant_noise_entity: String,
+    pub home_assistant_illuminance_entity: String,
     pub hue_bridge_ip: String,
     pub hue_application_key: String,
     pub blink_enabled: bool,
@@ -183,6 +193,16 @@ impl Default for FritzSettings {
             generic_http_pressure_path: String::new(),
             generic_http_noise_path: String::new(),
             generic_http_illuminance_path: String::new(),
+            home_assistant_enabled: false,
+            home_assistant_url: String::new(),
+            home_assistant_token: String::new(),
+            home_assistant_power_entity: String::new(),
+            home_assistant_temperature_entity: String::new(),
+            home_assistant_humidity_entity: String::new(),
+            home_assistant_co2_entity: String::new(),
+            home_assistant_pressure_entity: String::new(),
+            home_assistant_noise_entity: String::new(),
+            home_assistant_illuminance_entity: String::new(),
             hue_bridge_ip: String::new(),
             hue_application_key: String::new(),
             blink_enabled: false,
@@ -665,6 +685,16 @@ impl FritzSettings {
             generic_http_pressure_path: get("GENERIC_HTTP_PRESSURE_PATH"),
             generic_http_noise_path: get("GENERIC_HTTP_NOISE_PATH"),
             generic_http_illuminance_path: get("GENERIC_HTTP_ILLUMINANCE_PATH"),
+            home_assistant_enabled: get("HOME_ASSISTANT_ENABLED").eq_ignore_ascii_case("true"),
+            home_assistant_url: get("HOME_ASSISTANT_URL"),
+            home_assistant_token: get("HOME_ASSISTANT_TOKEN"),
+            home_assistant_power_entity: get("HOME_ASSISTANT_POWER_ENTITY"),
+            home_assistant_temperature_entity: get("HOME_ASSISTANT_TEMPERATURE_ENTITY"),
+            home_assistant_humidity_entity: get("HOME_ASSISTANT_HUMIDITY_ENTITY"),
+            home_assistant_co2_entity: get("HOME_ASSISTANT_CO2_ENTITY"),
+            home_assistant_pressure_entity: get("HOME_ASSISTANT_PRESSURE_ENTITY"),
+            home_assistant_noise_entity: get("HOME_ASSISTANT_NOISE_ENTITY"),
+            home_assistant_illuminance_entity: get("HOME_ASSISTANT_ILLUMINANCE_ENTITY"),
             hue_bridge_ip: get("HUE_BRIDGE_IP"),
             hue_application_key: get("HUE_APPLICATION_KEY"),
             blink_enabled: get("BLINK_ENABLED").eq_ignore_ascii_case("true"),
@@ -835,6 +865,25 @@ impl FritzSettings {
         } else {
             settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
         }
+        if crate::home_assistant::configured(&settings) {
+            let id = crate::home_assistant::DEVICE_ID_KEY;
+            let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
+            if let Some(device) = settings.known_devices.iter_mut().find(|device| canonical_device_key(&device.ain) == canonical_device_key(id)) {
+                device.name = "Home Assistant".into();
+                device.power_meter_capability = Some(!settings.home_assistant_power_entity.trim().is_empty());
+            } else {
+                settings.known_devices.push(FritzDevice {
+                    name: "Home Assistant".into(),
+                    ain: id.into(),
+                    power_meter_capability: Some(!settings.home_assistant_power_entity.trim().is_empty()),
+                });
+            }
+            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
+                settings.ains.push(id.into());
+            }
+        } else {
+            settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
+        }
         Ok(settings)
     }
 
@@ -860,6 +909,15 @@ impl FritzSettings {
             &self.generic_http_pressure_path,
             &self.generic_http_noise_path,
             &self.generic_http_illuminance_path,
+            &self.home_assistant_url,
+            &self.home_assistant_token,
+            &self.home_assistant_power_entity,
+            &self.home_assistant_temperature_entity,
+            &self.home_assistant_humidity_entity,
+            &self.home_assistant_co2_entity,
+            &self.home_assistant_pressure_entity,
+            &self.home_assistant_noise_entity,
+            &self.home_assistant_illuminance_entity,
             &self.openweathermap_api_key,
             &self.weather_location,
             &self.weather_temperature_ain,
@@ -1074,6 +1132,7 @@ impl FritzSettings {
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
         contents.push_str(&format!("GENERIC_HTTP_ENABLED={}\nGENERIC_HTTP_NAME={}\nGENERIC_HTTP_URL={}\nGENERIC_HTTP_POWER_PATH={}\nGENERIC_HTTP_TEMPERATURE_PATH={}\nGENERIC_HTTP_HUMIDITY_PATH={}\nGENERIC_HTTP_CO2_PATH={}\nGENERIC_HTTP_PRESSURE_PATH={}\nGENERIC_HTTP_NOISE_PATH={}\nGENERIC_HTTP_ILLUMINANCE_PATH={}\n", self.generic_http_enabled, self.generic_http_name, self.generic_http_url, self.generic_http_power_path, self.generic_http_temperature_path, self.generic_http_humidity_path, self.generic_http_co2_path, self.generic_http_pressure_path, self.generic_http_noise_path, self.generic_http_illuminance_path));
+        contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_POWER_ENTITY={}\nHOME_ASSISTANT_TEMPERATURE_ENTITY={}\nHOME_ASSISTANT_HUMIDITY_ENTITY={}\nHOME_ASSISTANT_CO2_ENTITY={}\nHOME_ASSISTANT_PRESSURE_ENTITY={}\nHOME_ASSISTANT_NOISE_ENTITY={}\nHOME_ASSISTANT_ILLUMINANCE_ENTITY={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, self.home_assistant_power_entity, self.home_assistant_temperature_entity, self.home_assistant_humidity_entity, self.home_assistant_co2_entity, self.home_assistant_pressure_entity, self.home_assistant_noise_entity, self.home_assistant_illuminance_entity));
         contents.push_str(&format!("BLINK_ENABLED={}\nBLINK_REFRESH_INTERVAL_MINUTES={}\nBLINK_HIDDEN_DEVICES={}\n", self.blink_enabled, self.blink_refresh_interval_minutes.clamp(5, 1440), self.hidden_blink_devices.join(",")));
         // Keep rotating Netatmo OAuth refresh tokens in the same owner-only
         // atomic settings file as the existing Hue and router credentials.
