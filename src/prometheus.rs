@@ -164,6 +164,7 @@ pub fn render(data: LiveData<'_>) -> String {
             crate::device::Provider::Tasmota => "tasmota",
             crate::device::Provider::GenericHttp => "http",
             crate::device::Provider::HomeAssistant => "home_assistant",
+            crate::device::Provider::Mqtt => "mqtt",
             _ => "fritzbox",
         };
         let id = device.ain.as_str();
