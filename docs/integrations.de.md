@@ -42,3 +42,15 @@ python3 -m venv ~/.local/share/cosmic-smartenergy-monitor/kasa-venv
 Aktivieren Sie Kasa unter **Einstellungen → Verbindung**. Wählen Sie **Einstellungen → Geräte → Erkennen** und die zu überwachenden Geräte aus. Für Headless-Betrieb aktivieren Sie Kasa im üblichen Headless-Konfigurationsbefehl. Die Integration nutzt lokalen Zugriff ohne Anmeldung; Zugangsdaten werden weder benötigt noch gespeichert. Geräte mit Firmware, die authentifizierten lokalen Zugriff verlangt, sind möglicherweise inkompatibel. Starten Sie die Suche erneut, wenn sich IP-Adressen ändern.
 
 Kasa verwendet das vorhandene Geräte-Aktualisierungsintervall und Energie-Ledger. Bei der ersten erfolgreichen Abfrage und danach einmal täglich werden unterstützte Zähler nach ihrer nativen Tageshistorie der letzten sieben Tage gefragt; manuelles Aktualisieren erzwingt einen weiteren Abruf. Der heutige Gesamtwert wird mit jeder Messung aktualisiert. Fehlgeschlagene Historienabfragen werden regelmäßig erneut versucht, ohne die Historie bei jedem Poll anzufragen. Das Prometheus-Quelllabel lautet `kasa`. Einzelne Steckdosen werden statt des Gesamtwerts der Steckdosenleiste verwendet, um Doppelzählung zu vermeiden. Es sind keine zusätzlichen Rust-Abhängigkeiten oder Cloud-Abfragen nötig.
+
+## Generische HTTP(S)-JSON-Geräte
+
+Die generische schreibgeschützte HTTP-Integration fragt einen Sensor oder Zähler ab, der JSON bereitstellt, beispielsweise ein ESP32-Gerät. Die Einrichtung erfolgt unter **Einstellungen → Verbindung → Generisches HTTP(S)-JSON-Gerät**:
+
+1. Integration aktivieren und Gerätenamen sowie HTTP(S)-Endpunkt-URL eingeben.
+2. Für jeden bereitgestellten Messwert einen JSON-Pointer-Pfad eintragen. Bei einer Antwort wie `{"sensor":{"watts":42.5,"temp":21.8,"rh":48}}` lauten die Pfade für Leistung, Temperatur und Luftfeuchtigkeit `/sensor/watts`, `/sensor/temp` und `/sensor/rh`.
+3. Nicht unterstützte Felder leer lassen. Das Gerät erscheint in der normalen Geräteliste und kann dort zur Überwachung ausgewählt werden.
+
+Unterstützt werden Leistung in W, Temperatur in °C, relative Luftfeuchtigkeit in %, CO₂ in ppm, Luftdruck in hPa, Geräuschpegel in dB und Beleuchtungsstärke in lx. Zugeordnete Leistungswerte fließen in die normalen Leistungs- und Energieberechnungen ein; Umgebungswerte erscheinen zusammen mit den anderen Sensorwerten. Die Integration verwendet das normale Geräte-Aktualisierungsintervall und funktioniert im Desktop- sowie Headless-Betrieb.
+
+Anfragen verwenden ausschließlich GET, prüfen TLS-Zertifikate regulär, haben ein Zeitlimit von 10 Sekunden und lehnen Antworten über 256 KiB ab. Authentifizierungs-Header und Schreibzugriffe werden nicht unterstützt. Verwenden Sie bevorzugt ein vertrauenswürdiges lokales Netzwerk und einen schreibgeschützten Endpunkt. Es kann jeweils nur ein generischer Endpunkt bzw. ein Gerät konfiguriert werden.
