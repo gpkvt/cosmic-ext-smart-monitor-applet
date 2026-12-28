@@ -19,7 +19,7 @@ COSMIC SmartEnergy Monitor brings electricity meters, environmental sensors, sma
 
 [Energy calculations, graphs and solar heatmap](energy.md)
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--daily-energy" markdown>
 
 [![Daily energy history, solar production heatmap and energy flow graphs](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
@@ -48,7 +48,7 @@ Device control depends on the device, firmware and integration. Hue support cove
 
 [Supported integrations and setup](integrations.md) · [Device compatibility](compatibility.md)
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--devices" markdown>
 
 [![Device graph and measured power comparison](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 
@@ -59,7 +59,7 @@ Device control depends on the device, firmware and integration. Hue support cove
 
 The FRITZ!Box integration also exposes router and WAN information when available, including download and upload rates, access type, link status, router model and FRITZ!OS version. Bandwidth gauges and history graphs make network activity visible alongside energy and smart-home measurements.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--internet" markdown>
 
 [![Internet bandwidth and FRITZ!Box WAN details](assets/screenshots/internet-bandwidth.png)](assets/screenshots/internet-bandwidth.png)
 
@@ -70,14 +70,14 @@ The FRITZ!Box integration also exposes router and WAN information when available
 
 Settings are grouped by interface, display, data sources, layout and support. Connection settings provide separate enable switches and expandable configuration for each integration, including generic HTTP(S) JSON, Home Assistant, MQTT, Prometheus and headless client mode.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--settings" markdown>
 
 [![Application settings overview](assets/screenshots/settings-overview.png)](assets/screenshots/settings-overview.png)
 
 <figcaption>Settings navigation keeps interface, refresh, notifications, integrations, layout and diagnostics organized.</figcaption>
 </figure>
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--connections" markdown>
 
 [![Connection settings with integration switches](assets/screenshots/connection-settings.png)](assets/screenshots/connection-settings.png)
 
