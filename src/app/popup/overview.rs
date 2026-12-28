@@ -329,7 +329,7 @@ impl AppModel {
             } else {
                 Default::default()
             };
-            let grid_import = show_grid_import.then_some(imports);
+            let grid_import = show_grid_import.then_some(&imports);
             let mut menu_cards: Vec<(String, cosmic::Element<'_, Message>)> = Vec::new();
             if show_summary && self.settings.collapsed_menu_sections.contains("summary") {
                 // The collapsed heading uses live power directly; its body
