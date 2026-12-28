@@ -417,7 +417,7 @@ fn subscribe_packet(topics: &[String]) -> Result<Vec<u8>, String> {
     Ok(packet)
 }
 
-async fn read_packet<R: AsyncRead + Unpin>(stream: &mut R) -> Result<(u8, Vec<u8>), String> {
+async fn read_packet<R: AsyncRead + Unpin + ?Sized>(stream: &mut R) -> Result<(u8, Vec<u8>), String> {
     let mut header = [0_u8; 1];
     stream.read_exact(&mut header).await.map_err(|_| "MQTT connection closed")?;
     let mut remaining = 0_usize;
