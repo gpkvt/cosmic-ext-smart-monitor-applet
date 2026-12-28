@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Crop the narrow left-edge capture gutter from all documentation screenshots.
+
 - Replaced remaining concept illustrations with focused crops of real application screenshots and removed unused concept assets.
 
 - Renamed documentation screenshots to descriptive filenames and updated all English and German references.
