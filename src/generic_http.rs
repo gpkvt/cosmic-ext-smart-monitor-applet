@@ -5,7 +5,6 @@ use serde_json::Value;
 use std::time::Duration;
 
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-const DEVICE_ID_PREFIX: &str = "GENERIC:HTTP:";
 
 async fn limited_json(mut response: Response) -> Result<Value, String> {
     if let Some(length) = response.content_length()
