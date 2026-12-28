@@ -6,7 +6,7 @@ Leistung (W) ist der momentane Wert; Energie (Wh) wird über die Zeit aufsummier
 
 Das Live-Energieflussdiagramm animiert Solarenergie für den Haushalt (grün), Netzbezug (orange) und überschüssige direkte Netzeinspeisung aus Solar (violett). Inaktive Verbindungen sind abgedunkelt. Prozentwerte beziehen sich auf den aktuell überwachten Haushaltsbedarf. Einspeiseanimation zeigt den geschätzten physikalischen Fluss unabhängig von der Vergütungseinstellung.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--energy-flow" markdown>
 
 [![Aktuelle Leistungsübersicht mit Live-Fluss von Solar, Haushalt und Netz](assets/screenshots/current-energy-flow.png)](assets/screenshots/current-energy-flow.png)
 
@@ -21,7 +21,7 @@ Das Energieflussdiagramm zeigt täglich selbst genutzte Solarenergie, Netzbezug 
 
 Zwei kompakte Prozentdiagramme ergänzen den Energiefluss: Eigenverbrauch ist der Anteil der Solarerzeugung, der zuhause genutzt wird; Energieautarkie ist der Anteil des überwachten Haushaltsverbrauchs, der durch Solar gedeckt wird. Beide verwenden abgeglichene Flussschätzungen statt des Erzeugungs-/Verbrauchsverhältnisses. Bei null Nenner oder unbekannter Aufteilung bleibt eine Lücke. Beide haben eine feste 0–100-%-Achse, Hover-Werte, Detailstatistiken und gespeicherte Sortierung.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--daily-energy" markdown>
 
 [![Tagesenergie-Dashboard mit Solar-Heatmap und mehreren Energiediagrammen](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
@@ -42,7 +42,7 @@ Gruppen mit Hue-Lampen besitzen eine kompakte Lampen-Schaltfläche in einer geme
 
 Klappen Sie einen Raum auf, um verfügbare Sieben-Tage-Verbrauchs- und Solarerzeugungsdiagramme unter seinen Mitgliedern zu sehen. Klicken Sie auf eine Vorschau für Details. Mit Pfeilen ordnen Sie verfügbare Diagramme; halten Sie einen Pfeil, um die Breite unabhängig je Raum oder Gruppe umzuschalten. Historische Energie verwendet aktuelle Gruppenzuordnungen und Zählerbeziehungen; nicht verfügbare Kennzahlen werden ausgelassen. Temperaturhistorie wird angezeigt, wenn vorhanden; andere Umweltwerte sind Live-Werte.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--rooms" markdown>
 
 [![Raum- und Gruppenübersicht mit Umgebungswerten](assets/screenshots/room-monitoring.png)](assets/screenshots/room-monitoring.png)
 
