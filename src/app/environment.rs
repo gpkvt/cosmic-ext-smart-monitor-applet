@@ -230,7 +230,7 @@ impl super::AppModel {
         };
         if self.error.is_none() {
             for reading in &self.readings {
-                add(&reading.ain, &reading.name, Some(reading.temperature_c), None, None, None, None, None, crate::energy::displayed_watts(reading, attributed, &self.settings.input_ains), reading.power_state, None);
+                add(&reading.ain, &reading.name, Some(reading.temperature_c), reading.noise_db, reading.co2_ppm, reading.illuminance_lux, reading.humidity_percent, reading.pressure_hpa, crate::energy::displayed_watts(reading, attributed, &self.settings.input_ains), reading.power_state, None);
             }
         }
         for light in self.hue_lights.iter().filter(|light| light.reachable) {
