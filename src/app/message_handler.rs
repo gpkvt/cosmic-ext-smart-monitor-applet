@@ -1634,8 +1634,8 @@ impl AppModel {
             }
             Message::FritzEnabledChanged(enabled) => { self.settings.fritz_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
             Message::TasmotaEnabledChanged(enabled) => { self.settings.tasmota_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
-            Message::HueEnabledChanged(enabled) => { self.settings.hue_enabled = enabled; self.hue_loading = false; self.hue_lights.clear(); self.hue_sensors.clear(); self.hue_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
-            Message::NetatmoEnabledChanged(enabled) => { self.settings.netatmo_enabled = enabled; self.netatmo_generation = self.netatmo_generation.wrapping_add(1); self.netatmo_loading = false; self.netatmo_sensors.clear(); self.netatmo_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
+            Message::HueEnabledChanged(enabled) => { self.settings.hue_enabled = enabled; self.hue_loading = false; self.hue_lights.clear(); self.hue_sensors.clear(); self.hue_error = None; self.hue_sensor_warning = None; self.hue_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
+            Message::NetatmoEnabledChanged(enabled) => { self.settings.netatmo_enabled = enabled; self.netatmo_generation = self.netatmo_generation.wrapping_add(1); self.netatmo_loading = false; self.netatmo_sensors.clear(); self.netatmo_error = None; self.netatmo_co2_alert_state.clear(); self.netatmo_battery_alerted.clear(); self.netatmo_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
             Message::GenericHttpSourceEnabledChanged(enabled) => { self.settings.generic_http_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
             Message::UrlChanged(value) => {
                 self.settings.url = value;
@@ -2780,7 +2780,7 @@ impl AppModel {
                 self.device_scan_type = value.min(6);
             }
             Message::DiscoverDevices => {
-                if !self.settings.fritz_enabled && !self.settings.tasmota_enabled && !self.settings.kasa_enabled { return Task::none(); }
+                if !self.settings.fritz_enabled && !self.settings.tasmota_enabled && !self.settings.kasa_enabled && !self.settings.hue_enabled && !self.settings.netatmo_enabled && !self.settings.blink_enabled && !self.settings.generic_http_enabled && !self.settings.home_assistant_enabled && !self.settings.mqtt_enabled { return Task::none(); }
                 if self.devices_loading || self.tasmota_discovering {
                     return Task::none();
                 }
