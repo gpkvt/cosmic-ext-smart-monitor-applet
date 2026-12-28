@@ -13,6 +13,21 @@ pub fn set_client_url(url: String) {
     let _ = CLIENT_URL.set(url);
 }
 
+pub fn normalize_client_url(value: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(value.trim()).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+        || parsed.path() != "/"
+    {
+        return None;
+    }
+    Some(value.trim().trim_end_matches('/').to_owned())
+}
+
 pub fn client_url() -> Option<&'static str> {
     CLIENT_URL.get().map(String::as_str)
 }
