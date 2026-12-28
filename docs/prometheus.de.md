@@ -17,4 +17,4 @@ Wenn Prometheus in Docker oder auf einem anderen Rechner läuft, verweist `127.0
 
 Siehe [Headless-Modus](headless.md) für unbeaufsichtigten Betrieb und [Datenschutz und Sicherheit](security.md) zu Sicherheitsgrenzen.
 
-Blink-Metriken (sofern verfügbar): `fritz_monitor_blink_up`, `fritz_monitor_blink_online`, `fritz_monitor_blink_temperature_celsius`, `fritz_monitor_blink_battery_low`, `fritz_monitor_blink_battery_voltage` und `fritz_monitor_blink_motion_enabled`. Dies sind zuletzt gemeldete Cloud-Werte, keine Live-Kameramessungen. Unbekannte Werte werden ausgelassen; Bewegungserkennung ist ein Konfigurationsstatus, kein Bewegungsereignis.
+Blink-Metriken (sofern verfügbar): `smartmon_blink_up`, `smartmon_blink_online`, `smartmon_blink_temperature_celsius`, `smartmon_blink_battery_low`, `smartmon_blink_battery_voltage` und `smartmon_blink_motion_enabled`. Dies sind zuletzt gemeldete Cloud-Werte, keine Live-Kameramessungen. Unbekannte Werte werden ausgelassen; Bewegungserkennung ist ein Konfigurationsstatus, kein Bewegungsereignis.
