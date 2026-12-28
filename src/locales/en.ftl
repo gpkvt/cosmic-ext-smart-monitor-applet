@@ -343,7 +343,7 @@ temperature-last-72-hours = TEMPERATURE · LAST 72 HOURS
 room-temperature-graph-explanation = The line shows the average of available sensor readings in each five-minute interval over the selected 24 or 72 hours, using current room assignments. Missing intervals remain gaps. History starts when temperature monitoring is updated.
 temperature-alerts = Temperature alerts
 this-is-normal-when-no-errors-or-configuration-changes-need-reporting-the-endpoint-states-above-show-whether-each-service-has-been-checked = This is normal when no errors or configuration changes need reporting. The endpoint states above show whether each service has been checked.
-this-short-setup-will-connect-to-your-fritz-box-discover-compatible-smart-home-devices-and-optionally-configure-local-weather-you-can-change-everything-later-in-settings = This short setup will connect to your FRITZ!Box, discover compatible smart-home devices and optionally configure local weather. You can change everything later in Settings.
+this-short-setup-will-connect-to-your-fritz-box-discover-compatible-smart-home-devices-and-optionally-configure-local-weather-you-can-change-everything-later-in-settings = This setup guides you through every supported device integration. Configure only the sources you use; skip any step and change everything later in Settings.
 today-2 = Today
 total-power-in = Total power in
 total-power-out = Total power out
@@ -796,3 +796,5 @@ home-assistant-entity-fetch-failed = Home Assistant entity fetch failed
 not-set = Not set
 
 histogram = Histogram
+skip = Skip
+use-hue-bridge = Use Hue Bridge
