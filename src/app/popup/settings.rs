@@ -637,7 +637,7 @@ impl AppModel {
                     .push(widget::text_input("http://homeassistant.local:8123", &self.settings.home_assistant_url).on_input(Message::HomeAssistantUrlChanged)))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Long-lived access token")))
-                    .push(widget::secure_input(tr("Access token"), &self.settings.home_assistant_token, None, true).on_input(Message::HomeAssistantTokenChanged)))
+                    .push(widget::secure_input(tr("Long-lived access token"), &self.settings.home_assistant_token, None, true).on_input(Message::HomeAssistantTokenChanged)))
                 .add(widget::text::caption(tr("Create a long-lived access token in your Home Assistant profile. Only the read-only GET /api/states endpoint is used; the token is saved in the owner-only settings file.")))
                 .add(widget::text::caption(tr("Enter entity IDs from Home Assistant. Values are converted from their unit_of_measurement where supported; leave unused fields empty.")))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
