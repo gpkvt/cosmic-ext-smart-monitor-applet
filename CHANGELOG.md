@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix financial graph values being treated as on/off states or percentages; show configured currency with two decimal places and use a currency-scaled axis for grid costs, solar savings and surplus value.
+
 - Turn section-specific default graph configurations into selectable templates when adding graphs, including combined measurement and device/room ranking presets. Keep new graphs editable after choosing a template.
 
 - Add configurable financial graph measurements for grid costs, estimated solar savings and solar-surplus value, plus daily, month-to-date and year-to-date summaries. Retain up to 365 days of energy-flow history for period calculations.

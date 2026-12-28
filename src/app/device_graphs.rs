@@ -140,9 +140,13 @@ impl Data {
     }
 }
 
-fn label(metric: Metric, value: Option<f64>, unit: &str, language: &str, estimated: bool) -> String {
+fn label(metric: Metric, value: Option<f64>, unit: &str, currency: &str, language: &str, estimated: bool) -> String {
     let Some(value) = value else { return "—".into(); };
     let tr = |key| crate::i18n::tr(language, key);
+    if matches!(metric, Metric::GridCost | Metric::SolarSavings | Metric::SurplusValue) {
+        let currency = if currency.trim().is_empty() { "€" } else { currency.trim() };
+        return format!("{}{currency}{value:.2}", if estimated { "≈" } else { "" });
+    }
     if metric.unit().is_empty() {
         let key = match metric {
             Metric::Online => if value > 0.0 { "Online" } else { "Offline" },
@@ -170,6 +174,7 @@ struct Plot {
     config: DeviceGraph,
     language: String,
     unit: String,
+    currency: String,
     bounds: (f64, f64),
     cache: canvas::Cache<cosmic::Renderer>,
 }
@@ -271,7 +276,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
             if y + 13.0 > height { break; }
             frame.fill_rectangle(Point::new(left + 6.0, y + 3.0), Size::new(8.0, 8.0), color(i));
             frame.fill_text(canvas::Text { content: format!("{}: {}", crate::i18n::tr(&self.language, series.metric.label()),
-                label(series.metric, series.samples[index], &self.unit, &self.language, series.estimated)),
+                label(series.metric, series.samples[index], &self.unit, &self.currency, &self.language, series.estimated)),
                 position: Point::new(left + 19.0, y), size: Pixels(12.0), color: fg,
                 max_width: (width - 24.0).max(1.0), ..Default::default() });
         }
@@ -343,7 +348,7 @@ fn share_legend(entries: impl IntoIterator<Item = (String, String)>, large: bool
     grid.into()
 }
 
-fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, currency: &str, large: bool) -> cosmic::Element<'static, Message> {
     let values = data.series.iter().map(|s| s.current.filter(|v| v.is_finite() && *v >= 0.0)).collect::<Option<Vec<_>>>();
     let Some(values) = values.filter(|v| Metric::shareable(&config.metrics) && v.iter().sum::<f64>().is_finite() && v.iter().sum::<f64>() > 0.0) else {
         return widget::text::caption(crate::i18n::tr(language, "Select complementary measurements with available nonnegative values.")).into();
@@ -354,7 +359,7 @@ fn share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, la
             .width(Length::Fill).height(if large { 300 } else { 160 }));
     column = column.push(share_legend(data.series.iter().enumerate().map(|(i, series)| (
         crate::i18n::tr(language, series.metric.label()).to_owned(),
-        format!("{} ({:.1}%)", label(series.metric, series.current, unit, language, series.estimated), values[i] / total * 100.0)
+        format!("{} ({:.1}%)", label(series.metric, series.current, unit, currency, language, series.estimated), values[i] / total * 100.0)
     )), large));
     column.into()
 }
@@ -373,7 +378,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for HistogramPlot
         vec![frame.into_geometry()]
     }
 }
-fn histogram_chart(data: &Data, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+fn histogram_chart(data: &Data, language: &str, unit: &str, currency: &str, large: bool) -> cosmic::Element<'static, Message> {
     let values: Vec<f64> = data.series.first().into_iter().flat_map(|s| s.samples.iter().flatten().copied()).filter(|v| v.is_finite()).collect();
     if values.is_empty() { return widget::text::caption(crate::i18n::tr(language, "No data")).into(); }
     let low = values.iter().copied().fold(f64::INFINITY, f64::min);
@@ -383,16 +388,22 @@ fn histogram_chart(data: &Data, language: &str, unit: &str, large: bool) -> cosm
         let index = if high <= low { 0 } else { (((value-low)/(high-low)*12.0) as usize).min(11) };
         bins[index] += 1;
     }
+    let range = if data.series.first().is_some_and(|series| matches!(series.metric, Metric::GridCost | Metric::SolarSavings | Metric::SurplusValue)) {
+        let currency = if currency.trim().is_empty() { "€" } else { currency.trim() };
+        format!("{currency}{low:.2} – {currency}{high:.2}")
+    } else {
+        format!("{low:.2} {unit} – {high:.2} {unit}")
+    };
     widget::Column::new().spacing(4).width(Length::Fill)
         .push(widget::Canvas::new(HistogramPlot { bins }).width(Length::Fill).height(if large { 260 } else { 92 }))
-        .push(widget::text::caption(format!("{:.2} {} – {:.2} {} · {} samples", low, unit, high, unit, values.len())))
+        .push(widget::text::caption(format!("{range} · {} samples", values.len())))
         .into()
 }
-fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
-    if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, large); }
-    if config.kind == Kind::Histogram { return histogram_chart(data, language, unit, large); }
-    if config.kind.ranking_share() { return ranking_share_chart(data, config, language, unit, large); }
-    if config.kind.ranking() { return ranking_chart(data, config, language, unit, large); }
+fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, currency: &str, large: bool) -> cosmic::Element<'static, Message> {
+    if matches!(config.kind, Kind::Pie | Kind::Donut) { return share_chart(data, config, language, unit, currency, large); }
+    if config.kind == Kind::Histogram { return histogram_chart(data, language, unit, currency, large); }
+    if config.kind.ranking_share() { return ranking_share_chart(data, config, language, unit, currency, large); }
+    if config.kind.ranking() { return ranking_chart(data, config, language, unit, currency, large); }
     let aggregated;
     let data = if matches!(config.kind, Kind::Gauge | Kind::Number) { data } else {
         aggregated = data.aggregated(large);
@@ -405,7 +416,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
         for series in &data.series {
             let mut item = widget::Column::new().spacing(4).width(Length::Fill)
                 .push(widget::text::caption(crate::i18n::tr(language, series.metric.label())))
-                .push(widget::text::title3(label(series.metric, series.current, unit, language, series.estimated)));
+                .push(widget::text::title3(label(series.metric, series.current, unit, currency, language, series.estimated)));
             if config.kind == Kind::Gauge {
                 if let Some(value) = series.current {
                     item = item.push(widget::determinate_circular(((value-low)/(high-low)).clamp(0.0, 1.0) as f32).size(if large { 96.0 } else { 44.0 }))
@@ -416,14 +427,18 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
         }
         return row.into();
     }
-    let mut ticks = widget::Column::new().width(Length::Fixed(44.0)).height(height);
+    let financial = config.metrics.iter().any(|metric| matches!(metric, Metric::GridCost | Metric::SolarSavings | Metric::SurplusValue));
+    let mut ticks = widget::Column::new().width(Length::Fixed(if financial { 64.0 } else { 44.0 })).height(height);
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let value = low + (high - low) * f64::from(i) / 4.0;
-        ticks = ticks.push(widget::text::caption(if high - low < 1.0 { format!("{value:.2}") } else { format!("{value:.1}") }));
+        let tick = if financial || high - low < 1.0 { format!("{value:.2}") } else { format!("{value:.1}") };
+        ticks = ticks.push(widget::text::caption(if financial {
+            format!("{}{tick}", if currency.trim().is_empty() { "€" } else { currency.trim() })
+        } else { tick }));
     }
     let image = widget::Canvas::new(Plot { data: data.clone(), config: config.clone(), language: language.to_owned(),
-        unit: unit.to_owned(), bounds: (low, high), cache: canvas::Cache::new() }).width(Length::Fill).height(height);
+        unit: unit.to_owned(), currency: currency.to_owned(), bounds: (low, high), cache: canvas::Cache::new() }).width(Length::Fill).height(height);
     let mut times = widget::Row::new().width(Length::Fill);
     for tick in 0..=if large { 4 } else { 2 } {
         let index = tick * data.count().saturating_sub(1) / if large { 4 } else { 2 };
@@ -885,13 +900,14 @@ impl AppModel {
             let data = self.graph_data(&id, &config);
             let language = self.settings.language.clone();
             let unit = self.settings.temperature_unit.clone();
-            widget::container(widget::lazy((id.clone(), index, config, data, language, unit),
-                |(id, index, config, data, language, unit)| -> cosmic::Element<'static, Message> {
+            let currency = self.settings.energy_currency.clone();
+            widget::container(widget::lazy((id.clone(), index, config, data, language, unit, currency),
+                |(id, index, config, data, language, unit, currency)| -> cosmic::Element<'static, Message> {
                     let card = widget::button::custom(widget::Column::new().spacing(4).width(Length::Fill)
                         .push(widget::Row::new().align_y(Alignment::Center)
                             .push(widget::text::caption(title(config, language)).width(Length::Fill))
                             .push(widget::icon::from_name("view-fullscreen-symbolic").size(16)))
-                        .push(chart(data, config, language, unit, false)))
+                        .push(chart(data, config, language, unit, currency, false)))
                         .padding(cosmic::theme::spacing().space_xs).width(Length::Fill).class(cosmic::theme::Button::Text)
                         .on_press(Message::OpenDeviceGraph(id.clone(), Some(*index)));
                     widget::Row::new().width(Length::Fill).align_y(Alignment::Center).push(card)
@@ -920,6 +936,7 @@ impl AppModel {
     pub(super) fn device_graph_detail(&self, editor: &Editor) -> cosmic::Element<'static, Message> {
         let language = &self.settings.language;
         let unit = &self.settings.temperature_unit;
+        let currency = &self.settings.energy_currency;
         let tr = |key| crate::i18n::tr(language, key);
         let spacing = cosmic::theme::spacing();
         let config = &editor.config;
@@ -985,8 +1002,8 @@ impl AppModel {
         }
         let mut content = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
             .push(widget::text::title3(title(config, language)))
-            .push(widget::container(widget::lazy((data.clone(), config.clone(), language.clone(), unit.clone()),
-                |(data, config, language, unit)| chart(data, config, language, unit, true))).width(Length::Fill));
+            .push(widget::container(widget::lazy((data.clone(), config.clone(), language.clone(), unit.clone(), currency.clone()),
+                |(data, config, language, unit, currency)| chart(data, config, language, unit, currency, true))).width(Length::Fill));
         for series in &data.series {
             let (min, max, sum, n) = series.samples.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY, 0.0, 0usize),
                 |(min,max,sum,n), &v| (min.min(v),max.max(v),sum+v,n+1));
@@ -996,7 +1013,7 @@ impl AppModel {
                 ("Max", (n>0).then_some(max)), ("Last", series.current)] {
                 let display = if key == "Average" && series.metric.unit().is_empty() {
                     value.map(|v| format!("{:.0}%", v * 100.0)).unwrap_or_else(|| "—".into())
-                } else { label(series.metric, value, unit, language, series.estimated) };
+                } else { label(series.metric, value, unit, currency, language, series.estimated) };
                 stats = stats.push(widget::Column::new().width(Length::Fill)
                     .push(widget::text::caption(tr(key))).push(widget::text::body(display)));
             }
@@ -1029,7 +1046,7 @@ fn ranking_value(e: &super::environment::TemperatureEntry, metric: Metric) -> Op
     }.filter(|v| v.is_finite())
 }
 
-fn ranking_share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: bool) -> cosmic::Element<'static, Message> {
+fn ranking_share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, currency: &str, large: bool) -> cosmic::Element<'static, Message> {
     let mut entries: Vec<(String, f64)> = data.ranking.iter()
         .map(|(name, bits)| (name.clone(), f64::from_bits(*bits)))
         .filter(|(_, value)| value.is_finite() && *value > 0.0).collect();
@@ -1043,12 +1060,12 @@ fn ranking_share_chart(data: &Data, config: &DeviceGraph, language: &str, unit: 
         .push(widget::Canvas::new(SharePlot { values: entries.iter().map(|(_, v)| *v).collect(), donut: config.kind == Kind::RankingDonut })
             .width(Length::Fill).height(if large { 300 } else { 160 }));
     column = column.push(share_legend(entries.iter().map(|(name, value)| (
-        name.clone(), format!("{} ({:.1}%)", label(Metric::Power, Some(*value), unit, language, false), value / total * 100.0)
+        name.clone(), format!("{} ({:.1}%)", label(Metric::Power, Some(*value), unit, currency, language, false), value / total * 100.0)
     )), large));
     column.into()
 }
 
-fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, _large: bool) -> cosmic::Element<'static, Message> {
+fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, currency: &str, _large: bool) -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
     let mut chart = widget::Column::new().spacing(spacing.space_xxs).width(Length::Fill);
     let low = data.ranking.iter().map(|r| f64::from_bits(r.1)).fold(0.0_f64, f64::min);
@@ -1061,7 +1078,7 @@ fn ranking_chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, 
                 .width(Length::FillPortion(2))
                 .padding([0, spacing.space_l + spacing.space_xs, 0, 0]))
             .push(cosmic::iced::widget::ProgressBar::new(0.0..=1.0, fraction).length(Length::FillPortion(3)).girth(8))
-            .push(widget::container(widget::text::caption(label(config.metrics[0], Some(v), unit, language, false)))
+            .push(widget::container(widget::text::caption(label(config.metrics[0], Some(v), unit, currency, language, false)))
                 .width(Length::Shrink).padding([0, 0, 0, spacing.space_xxs])));
     }
     if data.ranking.is_empty() { chart = chart.push(widget::text::caption("—")); }
