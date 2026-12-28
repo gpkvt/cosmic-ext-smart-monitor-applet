@@ -10,6 +10,7 @@
 | **Netatmo Wetterstationen** | Nur Lesezugriff auf Stations-, Modul- und Sensorwerte; keine Stromdaten | Netatmo-Cloud-HTTPS-API, OAuth `read_station` |
 | **Generisches HTTP(S)-JSON** | Frei zugeordnete Leistungs- und Umgebungswerte eines JSON-Endpunkts | Konfigurierter HTTP(S)-GET-Endpunkt |
 | **OpenWeatherMap** | Wetterbedingungen, Außenluft-Schadstoffwerte und Luftqualitätsindex von 1–5 sowie Vorhersage | Internet-API-Schlüssel |
+| **Home Assistant** | Schreibgeschützte Leistungs- und Umgebungssensoren, Zuordnung über Entity-IDs | Home-Assistant-REST-API, langlebiger Zugriffstoken |
 
 Die tatsächlichen Messwerte hängen von Gerät, Firmware und API ab. Hue-Szenen, Dimmen, Räume und Gruppen werden nicht implementiert. Netatmo unterstützt Wetterstationen und deren Module, nicht Thermostate, Kameras oder andere Netatmo-Produktfamilien.
 
@@ -55,3 +56,13 @@ Die generische schreibgeschützte HTTP-Integration fragt einen Sensor oder Zähl
 Unterstützt werden Leistung in W, Temperatur in °C, relative Luftfeuchtigkeit in %, CO₂ in ppm, Luftdruck in hPa, Geräuschpegel in dB und Beleuchtungsstärke in lx. Zugeordnete Leistungswerte fließen in die normalen Leistungs- und Energieberechnungen ein; Umgebungswerte erscheinen zusammen mit den anderen Sensorwerten. Die Integration verwendet das normale Geräte-Aktualisierungsintervall und funktioniert im Desktop- sowie Headless-Betrieb.
 
 Anfragen verwenden ausschließlich GET, prüfen TLS-Zertifikate regulär, haben ein Zeitlimit von 10 Sekunden und lehnen Antworten über 256 KiB ab. Authentifizierungs-Header und Schreibzugriffe werden nicht unterstützt. Verwenden Sie bevorzugt ein vertrauenswürdiges lokales Netzwerk und einen schreibgeschützten Endpunkt. Es kann jeweils nur ein generischer Endpunkt bzw. ein Gerät konfiguriert werden.
+
+## Home Assistant
+
+Die Home-Assistant-Integration liest konfigurierte Entities über den schreibgeschützten REST-Endpunkt `GET /api/states`. Erstellen Sie in Ihrem Home-Assistant-Benutzerprofil einen langlebigen Zugriffstoken und tragen Sie anschließend Instanz-URL, Token und Entity-IDs unter **Einstellungen → Verbindung → Home Assistant** ein. Nur die angegebenen Entity-IDs werden zugeordnet; andere Home-Assistant-Zustände werden ignoriert.
+
+Optional können Entities für Leistung, Temperatur, Luftfeuchtigkeit, CO₂, Luftdruck, Geräuschpegel und Beleuchtungsstärke zugeordnet werden. Die Integration verwendet das Attribut `unit_of_measurement` und konvertiert unterstützte Werte in die Einheiten des Applets (unter anderem kW in W, °F in °C, Pa in hPa und K in °C). Nicht verfügbare, unbekannte, nicht numerische Werte oder Werte mit nicht unterstützten Einheiten werden ausgelassen. Der zugeordnete Leistungssensor fließt in die normalen Leistungs- und Energieberechnungen ein; Umgebungswerte erscheinen zusammen mit den anderen Gerätesensoren. Das virtuelle Gerät **Home Assistant** kann wie andere Geräte ausgewählt werden.
+
+Home Assistant wird ausschließlich lesend verwendet: Das Applet ruft keine Service- oder Steuerungsendpunkte auf. Die Zustandsliste wird einmal pro normaler Geräteaktualisierung abgerufen, mit 10 Sekunden Zeitlimit und einer Antwortbegrenzung von 4 MiB. TLS-Zertifikate werden regulär geprüft und Weiterleitungen deaktiviert, damit der Bearer-Token nicht weitergegeben wird. Verwenden Sie HTTPS in nicht vertrauenswürdigen Netzwerken. Der langlebige Token wird in der nur für den Besitzer lesbaren Einstellungsdatei gespeichert.
+
+Für eine Headless-Installation konfigurieren Sie Home Assistant mit `cosmic-smartenergy-monitor --headless --setup`; der Assistent fragt URL, Token und Entity-IDs ab, ohne den Token im Terminal anzuzeigen. Dieselbe gespeicherte Konfiguration wird von `cosmic-smartenergy-monitor --headless` verwendet, ein Desktop ist nicht erforderlich. Aktivieren Sie im Headless-Assistenten auch den Prometheus-Exporter, um die zwischengespeicherten Home-Assistant-Messwerte bereitzustellen.
