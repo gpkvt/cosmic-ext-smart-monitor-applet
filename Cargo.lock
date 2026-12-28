@@ -1035,6 +1035,8 @@ dependencies = [
 name = "cosmic-smartenergy-monitor"
 version = "0.36.0"
 dependencies = [
+ "tokio-rustls",
+ "webpki-roots",
  "chrono",
  "fluent",
  "futures",
