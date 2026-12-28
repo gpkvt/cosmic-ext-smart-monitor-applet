@@ -89,6 +89,7 @@ pub async fn fetch(_settings: &FritzSettings, ids: &[String], backfill: bool)
         readings.push(FritzReading {
             ain: row.id, name: row.name, power_w: power.unwrap_or_default().round() as i64,
             has_power_meter: power.is_some(), temperature_c: f64::NAN,
+            humidity_percent: None, co2_ppm: None, pressure_hpa: None, noise_db: None, illuminance_lux: None,
             power_state: row.state, power_controllable: row.state.is_some(), power_toggle_allowed: row.state.is_some(),
         });
     }
