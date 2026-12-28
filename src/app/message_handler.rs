@@ -655,6 +655,7 @@ impl AppModel {
                 self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(10));
                 match result {
                     Ok(snapshot) => {
+                        let snapshot_stale = chrono::Utc::now().timestamp().saturating_sub(snapshot.timestamp) > 60;
                         self.settings.ains = snapshot.ains;
                         self.settings.known_devices = snapshot.known_devices;
                         self.settings.input_ains = snapshot.input_ains.iter()
@@ -673,7 +674,10 @@ impl AppModel {
                         self.weather = snapshot.weather;
                         self.internet_bandwidth = snapshot.bandwidth;
                         self.fritzbox_system_info = snapshot.router;
-                        self.error = snapshot.fritz_error.then(|| "Headless source reports a device integration error".into());
+                        self.error = (snapshot.fritz_error || snapshot_stale).then(|| {
+                            if snapshot_stale { "Headless snapshot is stale".into() }
+                            else { "Headless source reports a device integration error".into() }
+                        });
                         self.hue_error = snapshot.hue_error.then(|| "Headless source reports a Hue integration error".into());
                         self.netatmo_error = snapshot.netatmo_error.then(|| "Headless source reports a Netatmo integration error".into());
                         self.weather_error = snapshot.weather_error.then(|| "Headless source reports a weather integration error".into());
