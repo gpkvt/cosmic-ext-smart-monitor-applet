@@ -1252,7 +1252,7 @@ impl cosmic::Application for AppModel {
 
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
         let refresh_live = matches!(&message,
-            Message::StartupReadings(_) | Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
+            Message::StartupReadings(_) | Message::RemoteSnapshotLoaded(_) | Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
             | Message::HueSnapshotLoaded(_) | Message::HueGroupSwitchFinished(..) | Message::HueSceneCycleFinished(..) | Message::NetatmoLoaded(..)
             | Message::BlinkLoaded(..) | Message::BlinkEnabledChanged(_) | Message::ToggleBlinkVisible(..)
             | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_)
@@ -1283,8 +1283,9 @@ impl cosmic::Application for AppModel {
                 retention_task = Some(self.handle_message(Message::CommitDailyEnergyRetention));
             }
         }
-        let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok());
-        let source_update = matches!(&message, Message::StartupReadings(_) | Message::Updated(_) | Message::HueSnapshotLoaded(_)
+        let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok())
+            || matches!(&message, Message::RemoteSnapshotLoaded(Ok(_)));
+        let source_update = matches!(&message, Message::StartupReadings(_) | Message::RemoteSnapshotLoaded(_) | Message::Updated(_) | Message::HueSnapshotLoaded(_)
             | Message::NetatmoLoaded(..) | Message::BlinkLoaded(..));
         let fresh_source = fresh_power
             || matches!(&message, Message::HueSnapshotLoaded(Ok(_)))
