@@ -130,8 +130,8 @@ pub(crate) async fn fetch_entities(settings: &FritzSettings) -> Result<Vec<Entit
     let mut entities: Vec<Entity> = states.iter().filter_map(|state| {
         let entity_id = state.get("entity_id")?.as_str()?;
         if !entity_id.starts_with("sensor.") { return None; }
-        let name = state.get("attributes")?.get("friendly_name")?.as_str()
-            .unwrap_or(entity_id).to_owned();
+        let name = state.get("attributes").and_then(|attributes| attributes.get("friendly_name))
+            .and_then(Value::as_str).unwrap_or(entity_id).to_owned();
         Some(Entity { entity_id: entity_id.to_owned(), name })
     }).collect();
     entities.sort_by(|a, b| a.entity_id.cmp(&b.entity_id));
