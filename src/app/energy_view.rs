@@ -8,6 +8,18 @@ use cosmic::widget::{self, canvas};
 use std::collections::HashSet;
 use std::collections::BTreeMap;
 
+pub(super) fn parse_energy_price(value: &str) -> Option<f64> {
+    let normalized = value.trim().replace(',', ".");
+    let price = normalized.parse::<f64>().ok()?;
+    (price.is_finite() && (0.0..=10_000.0).contains(&price)).then_some(price)
+}
+
+fn format_energy_cost(value: Option<f64>, currency: &str) -> String {
+    value.filter(|value| value.is_finite() && *value >= 0.0)
+        .map(|value| format!("{}{value:.2}", if currency.trim().is_empty() { "€" } else { currency.trim() }))
+        .unwrap_or_else(|| "—".into())
+}
+
 pub(super) fn grid_import_summary(language: &str, values: &BTreeMap<chrono::NaiveDate, f64>) -> cosmic::Element<'static, Message> {
     let today = chrono::Local::now().date_naive();
     let display = |date| values.get(&date).map(|wh| format!("{wh:.0} Wh")).unwrap_or_else(|| "—".into());
@@ -62,6 +74,9 @@ fn menu_power_flow_summary(
         data.solar_surplus.as_ref()
             .and_then(|values| values.get(&(today - chrono::Duration::days(offset))).copied())
     }));
+    let grid_cost = data.energy_price_per_kwh.and_then(|price| data.grid_import_wh.map(|imports| {
+        imports.map(|wh| wh.map(|wh| wh / 1000.0 * price))
+    }));
     content.push(daily_power_metrics_grid(
         language,
         [
@@ -71,6 +86,8 @@ fn menu_power_flow_summary(
         ],
         data.has_input_device,
         surplus,
+        grid_cost,
+        &data.energy_currency,
     )).into()
 }
 
@@ -79,6 +96,8 @@ fn daily_power_metrics_grid(
     dates: [(Option<f64>, Option<f64>); 3],
     has_input_device: bool,
     solar_surplus: Option<[Option<f64>; 3]>,
+    grid_cost: Option<[Option<f64>; 3]>,
+    currency: &str,
 ) -> cosmic::Element<'static, Message> {
     let columns = ["TODAY", "Y'DAY", "DAY BEFORE Y'DAY"];
     let display = |value: Option<f64>| {
@@ -120,6 +139,9 @@ fn daily_power_metrics_grid(
     ));
     if let Some(surplus) = solar_surplus {
         days = days.push(value_row("SURPLUS", surplus.map(display)));
+    }
+    if let Some(costs) = grid_cost {
+        days = days.push(value_row("GRID COST", costs.map(|cost| format_energy_cost(cost, currency))));
     }
     if has_input_device {
         days = days.push(value_row("SOLAR / GRID", dates.map(|(input, output)| {
@@ -490,6 +512,9 @@ pub(super) struct LivePowerSummaryData {
     pub(super) previous_output_wh: Option<f64>,
     pub(super) has_input_device: bool,
     pub(super) solar_surplus: Option<BTreeMap<chrono::NaiveDate, f64>>,
+    pub(super) grid_import_wh: Option<[Option<f64>; 3]>,
+    pub(super) energy_price_per_kwh: Option<f64>,
+    pub(super) energy_currency: String,
 }
 pub(super) fn live_power_summary(language: &str, data: LivePowerSummaryData) -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
