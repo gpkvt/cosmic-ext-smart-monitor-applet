@@ -773,3 +773,4 @@ mqtt-illuminance-topic = Illuminance topic (lx)
 mqtt-test-connection = Test MQTT connection
 mqtt-security-help = MQTT uses a persistent read-only subscription. mqtts:// verifies broker certificates; mqtt:// sends credentials without transport encryption.
 mqtt-test-failed = MQTT connection test failed
+mqtt-auto-client-id = Auto (unique per process)
