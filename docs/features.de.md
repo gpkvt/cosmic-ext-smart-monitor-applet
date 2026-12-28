@@ -19,11 +19,11 @@ COSMIC SmartEnergy Monitor vereint Stromzähler, Umweltsensoren, Smart-Home-Ger�
 
 [Details zu Energieberechnung, Diagrammen und Solar-Heatmap](energy.md)
 
-<figure class="concept-preview" markdown>
+<figure class="app-screenshot" markdown>
 
-[![Illustratives Leistungsdiagramm](assets/concepts/graphs.svg)](assets/concepts/graphs.svg)
+[![Tagesenergie, Solarproduktions-Heatmap und Energieflussdiagramme](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
 
-<figcaption>Konzeptansicht · Beispieldiagramm mit fiktiven Messwerten.</figcaption>
+<figcaption>Echte Tagesenergieansicht mit 365-Tage-Solar-Heatmap, gestapeltem Energiefluss, Solar-Eingang, Haushaltsverbrauch und Energiequoten.</figcaption>
 </figure>
 
 ## Konfigurierbares Panel und Dashboard
@@ -48,11 +48,40 @@ Die Steuerungsmöglichkeiten hängen von Gerät, Firmware und Integration ab. Hu
 
 [Unterstützte Integrationen und Einrichtung](integrations.de.md) · [Gerätekompatibilität](compatibility.de.md)
 
-<figure class="concept-preview" markdown>
+<figure class="app-screenshot" markdown>
 
-[![Illustrative Raum- und Gerätesteuerung](assets/concepts/devices.svg)](assets/concepts/devices.svg)
+[![Gerätediagramme und gemessene Leistungsvergleiche](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)
 
-<figcaption>Konzeptansicht · beispielhafte Raum- und Geräteoberfläche, kein echter Screenshot.</figcaption>
+<figcaption>Echtes Geräte-Dashboard mit Temperaturverlauf, Leistungsvergleich, Einzelmesswerten und Raumzuordnung.</figcaption>
+</figure>
+
+## Internet- und Routerüberwachung
+
+Die FRITZ!Box-Integration stellt bei Verfügbarkeit auch Router- und WAN-Informationen bereit: Download- und Upload-Raten, Zugangsart, Verbindungsstatus, Routermodell und FRITZ!OS-Version. Bandbreitenanzeigen und Verlaufsdiagramme ergänzen Energie- und Smart-Home-Messwerte.
+
+<figure class="app-screenshot" markdown>
+
+[![Internetbandbreite und FRITZ!Box-WAN-Details](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)
+
+<figcaption>Routerdetails, aktuelle Download- und Upload-Raten sowie historische Bandbreitendiagramme.</figcaption>
+</figure>
+
+## Einstellungen und Verbindungsverwaltung
+
+Die Einstellungen sind in Oberfläche, Anzeige, Datenquellen, Layout und Support gegliedert. Für jede Integration gibt es einen eigenen Aktivierungsschalter und einen aufklappbaren Konfigurationsbereich. Dazu gehören generische HTTP(S)-JSON-Geräte, Home Assistant, MQTT, Prometheus und der Headless-Clientmodus.
+
+<figure class="app-screenshot" markdown>
+
+[![Übersicht der Anwendungseinstellungen](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)
+
+<figcaption>Die Einstellungsnavigation gruppiert Oberfläche, Aktualisierung, Benachrichtigungen, Integrationen, Layout und Diagnose.</figcaption>
+</figure>
+
+<figure class="app-screenshot" markdown>
+
+[![Verbindungseinstellungen mit Integrationsschaltern](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)
+
+<figcaption>Nur benötigte Integrationen aktivieren und einzelne Verbindungen zur Konfiguration öffnen.</figcaption>
 </figure>
 
 ## Sensoren, Wetter und Warnungen
