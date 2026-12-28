@@ -358,7 +358,7 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                 .push(widget::text::body(format!(
                     "{} · {}",
-                    crate::i18n::tr(&self.settings.language, "FRITZ! / Tasmota / Kasa"),
+                    crate::i18n::tr(&self.settings.language, "FRITZ! / Tasmota / Kasa / HTTP"),
                     format_countdown(u64::from(self.settings.refresh_interval_seconds))
                 )))
                 .push(anchored_settings_slider(self.settings.refresh_interval_seconds as f32, LOCAL_REFRESH_ANCHORS, SliderTarget::DeviceRefresh,
