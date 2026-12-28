@@ -478,6 +478,8 @@ fn publish_message(header: u8, body: &[u8]) -> Option<(String, &[u8], Option<u16
 }
 
 async fn run(mut receiver: watch::Receiver<Option<Config>>) {
+    let mut failure_logged = false;
+    let mut connected_once = false;
     loop {
         let Some(mut config) = receiver.borrow().clone() else {
             if receiver.changed().await.is_err() { return; }
@@ -494,7 +496,10 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             Err(error) => {
                 set_status(&error);
                 publish_stale_state(&config);
-                crate::diagnostics::warn(format!("MQTT connection failed: {error}"));
+                if !failure_logged {
+                    crate::diagnostics::warn(format!("MQTT connection failed: {error}"));
+                    failure_logged = true;
+                }
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(5)) => {},
                     changed = receiver.changed() => if changed.is_err() { return; },
@@ -503,7 +508,11 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             }
         };
         set_status("Connected; waiting for MQTT sensor messages");
-        crate::diagnostics::info(format!("MQTT sensor subscription connected to {host}"));
+        if !connected_once || failure_logged {
+            crate::diagnostics::info(format!("MQTT sensor subscription connected to {host}"));
+        }
+        connected_once = true;
+        failure_logged = false;
         let (reader, mut writer) = tokio::io::split(stream);
         let (tx, mut rx) = mpsc::channel::<Result<(u8, Vec<u8>), String>>(16);
         let reader_task: JoinHandle<()> = tokio::spawn(async move {
@@ -587,6 +596,10 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             continue;
         }
         set_status("MQTT connection lost; reconnecting");
+        if !failure_logged {
+            crate::diagnostics::warn("MQTT connection lost");
+            failure_logged = true;
+        }
         publish_stale_state(&config);
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_secs(5)) => {},
