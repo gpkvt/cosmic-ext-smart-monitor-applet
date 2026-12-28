@@ -910,11 +910,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
         }
     }
     if !selected_generic.is_empty() {
-        let devices = if settings.generic_http_devices.is_empty() {
-            vec![GenericHttpDevice::from_legacy(&settings)]
-        } else {
-            settings.generic_http_devices.clone()
-        };
+        let devices = settings.generic_http_devices.clone();
         for device in devices.into_iter().filter(|device| device.enabled && !device.url.trim().is_empty()) {
             let id = device.device_id();
             if !selected_generic.iter().any(|selected| normalize_ain_for_selection(selected) == normalize_ain_for_selection(&id))
