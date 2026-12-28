@@ -23,6 +23,7 @@ COSMIC SmartEnergy Monitor
 
 Usage:
   cosmic-smartenergy-monitor                       Run the COSMIC panel applet
+  cosmic-smartenergy-monitor --client URL          Use a headless monitor as the data source
   cosmic-smartenergy-monitor --headless            Run without the desktop UI
   cosmic-smartenergy-monitor --headless --listen IP:PORT
                                            Enable the metrics endpoint at IP:PORT
@@ -37,6 +38,7 @@ configuration. --headless alone requires the Prometheus exporter to be enabled
 in Settings. --listen overrides the saved endpoint and enables it for this run.
 The endpoint has no authentication or TLS: use loopback or a trusted LAN only.
 Do not start the applet and headless exporter on the same listening port.
+Client mode is read-only and polls the headless /snapshot endpoint every 10 seconds.
 ";
 
 pub fn parse_command_line(args: &[String]) -> Result<Command, String> {
