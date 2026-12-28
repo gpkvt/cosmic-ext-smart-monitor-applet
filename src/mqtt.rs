@@ -210,6 +210,16 @@ pub(crate) fn configure(settings: &FritzSettings) {
     let config = Config::from(settings);
     if let Some(sender) = CONFIG.get() {
         if *sender.borrow() != Some(config.clone()) {
+            if let Ok(mut cache) = cache().lock() {
+                cache.power = None;
+                cache.temperature = None;
+                cache.humidity = None;
+                cache.co2 = None;
+                cache.pressure = None;
+                cache.noise = None;
+                cache.illuminance = None;
+                cache.status = "MQTT configuration changed".into();
+            }
             sender.send_replace(Some(config));
         }
         return;
@@ -400,7 +410,9 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
         let reader_task: JoinHandle<()> = tokio::spawn(async move {
             let mut reader = reader;
             loop {
-                if tx.send(read_packet(&mut reader).await).await.is_err() { break; }
+                let packet = read_packet(&mut reader).await;
+                let failed = packet.is_err();
+                if tx.send(packet).await.is_err() || failed { break; }
             }
         });
         let mut keep_alive = tokio::time::interval(KEEP_ALIVE / 2);
