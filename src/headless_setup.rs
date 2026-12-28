@@ -527,7 +527,7 @@ pub fn run() -> Result<(), String> {
     }
     println!("\nReview:");
     println!(
-        "  Selected devices (including Home Assistant and MQTT): {},
+        "  Selected devices (including Home Assistant and MQTT): {}",
         settings.ains.len()
     );
     println!(
