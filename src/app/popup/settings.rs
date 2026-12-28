@@ -10,7 +10,7 @@ use cosmic::widget;
 use super::scroll::SectionColumn;
 
 impl AppModel {
-    fn home_assistant_entity_mapping(&self, label: &'static str, field: &'static str, current: &str) -> cosmic::Element<'_, Message> {
+    fn home_assistant_entity_mapping<'a>(&'a self, label: &'static str, field: &'static str, current: &'a str) -> cosmic::Element<'a, Message> {
         let column = widget::Column::new().spacing(cosmic::theme::spacing().space_xxs)
             .push(widget::text::body(crate::i18n::tr(&self.settings.language, label)));
         if self.home_assistant_entities.is_empty() {
@@ -694,7 +694,7 @@ impl AppModel {
                 .add(widget::button::text(if self.home_assistant_entities_loading { tr("Fetching Home Assistant entities…") } else { tr("Fetch Home Assistant entities") })
                     .on_press(Message::FetchHomeAssistantEntities))
                 .add(widget::text::caption(if self.home_assistant_entities.is_empty() {
-                    tr("Fetch the entity list to choose sensor IDs from Home Assistant.")
+                    tr("Fetch the entity list to choose sensor IDs from Home Assistant.").to_owned()
                 } else {
                     format!("{}: {}", tr("Home Assistant sensor entities fetched"), self.home_assistant_entities.len())
                 }))
