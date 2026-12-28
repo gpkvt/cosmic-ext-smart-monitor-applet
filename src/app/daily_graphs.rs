@@ -257,7 +257,7 @@ fn plot_y(value: f64, height: f32) -> f32 {
 // Each contiguous run is filled separately so unavailable days remain gaps.
 // Extend the first and last sample to the edges of their calendar cells.
 fn stacked_area(frame: &mut canvas::Frame<cosmic::Renderer>, values: &Series) {
-    let cell = frame.width() / values.len() as f32;
+    let cell = (frame.width() - 16.0).max(1.0) / values.len() as f32;
     let height = frame.height();
     let mut start = 0;
     while start < values.len() {
@@ -267,8 +267,8 @@ fn stacked_area(frame: &mut canvas::Frame<cosmic::Renderer>, values: &Series) {
         };
         let mut end = start + 1;
         while end < values.len() && values[end].is_some() { end += 1; }
-        let left = start as f32 * cell;
-        let right = end as f32 * cell;
+        let left = 8.0 + start as f32 * cell;
+        let right = 8.0 + end as f32 * cell;
         let last = values[end - 1].unwrap_or(first);
         let boundary = || std::iter::once(Point::new(left, plot_y(first.value, height)))
             .chain(values[start..end].iter().enumerate().filter_map(|(i, sample)| {
@@ -348,7 +348,8 @@ impl Plot {
     fn hovered_day(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
         if bounds.width <= 0.0 || bounds.height <= 0.0 { return None; }
         let point = cursor.position_in(bounds)?;
-        Some(((point.x / bounds.width * self.values.len() as f32) as usize).min(self.values.len() - 1))
+        let plot_width = (bounds.width - 16.0).max(1.0);
+        Some((((point.x - 8.0).max(0.0) / plot_width * self.values.len() as f32) as usize).min(self.values.len() - 1))
     }
 }
 
@@ -388,11 +389,11 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
             }
             for tick in 0..=4 {
                 let y = height - 1.0 - (height - 2.0) * tick as f32 / 4.0;
-                frame.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)),
+                frame.stroke(&canvas::Path::line(Point::new(8.0, y), Point::new(width - 8.0, y)),
                     canvas::Stroke::default().with_color(grid_color));
             }
             if self.metric == DailyMetric::Ratio { return; }
-            let cell = width / 7.0;
+            let cell = (width - 16.0).max(1.0) / 7.0;
             let bar_width = cell * 0.64;
             if let Some(flows) = &self.flows {
                 for (i, total) in self.values.iter().enumerate() {
@@ -439,7 +440,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let width = bounds.width;
         let height = bounds.height;
         let cell = width / self.values.len() as f32;
-        let center = cell * (index as f32 + 0.5);
+        let center = 8.0 + cell * (index as f32 + 0.5);
         let foreground: Color = theme.cosmic().on_bg_color().into();
         let background: Color = theme.cosmic().bg_color().into();
         let guide = || {
@@ -481,7 +482,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
                 height - 1.0 - bar_height(sample.value, self.limit, height)
             };
             marker(y, self.metric.color());
-            overlay.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)), guide());
+            overlay.stroke(&canvas::Path::line(Point::new(8.0, y), Point::new(width - 8.0, y)), guide());
         }
 
         // Fit the same tooltip into compact cards and expanded graphs. Keep
@@ -582,7 +583,7 @@ fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate,
     let height = if large { 280 } else { 92 };
     let values = data.totals();
     let limit = ceiling(metric, &values);
-    let mut ticks = widget::Column::new().width(Length::Fixed(if large { 54.0 } else { 36.0 })).height(height);
+    let mut ticks = widget::Column::new().width(Length::Fixed(if large { 62.0 } else { 40.0 })).height(height);
     for i in (0..=4).rev() {
         let value = limit * f64::from(i) / 4.0;
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
@@ -603,7 +604,7 @@ fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate,
         };
         labels = labels.push(widget::text::caption(label).width(Length::Fill).align_x(Alignment::Center));
     }
-    widget::Row::new().spacing(2).width(Length::Fill)
+    widget::Row::new().spacing(4).width(Length::Fill)
         .push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill)
             .push(image)
