@@ -125,12 +125,12 @@ impl Encoder {
 pub fn render(data: LiveData<'_>) -> String {
     let mut e = Encoder::default();
     e.gauge(
-        "fritz_monitor_info",
+        "smartmon_info",
         &[("version", env!("CARGO_PKG_VERSION"))],
         1.0,
     );
     e.flag(
-        "fritz_monitor_router_up",
+        "smartmon_router_up",
         &[],
         !data.fritz_error
             && (data.router.is_some()
@@ -141,20 +141,20 @@ pub fn render(data: LiveData<'_>) -> String {
                     .any(|device| crate::device::is_fritz(&device.ain))),
     );
     e.flag(
-        "fritz_monitor_hue_up",
+        "smartmon_hue_up",
         &[],
         !data.hue_error
             && (data.hue_lights.iter().any(|item| item.reachable)
                 || data.hue_sensors.iter().any(|item| item.reachable)),
     );
-    e.flag("fritz_monitor_blink_up", &[], data.blink_up);
+    e.flag("smartmon_blink_up", &[], data.blink_up);
     e.flag(
-        "fritz_monitor_netatmo_up",
+        "smartmon_netatmo_up",
         &[],
         !data.netatmo_error && data.netatmo_sensors.iter().any(|sensor| sensor.reachable),
     );
     e.flag(
-        "fritz_monitor_weather_up",
+        "smartmon_weather_up",
         &[],
         !data.weather_error && data.weather.is_some(),
     );
@@ -174,57 +174,57 @@ pub fn render(data: LiveData<'_>) -> String {
             ("id", id),
             ("name", device.name.as_str()),
         ];
-        e.flag("fritz_monitor_device_reachable", &labels, true);
+        e.flag("smartmon_device_reachable", &labels, true);
         let input = data.settings.input_ains.contains(&crate::device::DeviceId::parse(id));
-        e.flag("fritz_monitor_device_is_input", &labels, input);
+        e.flag("smartmon_device_is_input", &labels, input);
         e.flag(
-            "fritz_monitor_device_has_power_meter",
+            "smartmon_device_has_power_meter",
             &labels,
             device.has_power_meter,
         );
         if device.has_power_meter {
             e.gauge(
-                "fritz_monitor_device_power_watts",
+                "smartmon_device_power_watts",
                 &labels,
                 device.power_w as f64,
             );
-            e.optional("fritz_monitor_device_attributed_power_watts", &labels,
+            e.optional("smartmon_device_attributed_power_watts", &labels,
                 crate::energy::displayed_watts(device, data.attributed_power, &data.settings.input_ains).map(|watts| watts as f64));
         }
         e.optional(
-            "fritz_monitor_device_temperature_celsius",
+            "smartmon_device_temperature_celsius",
             &labels,
             device
                 .temperature_c
                 .is_finite()
                 .then_some(device.temperature_c),
         );
-        e.optional("fritz_monitor_device_humidity_percent", &labels, device.humidity_percent);
-        e.optional("fritz_monitor_device_co2_ppm", &labels, device.co2_ppm);
-        e.optional("fritz_monitor_device_pressure_hpa", &labels, device.pressure_hpa);
-        e.optional("fritz_monitor_device_noise_db", &labels, device.noise_db);
-        e.optional("fritz_monitor_device_illuminance_lux", &labels, device.illuminance_lux);
+        e.optional("smartmon_device_humidity_percent", &labels, device.humidity_percent);
+        e.optional("smartmon_device_co2_ppm", &labels, device.co2_ppm);
+        e.optional("smartmon_device_pressure_hpa", &labels, device.pressure_hpa);
+        e.optional("smartmon_device_noise_db", &labels, device.noise_db);
+        e.optional("smartmon_device_illuminance_lux", &labels, device.illuminance_lux);
         e.optional(
-            "fritz_monitor_device_switch_on",
+            "smartmon_device_switch_on",
             &labels,
             device
                 .power_state
                 .map(|value| if value { 1.0 } else { 0.0 }),
         );
         e.flag(
-            "fritz_monitor_device_switch_controllable",
+            "smartmon_device_switch_controllable",
             &labels,
             device.power_controllable && device.power_toggle_allowed,
         );
         let alert_key = crate::fritz::normalize_ain_for_selection(id);
         if let Some(thresholds) = data.settings.temperature_alerts.get(&crate::device::DeviceId::parse(&alert_key)) {
             e.gauge(
-                "fritz_monitor_temperature_alert_high_celsius",
+                "smartmon_temperature_alert_high_celsius",
                 &labels,
                 thresholds.high_c as f64,
             );
             e.gauge(
-                "fritz_monitor_temperature_alert_low_celsius",
+                "smartmon_temperature_alert_low_celsius",
                 &labels,
                 thresholds.low_c as f64,
             );
@@ -259,25 +259,25 @@ pub fn render(data: LiveData<'_>) -> String {
             .map(|device| device.name.as_str())
             .unwrap_or(id.as_str());
         let labels = [("source", source), ("id", id.as_str()), ("name", name)];
-        e.flag("fritz_monitor_device_reachable", &labels, false);
+        e.flag("smartmon_device_reachable", &labels, false);
     }
     // Missing/offline devices are not reporting 0 W. Publish aggregate
     // wattage only when at least one live power meter produced a sample.
     if !data.fritz_error {
         if data.power.has_output {
-            e.gauge("fritz_monitor_output_power_watts", &[], data.power.output_w as f64);
+            e.gauge("smartmon_output_power_watts", &[], data.power.output_w as f64);
         }
         if data.power.has_input {
-            e.gauge("fritz_monitor_input_power_watts", &[], data.power.input_w as f64);
+            e.gauge("smartmon_input_power_watts", &[], data.power.input_w as f64);
         }
     }
     e.gauge(
-        "fritz_monitor_reading_devices",
+        "smartmon_reading_devices",
         &[],
         data.devices.len() as f64,
     );
     e.gauge(
-        "fritz_monitor_selected_devices",
+        "smartmon_selected_devices",
         &[],
         data.settings.ains.len() as f64,
     );
@@ -285,13 +285,13 @@ pub fn render(data: LiveData<'_>) -> String {
     for light in data.hue_lights {
         let labels = [("id", light.id.as_str()), ("name", light.name.as_str())];
         e.flag(
-            "fritz_monitor_hue_light_reachable",
+            "smartmon_hue_light_reachable",
             &labels,
             light.reachable,
         );
         if light.reachable {
             e.optional(
-                "fritz_monitor_hue_light_on",
+                "smartmon_hue_light_on",
                 &labels,
                 light.on.map(|on| if on { 1.0 } else { 0.0 }),
             );
@@ -300,23 +300,23 @@ pub fn render(data: LiveData<'_>) -> String {
     for sensor in data.hue_sensors {
         let labels = [("id", sensor.id.as_str()), ("name", sensor.name.as_str())];
         e.flag(
-            "fritz_monitor_hue_sensor_reachable",
+            "smartmon_hue_sensor_reachable",
             &labels,
             sensor.reachable,
         );
         if sensor.reachable {
             e.optional(
-                "fritz_monitor_hue_temperature_celsius",
+                "smartmon_hue_temperature_celsius",
                 &labels,
                 sensor.temperature_c,
             );
             e.optional(
-                "fritz_monitor_hue_illuminance_lux",
+                "smartmon_hue_illuminance_lux",
                 &labels,
                 sensor.illuminance_lux,
             );
             e.optional(
-                "fritz_monitor_hue_motion",
+                "smartmon_hue_motion",
                 &labels,
                 sensor.motion.map(|motion| if motion { 1.0 } else { 0.0 }),
             );
@@ -325,63 +325,63 @@ pub fn render(data: LiveData<'_>) -> String {
     for camera in data.blink_cameras {
         let labels = [("id", camera.id.as_str()), ("name", camera.name.as_str())];
         let flag = |value: Option<bool>| value.map(|v| if v { 1.0 } else { 0.0 });
-        e.optional("fritz_monitor_blink_online", &labels, flag(camera.online));
-        e.optional("fritz_monitor_blink_temperature_celsius", &labels, camera.temperature_c);
-        e.optional("fritz_monitor_blink_battery_low", &labels, flag(camera.battery_low));
-        e.optional("fritz_monitor_blink_battery_voltage", &labels, camera.battery_voltage);
-        e.optional("fritz_monitor_blink_motion_enabled", &labels, flag(camera.motion_enabled));
+        e.optional("smartmon_blink_online", &labels, flag(camera.online));
+        e.optional("smartmon_blink_temperature_celsius", &labels, camera.temperature_c);
+        e.optional("smartmon_blink_battery_low", &labels, flag(camera.battery_low));
+        e.optional("smartmon_blink_battery_voltage", &labels, camera.battery_voltage);
+        e.optional("smartmon_blink_motion_enabled", &labels, flag(camera.motion_enabled));
     }
     for sensor in data.netatmo_sensors {
         let labels = [("id", sensor.id.as_str()), ("name", sensor.name.as_str())];
         e.flag(
-            "fritz_monitor_netatmo_sensor_reachable",
+            "smartmon_netatmo_sensor_reachable",
             &labels,
             sensor.reachable,
         );
         e.flag(
-            "fritz_monitor_netatmo_sensor_outdoor",
+            "smartmon_netatmo_sensor_outdoor",
             &labels,
             sensor.is_outdoor,
         );
         if !data.netatmo_error {
-            e.optional("fritz_monitor_netatmo_battery_percent", &labels, sensor.battery_percent);
+            e.optional("smartmon_netatmo_battery_percent", &labels, sensor.battery_percent);
         }
         if sensor.reachable {
             e.optional(
-                "fritz_monitor_netatmo_temperature_celsius",
+                "smartmon_netatmo_temperature_celsius",
                 &labels,
                 sensor.temperature_c,
             );
             e.optional(
-                "fritz_monitor_netatmo_humidity_percent",
+                "smartmon_netatmo_humidity_percent",
                 &labels,
                 sensor.humidity_percent,
             );
-            e.optional("fritz_monitor_netatmo_co2_ppm", &labels, sensor.co2_ppm);
+            e.optional("smartmon_netatmo_co2_ppm", &labels, sensor.co2_ppm);
             e.optional(
-                "fritz_monitor_netatmo_pressure_hectopascals",
+                "smartmon_netatmo_pressure_hectopascals",
                 &labels,
                 sensor.pressure_hpa,
             );
             e.optional(
-                "fritz_monitor_netatmo_noise_decibels",
+                "smartmon_netatmo_noise_decibels",
                 &labels,
                 sensor.noise_db,
             );
             e.optional(
-                "fritz_monitor_netatmo_rain_millimeters",
+                "smartmon_netatmo_rain_millimeters",
                 &labels,
                 sensor.rain_mm,
             );
             e.optional(
-                "fritz_monitor_netatmo_wind_kilometers_per_hour",
+                "smartmon_netatmo_wind_kilometers_per_hour",
                 &labels,
                 sensor.wind_kmh,
             );
         }
         if let Some(threshold) = data.settings.netatmo_co2_alerts.get(&sensor.id) {
             e.gauge(
-                "fritz_monitor_netatmo_co2_alarm_threshold_ppm",
+                "smartmon_netatmo_co2_alarm_threshold_ppm",
                 &labels,
                 *threshold as f64,
             );
@@ -391,52 +391,52 @@ pub fn render(data: LiveData<'_>) -> String {
         // Do not label by user-entered location: it is configuration and may
         // contain identifying address details.
         e.gauge(
-            "fritz_monitor_weather_temperature_celsius",
+            "smartmon_weather_temperature_celsius",
             &[],
             weather.temperature_c,
         );
         e.gauge(
-            "fritz_monitor_weather_feels_like_celsius",
+            "smartmon_weather_feels_like_celsius",
             &[],
             weather.feels_like_c,
         );
         e.gauge(
-            "fritz_monitor_weather_humidity_percent",
+            "smartmon_weather_humidity_percent",
             &[],
             f64::from(weather.humidity_percent),
         );
         e.gauge(
-            "fritz_monitor_weather_pressure_hectopascals",
+            "smartmon_weather_pressure_hectopascals",
             &[],
             f64::from(weather.pressure_hpa),
         );
         e.gauge(
-            "fritz_monitor_weather_wind_meters_per_second",
+            "smartmon_weather_wind_meters_per_second",
             &[],
             weather.wind_speed_mps,
         );
         e.optional(
-            "fritz_monitor_weather_wind_degrees",
+            "smartmon_weather_wind_degrees",
             &[],
             weather.wind_direction_degrees.map(f64::from),
         );
         e.gauge(
-            "fritz_monitor_weather_cloudiness_percent",
+            "smartmon_weather_cloudiness_percent",
             &[],
             f64::from(weather.cloudiness_percent),
         );
         e.gauge(
-            "fritz_monitor_weather_visibility_meters",
+            "smartmon_weather_visibility_meters",
             &[],
             f64::from(weather.visibility_m),
         );
         e.gauge(
-            "fritz_monitor_weather_sunrise_timestamp_seconds",
+            "smartmon_weather_sunrise_timestamp_seconds",
             &[],
             weather.sunrise_unix as f64,
         );
         e.gauge(
-            "fritz_monitor_weather_sunset_timestamp_seconds",
+            "smartmon_weather_sunset_timestamp_seconds",
             &[],
             weather.sunset_unix as f64,
         );
@@ -444,27 +444,27 @@ pub fn render(data: LiveData<'_>) -> String {
         // 0–500 US AQI scale. Missing/stale measurements are omitted.
         if let Some(pollution) = &weather.air_pollution {
             e.gauge(
-                "fritz_monitor_weather_air_pollution_owm_index",
+                "smartmon_weather_air_pollution_owm_index",
                 &[],
                 f64::from(pollution.aqi),
             );
             e.optional(
-                "fritz_monitor_weather_pm2_5_micrograms_per_cubic_meter",
+                "smartmon_weather_pm2_5_micrograms_per_cubic_meter",
                 &[],
                 pollution.pm2_5,
             );
             e.optional(
-                "fritz_monitor_weather_pm10_micrograms_per_cubic_meter",
+                "smartmon_weather_pm10_micrograms_per_cubic_meter",
                 &[],
                 pollution.pm10,
             );
             e.optional(
-                "fritz_monitor_weather_no2_micrograms_per_cubic_meter",
+                "smartmon_weather_no2_micrograms_per_cubic_meter",
                 &[],
                 pollution.no2,
             );
             e.optional(
-                "fritz_monitor_weather_o3_micrograms_per_cubic_meter",
+                "smartmon_weather_o3_micrograms_per_cubic_meter",
                 &[],
                 pollution.o3,
             );
@@ -472,30 +472,30 @@ pub fn render(data: LiveData<'_>) -> String {
     }
     if let Some(bandwidth) = data.bandwidth {
         e.gauge(
-            "fritz_monitor_internet_download_bits_per_second",
+            "smartmon_internet_download_bits_per_second",
             &[],
             bandwidth.download_bits_per_second as f64,
         );
         e.gauge(
-            "fritz_monitor_internet_upload_bits_per_second",
+            "smartmon_internet_upload_bits_per_second",
             &[],
             bandwidth.upload_bits_per_second as f64,
         );
     }
     if let Some(router) = data.router {
         e.optional(
-            "fritz_monitor_router_uptime_seconds",
+            "smartmon_router_uptime_seconds",
             &[],
             router.uptime_seconds.map(|value| value as f64),
         );
         if let Some(wan) = router.wan.as_ref() {
             e.optional(
-                "fritz_monitor_wan_download_capacity_bits_per_second",
+                "smartmon_wan_download_capacity_bits_per_second",
                 &[],
                 wan.download_bits_per_second.map(|value| value as f64),
             );
             e.optional(
-                "fritz_monitor_wan_upload_capacity_bits_per_second",
+                "smartmon_wan_upload_capacity_bits_per_second",
                 &[],
                 wan.upload_bits_per_second.map(|value| value as f64),
             );
