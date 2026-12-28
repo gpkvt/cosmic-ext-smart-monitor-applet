@@ -553,9 +553,9 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     let settings = FritzSettings::load()?;
     let selected_ains = settings.ains.clone();
     let selected_kasa: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_kasa(id)).cloned().collect();
-    let selected_tasmota: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_tasmota(id)).cloned().collect();
-    let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_fritz(id)).cloned().collect();
-    let selected_generic: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_generic_http(id)).cloned().collect();
+    let selected_tasmota: Vec<_> = selected_ains.iter().filter(|id| settings.tasmota_enabled && crate::device::is_tasmota(id)).cloned().collect();
+    let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| settings.fritz_enabled && crate::device::is_fritz(id)).cloned().collect();
+    let selected_generic: Vec<_> = selected_ains.iter().filter(|id| settings.generic_http_enabled && crate::device::is_generic_http(id)).cloned().collect();
     let selected_home_assistant: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_home_assistant(id)).cloned().collect();
     let selected_mqtt: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_mqtt(id)).cloned().collect();
     crate::mqtt::configure(&settings);
