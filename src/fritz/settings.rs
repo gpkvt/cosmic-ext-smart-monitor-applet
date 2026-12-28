@@ -175,6 +175,8 @@ pub struct FritzSettings {
     pub input_defaults_initialized: bool,
     pub prometheus_enabled: bool,
     pub prometheus_bind_address: String,
+    pub client_mode_enabled: bool,
+    pub client_mode_url: String,
     pub weather_enabled: bool,
     /// Show unique Netatmo measurements below the OpenWeatherMap weather card.
     pub weather_netatmo_extra_metrics: bool,
@@ -290,6 +292,8 @@ impl Default for FritzSettings {
             input_defaults_initialized: false,
             prometheus_enabled: false,
             prometheus_bind_address: crate::prometheus::DEFAULT_BIND_ADDRESS.into(),
+            client_mode_enabled: false,
+            client_mode_url: String::new(),
             weather_enabled: false,
             weather_netatmo_extra_metrics: false,
             openweathermap_api_key: String::new(),
@@ -835,6 +839,8 @@ impl FritzSettings {
             ))
             .map(|address| address.to_string())
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into()),
+            client_mode_enabled: get("CLIENT_MODE_ENABLED").eq_ignore_ascii_case("true"),
+            client_mode_url: crate::remote::normalize_client_url(&get("CLIENT_MODE_URL")).unwrap_or_default(),
             weather_enabled: get("WEATHER_ENABLED").eq_ignore_ascii_case("true"),
             weather_netatmo_extra_metrics: get("WEATHER_NETATMO_EXTRA_METRICS")
                 .eq_ignore_ascii_case("true"),
@@ -1016,6 +1022,7 @@ impl FritzSettings {
             &self.openweathermap_api_key,
             &self.weather_location,
             &self.weather_temperature_ain,
+            &self.client_mode_url,
         ] {
             if value.contains('\n') || value.contains('\r') {
                 return Err("Configuration values must not contain newlines".into());
@@ -1225,6 +1232,7 @@ impl FritzSettings {
             .map(|address| address.to_string())
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into());
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
+        contents.push_str(&format!("CLIENT_MODE_ENABLED={}\nCLIENT_MODE_URL={}\n", self.client_mode_enabled, self.client_mode_url));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
         contents.push_str(&format!("GENERIC_HTTP_DEVICES={}\n", serde_json::to_string(&self.generic_http_devices).unwrap_or_default()));
         contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_POWER_ENTITY={}\nHOME_ASSISTANT_TEMPERATURE_ENTITY={}\nHOME_ASSISTANT_HUMIDITY_ENTITY={}\nHOME_ASSISTANT_CO2_ENTITY={}\nHOME_ASSISTANT_PRESSURE_ENTITY={}\nHOME_ASSISTANT_NOISE_ENTITY={}\nHOME_ASSISTANT_ILLUMINANCE_ENTITY={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, self.home_assistant_power_entity, self.home_assistant_temperature_entity, self.home_assistant_humidity_entity, self.home_assistant_co2_entity, self.home_assistant_pressure_entity, self.home_assistant_noise_entity, self.home_assistant_illuminance_entity));
