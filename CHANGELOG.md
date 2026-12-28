@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a configurable histogram graph that displays the frequency distribution of recent measurement samples.
+
+
+
 - Fixed Home Assistant settings UI compilation errors caused by mixed caption string types and mismatched element lifetimes.
 
 - Fixed a Rust string typo in Home Assistant entity discovery that prevented compilation.

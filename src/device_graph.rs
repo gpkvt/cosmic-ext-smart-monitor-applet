@@ -72,14 +72,14 @@ impl Metric {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Kind { #[default] Line, Bar, Area, Gauge, Number, Ranking, Dot, Step, Pie, Donut, RankingPie, RankingDonut }
+pub enum Kind { #[default] Line, Bar, Area, Gauge, Number, Ranking, Dot, Step, Pie, Donut, RankingPie, RankingDonut, Histogram }
 
 impl Kind {
     pub fn ranking(self) -> bool { matches!(self, Self::Ranking | Self::RankingPie | Self::RankingDonut) }
     pub fn ranking_share(self) -> bool { matches!(self, Self::RankingPie | Self::RankingDonut) }
-    pub const ALL: [Self; 9] = [Self::Line, Self::Bar, Self::Area, Self::Gauge, Self::Number, Self::Dot, Self::Step, Self::Pie, Self::Donut];
+    pub const ALL: [Self; 10] = [Self::Line, Self::Bar, Self::Area, Self::Gauge, Self::Number, Self::Dot, Self::Step, Self::Pie, Self::Donut, Self::Histogram];
     pub fn label(self) -> &'static str {
-        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number", Self::Ranking => "Device ranking", Self::Dot => "Dot", Self::Step => "Step", Self::Pie => "Pie chart", Self::Donut => "Donut chart", Self::RankingPie => "Pie ranking", Self::RankingDonut => "Donut ranking" }
+        match self { Self::Line => "Line", Self::Bar => "Bar", Self::Area => "Area", Self::Gauge => "Gauge", Self::Number => "Single number", Self::Ranking => "Device ranking", Self::Dot => "Dot", Self::Step => "Step", Self::Pie => "Pie chart", Self::Donut => "Donut chart", Self::RankingPie => "Pie ranking", Self::RankingDonut => "Donut ranking", Self::Histogram => "Histogram" }
     }
 }
 
