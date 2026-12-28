@@ -21,7 +21,9 @@ pub(crate) struct DeviceId {
 impl DeviceId {
     pub(crate) fn parse(value: &str) -> Self {
         let key = selection_key(value).to_ascii_uppercase();
-        let provider = if key.starts_with("GENERIC") {
+        let provider = if key.starts_with("HOMEASSISTANT") {
+            Provider::HomeAssistant
+        } else if key.starts_with("GENERIC") {
             Provider::GenericHttp
         } else if key.starts_with("TASMOTA") {
             Provider::Tasmota
