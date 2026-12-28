@@ -42,7 +42,14 @@ impl Editor {
                 if kind.ranking() && !ranking_metrics().contains(&self.config.metrics[0]) { self.config.metrics = vec![Metric::Power]; }
                 if !kind.ranking() && matches!(self.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) && self.config.metrics[0] == Metric::Power { self.config.metrics = vec![Metric::Temperature]; }
             },
-            Edit::Stacked(value) => self.config.stacked = value,
+            Edit::Stacked(value) => {
+                if value {
+                    if let Some(partner) = self.config.metrics.first().and_then(|metric| metric.stacking_partner()) {
+                        if !self.config.metrics.contains(&partner) { self.config.metrics.push(partner); }
+                    }
+                }
+                self.config.stacked = value;
+            },
             Edit::Range(value) => self.config.long_range = value,
             Edit::RankingLimit(value) => {
                 if value.is_empty() { self.config.ranking_limit = 0; }
@@ -874,12 +881,13 @@ impl AppModel {
                     .push(widget::text::caption(tr("All ranked devices"))));
         }
         if !config.kind.ranking() {
-        for metric in metrics.into_iter().filter(|&m| m != primary && primary.compatible(m)) {
+        for metric in metrics.iter().copied().filter(|&m| m != primary && primary.compatible(m)) {
             controls = controls.push(widget::checkbox(config.metrics.contains(&metric)).label(tr(metric.label()))
                 .on_toggle(move |checked| Message::EditDeviceGraph(Edit::Value(metric, checked))));
         }
-        if Metric::stackable(&config.metrics) && matches!(config.kind, Kind::Bar | Kind::Area) {
-            controls = controls.push(widget::checkbox(config.stacked).label(tr("Stack values"))
+        if matches!(config.kind, Kind::Bar | Kind::Area)
+            && primary.stacking_partner().is_some_and(|partner| metrics.contains(&partner)) {
+            controls = controls.push(widget::checkbox(config.stacked).label(tr("device-graph-stack"))
                 .on_toggle(|checked| Message::EditDeviceGraph(Edit::Stacked(checked))));
         }
         if !data.daily && !matches!(config.kind, Kind::Pie | Kind::Donut) {
