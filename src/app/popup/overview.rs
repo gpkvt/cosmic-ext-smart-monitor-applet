@@ -1333,7 +1333,7 @@ impl AppModel {
                 let mut half_count = 0usize;
                 for item in row_items {
                     let Some(card) = dashboard_cards.remove(item) else { continue };
-                    if full_width(item) {
+                    if full_width(item.as_str()) {
                         if half_count > 0 {
                             rendered_row = rendered_row.push(half_row);
                             half_row = widget::Row::new().spacing(spacing.space_s).width(cosmic::iced::Length::Fill);
@@ -1351,9 +1351,7 @@ impl AppModel {
                     }
                 }
                 if half_count > 0 { rendered_row = rendered_row.push(half_row); }
-                if !row_items.is_empty() {
-                    sections = sections.push(widget::text::caption(format!("{} {}", crate::i18n::tr(&self.settings.language, "Row"), row_index + 1)));
-                }
+                sections = sections.push(widget::text::caption(format!("{} {}", crate::i18n::tr(&self.settings.language, "Row"), row_index + 1)));
                 sections = sections.push(rendered_row);
 
                 let available: Vec<&'static str> = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied()
