@@ -107,7 +107,6 @@ impl AppModel {
             if !self.settings.ains.iter().any(|ain| crate::fritz::canonical_device_key(ain) == crate::fritz::canonical_device_key(id)) {
                 self.settings.ains.push(id.to_owned());
             }
-            self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
         } else {
             self.settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
             self.readings.retain(|reading| !crate::device::is_generic_http(&reading.ain));
@@ -2202,6 +2201,9 @@ impl AppModel {
                 self.settings.generic_http_enabled = value;
                 self.sync_generic_http_device();
                 self.schedule_settings_save();
+                if value && !self.settings.generic_http_url.trim().is_empty() {
+                    self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                }
             }
             Message::GenericHttpNameChanged(value) => {
                 self.settings.generic_http_name = value;
@@ -2212,6 +2214,9 @@ impl AppModel {
                 self.settings.generic_http_url = value;
                 self.sync_generic_http_device();
                 self.schedule_settings_save();
+                if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty() {
+                    self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                }
             }
             Message::GenericHttpMappingChanged(field, value) => {
                 match field {
