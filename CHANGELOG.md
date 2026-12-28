@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add configurable financial graph measurements for grid costs, estimated solar savings and solar-surplus value, plus daily, month-to-date and year-to-date summaries. Retain up to 365 days of energy-flow history for period calculations.
+
 - Add configurable electricity price and currency settings with daily grid-import cost estimates.
 
 - Expand the first-run assistant to guide users through FRITZ!Box, Tasmota, Kasa, Hue, Netatmo, Blink, generic HTTP(S) JSON, Home Assistant, MQTT and optional weather setup, with a skip option for each integration.
