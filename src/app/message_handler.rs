@@ -1118,36 +1118,6 @@ impl AppModel {
                     }
                 }
             }
-            Message::MoveMenuElement(element, move_up) => {
-                let Some(index) = self
-                    .settings
-                    .menu_order
-                    .iter()
-                    .position(|item| item == element)
-                else {
-                    return Task::none();
-                };
-                let target = if move_up {
-                    index.checked_sub(1)
-                } else if index + 1 < self.settings.menu_order.len() {
-                    Some(index + 1)
-                } else {
-                    None
-                };
-                if let Some(target) = target {
-                    self.settings.menu_order.swap(index, target);
-                    self.schedule_settings_save();
-                }
-            }
-            Message::ToggleMenuElementVisibility(element, visible) => {
-                self.settings
-                    .hidden_menu_elements
-                    .retain(|hidden| hidden != element);
-                if !visible {
-                    self.settings.hidden_menu_elements.push(element.to_string());
-                }
-                self.persist_settings();
-            }
             Message::AddDashboardRow => {
                 self.settings.dashboard_rows.push(Vec::new());
                 self.schedule_settings_save();
