@@ -66,7 +66,7 @@
 ## v3.1.2 (Alpha)
 
 - Made weather details collapsible and unified the compact weather header with other menu sections.
-- Improved compact weather errors, automatic retries and immediate manual recovery.
+- Added compact weather errors, automatic retries and immediate manual recovery.
 - Kept configured outdoor sensor temperatures visible during weather outages.
 - Added Daily Energy to menu ordering and visibility settings.
 - Moved history retention and temperature unit settings into existing settings sections.
@@ -96,15 +96,25 @@
 
 ## v3.0.1 (Alpha)
 
+### Fixed
+
 - Expanded the applet menu to use the available screen height.
-- Restored Wikimedia Commons background photo credits and source links.
+- Restored Wikimedia Commons photo credits and source links.
 
 ## v3.0.0 (Alpha)
+
+### Added
 
 - Added Philips Hue Bridge support for lights, motion sensors, temperature and light levels.
 - Added Hue device switches, histories and temperature alerts.
 
+### Fixed
+
+- Improved COSMIC panel stability and prevented unintended hover-triggered menu actions.
+
 ## v2.x changes (Alpha)
+
+### Added
 
 - Added automatic Hue Bridge discovery and improved pairing.
 - Integrated Hue devices into the unified device list and settings.
@@ -115,6 +125,9 @@
 - Added inactive-device detection, retries and notifications.
 - Added independent collapsible graphs with saved expansion states.
 - Added section and device copy buttons.
+
+### Improved
+
 - Redesigned power summaries, graph layouts and sortable device columns.
 - Simplified device row actions and consolidated Hue device listings.
 - Added separate power and temperature columns in the device list.
@@ -123,7 +136,10 @@
 - Reduced CPU and memory usage when displaying weather photos and animations.
 - Simplified weather details and graph time labels.
 - Preserved collapsed sections and device order after restart.
-- Prevented Wayland popup conflicts and accidental hover-triggered menu actions.
+
+### Fixed
+
+- Prevented Wayland popup conflicts and accidental hover-triggered actions.
 - Fixed valid power-history readings disappearing after restart.
 - Fixed stale readings remaining visible after failed refreshes.
 - Fixed panel items expanding beyond the available width.
@@ -132,12 +148,17 @@
 
 ## v1.x changes (Alpha)
 
+### Added
+
 - Added a first-run setup assistant.
 - Added animated solar and grid power-flow visualization.
 - Added one-click app updates in Diagnostics.
 - Added a Diagnostics activity timeline.
 - Added an outdoor-temperature option using a FRITZ!Box sensor.
 - Added a weather image refresh countdown.
+
+### Improved
+
 - Redesigned settings into clearer categories and added translations.
 - Improved single-line and two-line panel alignment and typography.
 - Added separate forecast high/low temperature lines.
@@ -145,6 +166,9 @@
 - Added min/max/current values and axes to graphs.
 - Improved Wikimedia Commons background images and photo opacity.
 - Reduced weather slideshow CPU usage.
+
+### Fixed
+
 - Fixed spacing, alignment and icon sizing in two-line panel mode.
 - Fixed panel readings disappearing when the applet grew too wide.
 - Fixed TLS diagnostics indicators.
