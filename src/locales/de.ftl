@@ -324,7 +324,7 @@ temperature-last-24-hours = TEMPERATUR · LETZTE 24 STUNDEN
 temperature-last-72-hours = TEMPERATUR · LETZTE 72 STUNDEN
 room-temperature-graph-explanation = Die Linie zeigt den Mittelwert der verfügbaren Sensormessungen in jedem Fünf-Minuten-Intervall der ausgewählten 24 oder 72 Stunden anhand der aktuellen Raumzuordnung. Fehlende Intervalle bleiben als Lücken sichtbar. Der Verlauf wird ab dem Update der Temperaturüberwachung aufgezeichnet.
 temperature-alerts = Temperaturwarnungen
-this-short-setup-will-connect-to-your-fritz-box-discover-compatible-smart-home-devices-and-optionally-configure-local-weather-you-can-change-everything-later-in-settings = Diese kurze Einrichtung verbindet sich mit deiner FRITZ!Box, sucht kompatible Smart-Home-Geräte und richtet auf Wunsch lokale Wetterdaten ein. Du kannst alles später in den Einstellungen ändern.
+this-short-setup-will-connect-to-your-fritz-box-discover-compatible-smart-home-devices-and-optionally-configure-local-weather-you-can-change-everything-later-in-settings = Diese Einrichtung führt dich durch alle unterstützten Geräteintegrationen. Richte nur die von dir verwendeten Quellen ein, überspringe beliebige Schritte und ändere alles später in den Einstellungen.
 today-2 = Heute
 total-power-in = Gesamte Leistungseinspeisung
 total-power-out = Gesamte Leistungsabgabe
@@ -797,3 +797,5 @@ home-assistant-entity-fetch-failed = Abruf der Home-Assistant-Entities fehlgesch
 not-set = Nicht festgelegt
 
 histogram = Histogramm
+skip = Überspringen
+use-hue-bridge = Hue Bridge verwenden
