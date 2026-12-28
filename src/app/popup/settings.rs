@@ -693,7 +693,7 @@ impl AppModel {
                     .push(widget::secure_input(tr("Optional password"), &self.settings.mqtt_password, None, true).on_input(Message::MqttPasswordChanged)))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("MQTT client ID")))
-                    .push(widget::text_input("cosmic-smartenergy-monitor", &self.settings.mqtt_client_id).on_input(Message::MqttClientIdChanged)))
+                    .push(widget::text_input(tr("Auto (unique per process)"), &self.settings.mqtt_client_id).on_input(Message::MqttClientIdChanged)))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Device name")))
                     .push(widget::text_input("MQTT sensors", &self.settings.mqtt_name).on_input(Message::MqttNameChanged)))
