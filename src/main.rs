@@ -6,6 +6,7 @@ mod device_graph;
 mod energy;
 mod energy_ledger;
 mod fritz;
+mod generic_http;
 mod headless;
 mod headless_setup;
 mod hue;
