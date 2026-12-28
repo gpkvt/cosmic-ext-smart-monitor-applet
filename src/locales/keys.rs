@@ -1,6 +1,21 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Home Assistant", "home-assistant"),
+    ("Enable Home Assistant", "enable-home-assistant"),
+    ("Read configured Home Assistant sensor entities through its REST API. Works in desktop and headless modes.", "home-assistant-description"),
+    ("Home Assistant URL", "home-assistant-url"),
+    ("Long-lived access token", "home-assistant-long-lived-token"),
+    ("Create a long-lived access token in your Home Assistant profile. Only the read-only GET /api/states endpoint is used; the token is saved in the owner-only settings file.", "home-assistant-token-help"),
+    ("Enter entity IDs from Home Assistant. Values are converted from their unit_of_measurement where supported; leave unused fields empty.", "home-assistant-entity-help"),
+    ("Power entity (W / kW)", "home-assistant-power-entity"),
+    ("Temperature entity", "home-assistant-temperature-entity"),
+    ("Humidity entity", "home-assistant-humidity-entity"),
+    ("CO₂ entity", "home-assistant-co2-entity"),
+    ("Pressure entity", "home-assistant-pressure-entity"),
+    ("Noise entity", "home-assistant-noise-entity"),
+    ("Illuminance entity", "home-assistant-illuminance-entity"),
+    ("Test Home Assistant connection", "home-assistant-test"),
     ("Generic HTTP(S) JSON device", "generic-http-json-device"),
     ("Enable generic HTTP device", "enable-generic-http-device"),
     ("Read one local sensor or meter from an HTTP(S) JSON endpoint. The device is added to the normal device list when enabled.", "generic-http-device-description"),
