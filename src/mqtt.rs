@@ -179,6 +179,27 @@ impl Cache {
         sample.filter(|sample| sample.at.elapsed() <= STALE_AFTER).map(|sample| sample.value)
     }
 
+    fn expire(sample: &mut Option<Sample>) -> bool {
+        if sample.is_some_and(|sample| sample.at.elapsed() > STALE_AFTER) {
+            *sample = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expire_stale(&mut self) -> bool {
+        let mut changed = false;
+        changed |= Self::expire(&mut self.power);
+        changed |= Self::expire(&mut self.temperature);
+        changed |= Self::expire(&mut self.humidity);
+        changed |= Self::expire(&mut self.co2);
+        changed |= Self::expire(&mut self.pressure);
+        changed |= Self::expire(&mut self.noise);
+        changed |= Self::expire(&mut self.illuminance);
+        changed
+    }
+
     fn reading(&self, config: &Config) -> Option<FritzReading> {
         let power = Self::fresh(self.power);
         let temperature = Self::fresh(self.temperature);
@@ -234,14 +255,20 @@ pub(crate) fn subscribe() -> watch::Receiver<Option<FritzReading>> {
 }
 
 fn publish_stale_state(config: &Config) {
-    let is_stale = cache().lock().ok().is_some_and(|cache| cache.reading(config).is_none());
-    let has_reading = READING_VALUE.get_or_init(|| Mutex::new(None)).lock()
-        .is_ok_and(|reading| reading.is_some());
-    if is_stale && has_reading {
-        if let Ok(mut cache) = cache().lock() {
-            cache.status = "MQTT sensor messages are stale".into();
+    let update = cache().lock().ok().and_then(|mut cache| {
+        if !cache.expire_stale() {
+            return None;
         }
-        publish_reading(None);
+        let reading = cache.reading(config);
+        cache.status = if reading.is_some() {
+            "Connected".into()
+        } else {
+            "MQTT sensor messages are stale".into()
+        };
+        Some(reading)
+    });
+    if let Some(reading) = update {
+        publish_reading(reading);
     }
 }
 
@@ -463,6 +490,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             Ok(connection) => connection,
             Err(error) => {
                 set_status(&error);
+                publish_stale_state(&config);
                 crate::diagnostics::warn(format!("MQTT connection failed: {error}"));
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(5)) => {},
