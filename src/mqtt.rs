@@ -210,7 +210,9 @@ impl Cache {
 
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 static READINGS: OnceLock<watch::Sender<Option<FritzReading>>> = OnceLock::new();
+static READING_VALUE: OnceLock<Mutex<Option<FritzReading>>> = OnceLock::new();
 static CONFIG: OnceLock<watch::Sender<Option<Config>>> = OnceLock::new();
+static CONFIG_STATE: OnceLock<Mutex<Option<Config>>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<Cache> {
     CACHE.get_or_init(|| Mutex::new(Cache::default()))
@@ -220,17 +222,26 @@ fn reading_sender() -> &'static watch::Sender<Option<FritzReading>> {
     READINGS.get_or_init(|| watch::channel(None).0)
 }
 
+fn publish_reading(reading: Option<FritzReading>) {
+    if let Ok(mut current) = READING_VALUE.get_or_init(|| Mutex::new(None)).lock() {
+        *current = reading.clone();
+        reading_sender().send_replace(reading);
+    }
+}
+
 pub(crate) fn subscribe() -> watch::Receiver<Option<FritzReading>> {
     reading_sender().subscribe()
 }
 
 fn publish_stale_state(config: &Config) {
     let is_stale = cache().lock().ok().is_some_and(|cache| cache.reading(config).is_none());
-    if is_stale && reading_sender().borrow().is_some() {
+    let has_reading = READING_VALUE.get_or_init(|| Mutex::new(None)).lock()
+        .is_ok_and(|reading| reading.is_some());
+    if is_stale && has_reading {
         if let Ok(mut cache) = cache().lock() {
             cache.status = "MQTT sensor messages are stale".into();
         }
-        reading_sender().send_replace(None);
+        publish_reading(None);
     }
 }
 
@@ -248,8 +259,9 @@ pub(crate) fn configure(settings: &FritzSettings) {
     let mut config = Config::from(settings);
     config.enabled &= settings.ains.iter().any(|id| crate::device::is_mqtt(id));
     let _ = reading_sender();
+    let state = CONFIG_STATE.get_or_init(|| Mutex::new(None));
+    let Ok(mut previous) = state.lock() else { return };
     if let Some(sender) = CONFIG.get() {
-        let previous = sender.borrow().clone();
         if previous.as_ref() != Some(&config) {
             if previous.as_ref().is_none_or(|previous| !previous.same_connection(&config)) {
                 if let Ok(mut cache) = cache().lock() {
@@ -262,14 +274,16 @@ pub(crate) fn configure(settings: &FritzSettings) {
                     cache.illuminance = None;
                     cache.status = "MQTT configuration changed".into();
                 }
-                reading_sender().send_replace(None);
+                publish_reading(None);
             }
+            *previous = Some(config.clone());
             sender.send_replace(Some(config));
         }
         return;
     }
     let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
-    let (sender, receiver) = watch::channel(Some(config));
+    let (sender, receiver) = watch::channel(Some(config.clone()));
+    *previous = Some(config);
     if CONFIG.set(sender).is_ok() {
         handle.spawn(run(receiver));
     }
@@ -508,7 +522,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                                     };
                                     reading
                                 } else { None };
-                                reading_sender().send_replace(reading);
+                                publish_reading(reading);
                             }
                         }
                         Ok((header, _)) if header >> 4 == 14 => {}
