@@ -822,3 +822,5 @@ this-year = THIS YEAR
 estimated-grid-cost = Estimated electricity cost of recorded grid imports at the configured flat price per kWh.
 estimated-solar-savings = Estimated value of solar energy consumed at home, using the configured grid electricity price as an avoided-cost estimate.
 estimated-surplus-value = Estimated value of solar surplus not consumed at home. This is not necessarily lost revenue: surplus may be exported, curtailed or compensated.
+
+graph-template = Graph template
