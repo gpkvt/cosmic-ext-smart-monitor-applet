@@ -4,13 +4,20 @@ hide:
   - toc
 ---
 
-# Das Smart Home besser verstehen
+# Alle Funktionen für Energie und Smart Home
 
-## Energie und Solar
+COSMIC SmartEnergy Monitor vereint Stromzähler, Umweltsensoren, Smart-Home-Geräte und Wetterdaten in einem konfigurierbaren COSMIC-Panel-Applet. Nutzen Sie es als Desktop-Dashboard oder betreiben Sie Überwachung und Metrik-Exporter ohne grafische Sitzung.
 
-Verfolgen Sie die aktuelle Leistung in Watt und die aufsummierte Energie in Wattstunden. Sehen Sie Erzeugung und Verbrauch getrennt, geschätzten Netzbezug und Einspeisung sowie den Anteil der Solarenergie, der direkt im Haushalt genutzt wird. Gerätebeziehungen helfen, doppelte Zählungen bei verschachtelten Messgeräten zu vermeiden.
+## Energie, Solar und Netzfluss
 
-Vergleichen Sie die Energie der letzten sieben Tage und erkunden Sie die Solarproduktion eines ganzen Jahres in einer Tages-Heatmap. Sortieren Sie Geräte und Räume, um größere Verbraucher zu erkennen. Diese Ansichten beziehen sich auf überwachte Geräte und erfassen nicht zwangsläufig sämtliche Verbraucher im Gebäude.
+- Aktuelle Leistung (W) und aufsummierte Energie (Wh) unterstützter Zähler überwachen.
+- Verbrauch und Solarerzeugung getrennt darstellen; Netzbezug, Einspeisung, Eigenverbrauch und Energieautarkie schätzen, soweit die vorhandenen Zähler dies ermöglichen.
+- Den aktuellen Energiefluss von Solar und Netz zum Haushalt verfolgen.
+- Die letzten sieben Kalendertage in Übersichten, sortierbaren Tabellen und interaktiven Diagrammen vergleichen.
+- Die Solarproduktion von bis zu 365 Tagen in einer Tages-Heatmap erkunden.
+- Verschachtelte Zählerbeziehungen berücksichtigen, um doppelte Zählungen zu vermeiden.
+
+[Details zu Energieberechnung, Diagrammen und Solar-Heatmap](energy.md)
 
 <figure class="concept-preview" markdown>
 
@@ -19,13 +26,27 @@ Vergleichen Sie die Energie der letzten sieben Tage und erkunden Sie die Solarpr
 <figcaption>Konzeptansicht · Beispieldiagramm mit fiktiven Messwerten.</figcaption>
 </figure>
 
-## Ihr eigenes Dashboard
+## Konfigurierbares Panel und Dashboard
 
-Wählen Sie die Werte für das Panel und ordnen Sie das Popup nach Ihren Prioritäten. Fügen Sie konfigurierbare Diagramme für unterstützte Messwerte hinzu, vergleichen Sie kompatible Reihen, wählen Sie Diagrammtypen und öffnen Sie interaktive Detailansichten mit Hover-Werten und Statistiken. Die Sensorhistorie umfasst bis zu 72 Stunden; Lücken kennzeichnen nicht verfügbare Messungen.
+- Festlegen, welche Messwerte im Panel erscheinen, darunter Leistung, Temperatur und Luftfeuchtigkeit.
+- Einzelne Sensoren auswählen oder Innen- und Außenmittelwerte anzeigen.
+- Popup-Bereiche, Geräte und Diagramme organisieren, nicht benötigte Bereiche ausblenden und bevorzugte Reihenfolgen dauerhaft speichern.
+- Eigene Diagramme pro Gerät für verfügbare Messwerte erstellen. Linien-, Balken-, Flächen-, Tacho- oder Einzelwertansichten wählen, kompatible Reihen vergleichen und Detaildiagramme mit Hover-Werten und Statistiken öffnen.
+- Bis zu 72 Stunden aktuelle Sensorhistorie anzeigen. Fehlende Messungen bleiben Lücken und werden nicht als null dargestellt.
 
-## Räume, Geräte und Umgebung
+[Panel, Popup und Benachrichtigungen](usage.md) · [Energie und Diagramme](energy.md)
 
-Gruppieren Sie Geräte nach Räumen, vergleichen Sie verfügbare Leistungs- und Umweltwerte und schalten Sie unterstützte Geräte. Sehen Sie Innen- und Außensensor-Mittelwerte, Wetterbedingungen, Vorhersagen und Außenluftbelastung. Optionale Temperatur- und CO₂-Warnungen helfen, Veränderungen zu erkennen, ohne das Popup geöffnet zu lassen.
+## Geräte, Räume und Smart-Home-Steuerung
+
+- Unterstützte Geräte in einer gemeinsamen Geräteliste zusammenführen und benannten Räumen oder Gruppen zuordnen.
+- Verfügbare Raum-Leistungswerte und Umgebungs-Mittelwerte vergleichen sowie die enthaltenen Geräte anzeigen.
+- Kompatible FRITZ!Box-, Tasmota-, Kasa-/Tapo- und Hue-Geräte schalten.
+- Passende Hue-Raumszenen steuern und Raumleuchten gemeinsam schalten.
+- Unterstützte lokale Geräte automatisch erkennen, sofern die jeweilige Integration dies ermöglicht.
+
+Die Steuerungsmöglichkeiten hängen von Gerät, Firmware und Integration ab. Hue unterstützt Lampen und kompatible Sensoren; Dimmen, allgemeine Szenensteuerung und vollständige Raum-/Gruppenverwaltung sind nicht verfügbar.
+
+[Unterstützte Integrationen und Einrichtung](integrations.de.md) · [Gerätekompatibilität](compatibility.de.md)
 
 <figure class="concept-preview" markdown>
 
@@ -34,13 +55,57 @@ Gruppieren Sie Geräte nach Räumen, vergleichen Sie verfügbare Leistungs- und 
 <figcaption>Konzeptansicht · beispielhafte Raum- und Geräteoberfläche, kein echter Screenshot.</figcaption>
 </figure>
 
-## Über den Desktop hinaus
+## Sensoren, Wetter und Warnungen
 
-Betreiben Sie die optionale Headless-Überwachung ohne COSMIC Desktop und stellen Sie gespeicherte Messwerte über Prometheus für externe Dashboards bereit. Integrationen besitzen konfigurierbare Aktualisierungsintervalle und können unabhängig aktiviert werden.
+- Innen- und Außentemperatur sowie Luftfeuchtigkeit unterstützter Geräte kombinieren.
+- Netatmo-Sensorwerte wie CO₂, Geräuschpegel, Luftdruck und Regen anzeigen, sofern verfügbar.
+- Aktuelles Wetter, Vorhersagen und standortbezogene Außenluftbelastung darstellen.
+- Einen unterstützten Sensor als Quelle für die Außentemperatur auswählen.
+- Konfigurierbare Temperatur- und CO₂-Grenzwertwarnungen sowie Batteriewarnungen für unterstützte Netatmo-Module erhalten.
+- Eine kompakte Tageszusammenfassung aus dem Popup kopieren.
 
-## Transparente Messungen
+[Wetter- und Sensordetails](weather.de.md) · [Panel und Benachrichtigungen](usage.de.md)
 
-Wo verfügbar, werden native Zähler bevorzugt. Schätzungen sind als solche gekennzeichnet und fehlende Messwerte werden nicht als null behandelt. Lampen und Wetterstationen ohne Stromzähler fließen nicht in die Energiebilanz ein.
+## Integrationen
 
-[Unterstützte Geräte prüfen](compatibility.md){ .md-button }
-[Handbuch lesen](usage.md){ .md-button }
+Verbinden Sie vorhandene Geräte und Dienste. Jede Integration lässt sich unabhängig konfigurieren; Messwerte und Steuerungsmöglichkeiten hängen von API und Hardware ab.
+
+| Integration | Wichtigste Funktionen |
+| --- | --- |
+| FRITZ!Box Smart Home | Gerätestatus, Strom- und Energiemessung, Temperatur, kompatibles Schalten, Router- und WAN-Informationen |
+| Tasmota | Strom- und Energiemessung, unterstütztes Schalten, lokale Erkennung |
+| TP-Link Kasa / kompatibles Tapo | Lokale Erkennung, Leistung und native tägliche Energiehistorie sofern unterstützt, Schalten |
+| Philips Hue | Lampensteuerung, kompatible Temperatur-, Helligkeits- und Bewegungssensoren |
+| Netatmo Wetterstation | Wettermodul-Messwerte einschließlich Umweltsensoren und Batteriestatus |
+| Blink *(experimentell)* | Zuletzt gemeldete Kamera-/Türklingeltemperatur, Batterie und Bewegungserkennungskonfiguration; kein Video oder Kamerasteuerung |
+| Generisches HTTP(S)-JSON | Mehrere schreibgeschützte Endpunkte mit konfigurierbaren JSON-Pointer-Zuordnungen |
+| Home Assistant | Schreibgeschützte Sensor-Entities über die REST-API |
+| MQTT | Aktuelle numerische Leistungs- und Umgebungswerte aus konfigurierten Broker-Topics |
+| OpenWeatherMap / Open-Meteo | Aktuelle Bedingungen, Luftbelastung und Wettervorhersagen |
+
+[Integrationen einrichten und Einschränkungen](integrations.de.md) · [Unterstützte Geräte](compatibility.de.md)
+
+## Headless-Überwachung und Prometheus
+
+- Den Monitor ohne COSMIC Desktop, Panel oder grafische Sitzung betreiben.
+- Verbindungen über einen interaktiven Terminal-Assistenten konfigurieren.
+- Optional einen systemd-Benutzerdienst für den unbeaufsichtigten Betrieb installieren.
+- Gespeicherte Messwerte über einen Prometheus-`/metrics`-Endpunkt für externe Dashboards und Überwachung bereitstellen.
+- Dieselben Integrationen und Einstellungen im Desktop- und Headless-Modus verwenden.
+
+Der Exporter liest zwischengespeicherte Messwerte; ein Scrape löst keine neuen Geräteabfragen aus. Er ist standardmäßig deaktiviert und bindet nur an localhost, sofern keine andere Adresse konfiguriert wird.
+
+[Headless einrichten](headless.de.md) · [Prometheus-Exporter](prometheus.de.md)
+
+## Aktualisierung, Zuverlässigkeit und Messqualität
+
+- Aktualisierungsintervalle für unterstützte Integrationen konfigurieren.
+- Nicht erreichbare Geräte erneut versuchen und inaktive Integrationen melden, ohne fehlende Messwerte als null zu behandeln.
+- Native Gerätezähler bevorzugen, sofern verfügbar; Schätzungen und unvollständige Summen kennzeichnen.
+- Zwischengespeicherte Messwerte für Panel, Popup, Benachrichtigungen und Exporter gemeinsam nutzen.
+- Den optionalen Headless-Betrieb unabhängig von der Desktop-Installation halten.
+
+[Aktualisierungsintervalle](refresh.de.md) · [Datenschutz und Sicherheit](security.de.md)
+
+[Unterstützte Geräte prüfen](compatibility.de.md){ .md-button }
+[Benutzerhandbuch lesen](index.de.md){ .md-button }
