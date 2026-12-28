@@ -813,10 +813,10 @@ impl FritzSettings {
         // inventory. Do not resurrect stale entries from the auxiliary JSON
         // cache when KNOWN_DEVICES is empty: an empty config means discovery is
         // required and the UI should offer it immediately.
-        settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
         if settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
             let id = crate::generic_http::DEVICE_ID_KEY;
             let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device" } else { settings.generic_http_name.trim() };
+            let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
             if let Some(device) = settings.known_devices.iter_mut().find(|device| canonical_device_key(&device.ain) == canonical_device_key(id)) {
                 device.name = name.to_owned();
                 device.power_meter_capability = Some(!settings.generic_http_power_path.trim().is_empty());
@@ -827,9 +827,13 @@ impl FritzSettings {
                     power_meter_capability: Some(!settings.generic_http_power_path.trim().is_empty()),
                 });
             }
-            if !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
+            // Select the device only on first registration. Later loads must
+            // respect an explicit visibility/selection choice made by the user.
+            if !already_known {
                 settings.ains.push(id.to_owned());
             }
+        } else {
+            settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
         }
         Ok(settings)
     }
