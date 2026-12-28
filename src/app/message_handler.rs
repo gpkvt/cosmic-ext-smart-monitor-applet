@@ -82,36 +82,6 @@ async fn copy_summary_with_wayland_tools(text: &str) -> bool {
 }
 
 impl AppModel {
-    fn sync_generic_http_device(&mut self) {
-        let id = crate::generic_http::DEVICE_ID_KEY;
-        let configured = self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty();
-        if configured {
-            let name = if self.settings.generic_http_name.trim().is_empty() {
-                "Generic HTTP device"
-            } else {
-                self.settings.generic_http_name.trim()
-            };
-            let capability = Some(!self.settings.generic_http_power_path.trim().is_empty());
-            if let Some(device) = self.settings.known_devices.iter_mut().find(|device| {
-                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
-            }) {
-                device.name = name.to_owned();
-                device.power_meter_capability = capability;
-            } else {
-                self.settings.known_devices.push(FritzDevice {
-                    name: name.to_owned(),
-                    ain: id.to_owned(),
-                    power_meter_capability: capability,
-                });
-            }
-        } else {
-            self.settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
-            self.readings.retain(|reading| !crate::device::is_generic_http(&reading.ain));
-            self.missing_device_ains.retain(|ain| !crate::device::is_generic_http(ain));
-            self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
-        }
-    }
-
     fn sync_home_assistant_device(&mut self) {
         let id = crate::home_assistant::DEVICE_ID_KEY;
         if crate::home_assistant::configured(&self.settings) {
@@ -669,18 +639,21 @@ impl AppModel {
                         self.device_diagnostics = result.device_diagnostics;
                         self.fritz_diagnostic_error = result.fritz_error;
                         self.tasmota_diagnostic_error = result.tasmota_error;
-                        let generic_selected = self.settings.generic_http_enabled
-                            && self.settings.ains.iter().any(|id| crate::device::is_generic_http(id));
+                        let generic_is_selected = |id: &str| self.settings.generic_http_devices.iter().any(|device| {
+                            device.enabled && !device.url.trim().is_empty()
+                                && crate::device::selection_key(&device.device_id()) == crate::device::selection_key(id)
+                                && self.settings.ains.iter().any(|selected| crate::device::selection_key(selected) == crate::device::selection_key(id))
+                        });
                         let home_assistant_selected = crate::home_assistant::configured(&self.settings)
                             && self.settings.ains.iter().any(|id| crate::device::is_home_assistant(id));
                         let readings: Vec<_> = result.readings.into_iter()
-                            .filter(|reading| (!crate::device::is_generic_http(&reading.ain) || generic_selected)
+                            .filter(|reading| (!crate::device::is_generic_http(&reading.ain) || generic_is_selected(&reading.ain))
                                 && (!crate::device::is_home_assistant(&reading.ain) || home_assistant_selected)
                                 && (!crate::device::is_mqtt(&reading.ain) || (crate::mqtt::configured(&self.settings)
                                     && self.settings.ains.iter().any(|selected| crate::device::is_mqtt(selected)))))
                             .collect();
                         let missing_devices: Vec<_> = result.missing_devices.into_iter()
-                            .filter(|(id, _)| (!crate::device::is_generic_http(id) || generic_selected)
+                            .filter(|(id, _)| (!crate::device::is_generic_http(id) || generic_is_selected(id))
                                 && (!crate::device::is_home_assistant(id) || home_assistant_selected)
                                 && (!crate::device::is_mqtt(id) || (crate::mqtt::configured(&self.settings)
                                     && self.settings.ains.iter().any(|selected| crate::device::is_mqtt(selected)))))
@@ -2381,65 +2354,6 @@ impl AppModel {
                     move |result| cosmic::Action::App(Message::GenericHttpDeviceTested(id, result)));
             }
             Message::GenericHttpDeviceTested(_id, result) => {
-                self.generic_http_test = Some(result);
-            }
-            Message::GenericHttpEnabledChanged(value) => {
-                self.settings.generic_http_enabled = value;
-                self.generic_http_test = None;
-                self.sync_generic_http_device();
-                if value && !self.settings.generic_http_url.trim().is_empty()
-                    && !self.settings.ains.iter().any(|ain| crate::device::is_generic_http(ain))
-                {
-                    self.settings.ains.push(crate::generic_http::DEVICE_ID_KEY.to_owned());
-                }
-                self.schedule_settings_save();
-                if value && !self.settings.generic_http_url.trim().is_empty() {
-                    self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
-                }
-            }
-            Message::GenericHttpNameChanged(value) => {
-                self.settings.generic_http_name = value;
-                self.generic_http_test = None;
-                self.sync_generic_http_device();
-                self.schedule_settings_save();
-            }
-            Message::GenericHttpUrlChanged(value) => {
-                self.settings.generic_http_url = value;
-                self.generic_http_test = None;
-                self.sync_generic_http_device();
-                if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty()
-                    && !self.settings.ains.iter().any(|ain| crate::device::is_generic_http(ain))
-                {
-                    self.settings.ains.push(crate::generic_http::DEVICE_ID_KEY.to_owned());
-                }
-                self.schedule_settings_save();
-                if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty() {
-                    self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
-                }
-            }
-            Message::GenericHttpMappingChanged(field, value) => {
-                match field {
-                    "power" => self.settings.generic_http_power_path = value,
-                    "temperature" => self.settings.generic_http_temperature_path = value,
-                    "humidity" => self.settings.generic_http_humidity_path = value,
-                    "co2" => self.settings.generic_http_co2_path = value,
-                    "pressure" => self.settings.generic_http_pressure_path = value,
-                    "noise" => self.settings.generic_http_noise_path = value,
-                    "illuminance" => self.settings.generic_http_illuminance_path = value,
-                    _ => return Task::none(),
-                }
-                self.generic_http_test = None;
-                self.sync_generic_http_device();
-                self.schedule_settings_save();
-            }
-            Message::TestGenericHttp => {
-                self.generic_http_test = None;
-                let settings = self.settings.clone();
-                return Task::perform(async move { crate::generic_http::fetch(&settings).await }, |result| {
-                    cosmic::Action::App(Message::GenericHttpTested(result))
-                });
-            }
-            Message::GenericHttpTested(result) => {
                 self.generic_http_test = Some(result);
             }
             Message::HomeAssistantEnabledChanged(value) => {
