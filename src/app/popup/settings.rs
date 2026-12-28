@@ -607,7 +607,7 @@ impl AppModel {
                         if device.name.trim().is_empty() { tr("HTTP device") } else { device.name.clone() }
                     )
                     .add(widget::settings::item::builder(tr("Enabled"))
-                        .toggler(device.enabled, Message::GenericHttpDeviceEnabledChanged(id.clone(), !device.enabled)))
+                        .toggler(device.enabled, { let id = id.clone(); move |enabled| Message::GenericHttpDeviceEnabledChanged(id.clone(), enabled) }))
                     .add(widget::Column::new().spacing(spacing.space_xxs)
                         .push(widget::text::body(tr("Device name")))
                         .push(widget::text_input("ESP32 sensor", &device.name)
