@@ -546,6 +546,19 @@ pub(super) fn device_sort_header(
 }
 
 
+/// Connection settings use the same disclosure button style as popup sections.
+pub(super) fn settings_connection_heading(
+    title: impl Into<String>,
+    collapsed: bool,
+    section: String,
+) -> cosmic::Element<'static, Message> {
+    popup_section_heading(
+        widget::Row::new().push(widget::text::body(title.into())),
+        collapsed,
+        Message::ToggleMenuSection(section),
+    )
+}
+
 pub(super) fn settings_section_header<'a>(
     title: &'static str,
     section: &'static str,

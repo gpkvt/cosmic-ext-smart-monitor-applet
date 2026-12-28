@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, SliderTarget, format_countdown, format_duration_minutes, menu_element_label, is_newer_version, is_current_or_newer_version};
-use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_header, settings_section_header, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
+use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_header, settings_section_header, settings_connection_heading, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
 use super::super::environment::{format_temperature, panel_sensor_is_selected, panel_sensor_value};
 use super::super::device_list::{device_order_position, hue_device_id, hue_device_is_visible, SettingsDeviceEntry};
 use super::super::panel_layout::{panel_order_group_leader, panel_order_move_available, panel_item_label, panel_item_is_enabled};
@@ -430,7 +430,7 @@ impl AppModel {
 
         if self.settings.settings_section == "connection" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-fritz") { "▸" } else { "▾" }, "FRITZ!Box")).on_press(Message::ToggleMenuSection("connection-fritz".to_string())));
+            content = content.push(settings_connection_heading("FRITZ!Box", self.settings.collapsed_menu_sections.contains("connection-fritz"), "connection-fritz".to_string()));
             if !self.settings.collapsed_menu_sections.contains("connection-fritz") {
                 content = content.push(widget::settings::section().title("FRITZ!Box")
                 .add(widget::Column::new().spacing(spacing.space_xxs)
@@ -450,7 +450,7 @@ impl AppModel {
                     .description(tr("Unsafe: disables certificate verification only for FRITZ!Box HTTPS. Prefer a trusted CA certificate. Other integrations have separate TLS policies."))
                     .toggler(self.settings.allow_invalid_certs, Message::AllowInvalidCertsChanged)));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-tasmota") { "▸" } else { "▾" }, tr("Tasmota devices"))).on_press(Message::ToggleMenuSection("connection-tasmota".to_string())));
+            content = content.push(settings_connection_heading(tr("Tasmota devices"), self.settings.collapsed_menu_sections.contains("connection-tasmota"), "connection-tasmota".to_string()));
             if !self.settings.collapsed_menu_sections.contains("connection-tasmota") {
                 content = content.push(widget::settings::section().title(tr("Tasmota devices"))
                 .add(widget::text::caption(tr("Shared credentials used by all Tasmota devices. These are independent of your FRITZ!Box login.")))
@@ -461,14 +461,13 @@ impl AppModel {
                     .push(widget::text::body(tr("Tasmota password")))
                     .push(widget::secure_input(tr("Tasmota password"), &self.settings.tasmota_password, None, true).on_input(Message::TasmotaPasswordChanged))));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-kasa") { "▸" } else { "▾" }, tr("Kasa devices"))).on_press(Message::ToggleMenuSection("connection-kasa".to_string())));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
+                .push(settings_connection_heading(tr("Kasa devices"), self.settings.collapsed_menu_sections.contains("connection-kasa"), "connection-kasa".to_string()))
+                .push(widget::toggler(self.settings.kasa_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::KasaEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-kasa") {
-                content = content.push(widget::settings::section().title(tr("Kasa devices"))
-                .add(widget::settings::item::builder(tr("Enable Kasa"))
-                    .description(tr("Uses local network access; no TP-Link account is required."))
-                    .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged)));
+                content = content.push(widget::text::caption(tr("Uses local network access; no TP-Link account is required.")));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-hue") { "▸" } else { "▾" }, "Philips Hue Bridge")).on_press(Message::ToggleMenuSection("connection-hue".to_string())));
+            content = content.push(settings_connection_heading("Philips Hue Bridge", self.settings.collapsed_menu_sections.contains("connection-hue"), "connection-hue".to_string()));
             if !self.settings.collapsed_menu_sections.contains("connection-hue") {
                 content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
@@ -535,7 +534,7 @@ impl AppModel {
                 ))
                 ));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-netatmo") { "▸" } else { "▾" }, tr("Netatmo Weather Stations"))).on_press(Message::ToggleMenuSection("connection-netatmo".to_string())));
+            content = content.push(settings_connection_heading(tr("Netatmo Weather Stations"), self.settings.collapsed_menu_sections.contains("connection-netatmo"), "connection-netatmo".to_string()));
             if !self.settings.collapsed_menu_sections.contains("connection-netatmo") {
                 content = content.push(widget::settings::section().title(tr("Netatmo Weather Stations")).add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
@@ -577,10 +576,7 @@ impl AppModel {
                 ))
                 ));
             }
-            let mut blink = widget::settings::section().title(tr("Blink (experimental)"))
-                .add(widget::settings::item::builder(tr("Enable Blink"))
-                    .description(tr("Run the Blink login helper once before enabling this cloud integration. See the integrations handbook."))
-                    .toggler(self.settings.blink_enabled, Message::BlinkEnabledChanged));
+            let mut blink = widget::settings::section().title(tr("Blink (experimental)"));
             if self.settings.blink_enabled {
                 let status = if self.blink_loading {
                     tr("Loading Blink devices…").to_owned()
@@ -593,11 +589,13 @@ impl AppModel {
                     .push(widget::button::text(tr("Connect / Refresh Blink")).on_press(Message::RefreshBlink))
                     .push(widget::text::caption(status)));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-blink") { "▸" } else { "▾" }, tr("Blink (experimental)"))).on_press(Message::ToggleMenuSection("connection-blink".to_string())));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
+                .push(settings_connection_heading(tr("Blink (experimental)"), self.settings.collapsed_menu_sections.contains("connection-blink"), "connection-blink".to_string()))
+                .push(widget::toggler(self.settings.blink_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::BlinkEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-blink") {
                 content = content.push(blink);
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-generic-http") { "▸" } else { "▾" }, tr("Generic HTTP(S) JSON device"))).on_press(Message::ToggleMenuSection("connection-generic-http".to_string())));
+            content = content.push(settings_connection_heading(tr("Generic HTTP(S) JSON device"), self.settings.collapsed_menu_sections.contains("connection-generic-http"), "connection-generic-http".to_string()));
             if !self.settings.collapsed_menu_sections.contains("connection-generic-http") {
                 content = content.push(widget::text::caption(tr("Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.")));
                 content = content.push(widget::button::text(tr("Add HTTP device")).on_press(Message::GenericHttpDeviceAdded));
@@ -655,12 +653,12 @@ impl AppModel {
                 };
                 content = content.push(widget::text::caption(detail));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-home-assistant") { "▸" } else { "▾" }, tr("Home Assistant"))).on_press(Message::ToggleMenuSection("connection-home-assistant".to_string())));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
+                .push(settings_connection_heading(tr("Home Assistant"), self.settings.collapsed_menu_sections.contains("connection-home-assistant"), "connection-home-assistant".to_string()))
+                .push(widget::toggler(self.settings.home_assistant_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::HomeAssistantEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-home-assistant") {
                 content = content.push(widget::settings::section().title(tr("Home Assistant"))
-                .add(widget::settings::item::builder(tr("Enable Home Assistant"))
-                    .description(tr("Read configured Home Assistant sensor entities through its REST API. Works in desktop and headless modes."))
-                    .toggler(self.settings.home_assistant_enabled, Message::HomeAssistantEnabledChanged))
+                
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Home Assistant URL")))
                     .push(widget::text_input("http://homeassistant.local:8123", &self.settings.home_assistant_url).on_input(Message::HomeAssistantUrlChanged)))
@@ -708,12 +706,12 @@ impl AppModel {
                 content = content.push(widget::text::caption(detail));
             }
 
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-mqtt") { "▸" } else { "▾" }, tr("MQTT sensor integration"))).on_press(Message::ToggleMenuSection("connection-mqtt".to_string())));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
+                .push(settings_connection_heading(tr("MQTT sensor integration"), self.settings.collapsed_menu_sections.contains("connection-mqtt"), "connection-mqtt".to_string()))
+                .push(widget::toggler(self.settings.mqtt_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::MqttEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-mqtt") {
                 content = content.push(widget::settings::section().title(tr("MQTT sensor integration"))
-                .add(widget::settings::item::builder(tr("Enable MQTT sensor integration"))
-                    .description(tr("Subscribe to numeric sensor topics from an MQTT broker. Works in desktop and headless modes."))
-                    .toggler(self.settings.mqtt_enabled, Message::MqttEnabledChanged))
+                
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("MQTT broker URL")))
                     .push(widget::text_input("mqtt://broker.local:1883 or mqtts://broker.local:8883", &self.settings.mqtt_broker_url).on_input(Message::MqttBrokerUrlChanged)))
@@ -761,11 +759,12 @@ impl AppModel {
                 };
                 content = content.push(widget::text::caption(detail));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-prometheus") { "▸" } else { "▾" }, tr("Prometheus exporter"))).on_press(Message::ToggleMenuSection("connection-prometheus".to_string())));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
+                .push(settings_connection_heading(tr("Prometheus exporter"), self.settings.collapsed_menu_sections.contains("connection-prometheus"), "connection-prometheus".to_string()))
+                .push(widget::toggler(self.settings.prometheus_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::PrometheusEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-prometheus") {
                 content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
-                .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
-                    .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
+                
                 .add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::body(crate::i18n::tr(&self.settings.language, "Bind address (IP:port)")))
                 .push(widget::text_input(
@@ -796,12 +795,12 @@ impl AppModel {
                 ))
                 ));
             }
-            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-client") { "▸" } else { "▾" }, tr("Headless client"))).on_press(Message::ToggleMenuSection("connection-client".to_string())));
+            content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
+                .push(settings_connection_heading(tr("Headless client"), self.settings.collapsed_menu_sections.contains("connection-client"), "connection-client".to_string()))
+                .push(widget::toggler(self.settings.client_mode_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::ClientModeEnabledChanged)));
             if !self.settings.collapsed_menu_sections.contains("connection-client") {
                 content = content.push(widget::settings::section().title(tr("Headless client"))
-                    .add(widget::settings::item::builder(tr("Use a headless instance as data source"))
-                        .description(tr("Read cached measurements from another COSMIC SmartEnergy Monitor instead of connecting to devices on this computer."))
-                        .toggler(self.settings.client_mode_enabled, Message::ClientModeEnabledChanged))
+                    
                     .add(widget::Column::new().spacing(spacing.space_xs)
                         .push(widget::text::body(tr("Headless server URL")))
                         .push(widget::text_input("http://192.168.1.10:9817", &self.settings.client_mode_url)
