@@ -51,7 +51,7 @@ pub struct FritzWanLinkInfo {
     pub upload_bits_per_second: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FritzBoxSystemInfo {
     pub manufacturer: Option<String>,
     pub model: Option<String>,
