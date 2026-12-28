@@ -806,3 +806,4 @@ map-json-fields-using-json-pointer-paths = Map JSON fields using JSON Pointer pa
 mqtt-sensors = MQTT sensors
 weather-is-independent-of-device-monitoring = Weather is independent of device monitoring. You can skip this and configure it later.
 enabled-integrations = Enabled integrations
+generic-http-remove-device = Remove device
