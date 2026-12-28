@@ -56,6 +56,21 @@ impl From<&FritzSettings> for Config {
 }
 
 impl Config {
+    fn same_connection(&self, other: &Self) -> bool {
+        self.enabled == other.enabled
+            && self.broker_url == other.broker_url
+            && self.username == other.username
+            && self.password == other.password
+            && self.client_id == other.client_id
+            && self.power_topic == other.power_topic
+            && self.temperature_topic == other.temperature_topic
+            && self.humidity_topic == other.humidity_topic
+            && self.co2_topic == other.co2_topic
+            && self.pressure_topic == other.pressure_topic
+            && self.noise_topic == other.noise_topic
+            && self.illuminance_topic == other.illuminance_topic
+    }
+
     fn topics(&self) -> Vec<String> {
         let mut topics = Vec::new();
         for topic in [
@@ -229,18 +244,21 @@ pub(crate) fn configure(settings: &FritzSettings) {
     let config = Config::from(settings);
     let _ = reading_sender();
     if let Some(sender) = CONFIG.get() {
-        if *sender.borrow() != Some(config.clone()) {
-            if let Ok(mut cache) = cache().lock() {
-                cache.power = None;
-                cache.temperature = None;
-                cache.humidity = None;
-                cache.co2 = None;
-                cache.pressure = None;
-                cache.noise = None;
-                cache.illuminance = None;
-                cache.status = "MQTT configuration changed".into();
+        let previous = sender.borrow().clone();
+        if previous.as_ref() != Some(&config) {
+            if previous.as_ref().is_none_or(|previous| !previous.same_connection(&config)) {
+                if let Ok(mut cache) = cache().lock() {
+                    cache.power = None;
+                    cache.temperature = None;
+                    cache.humidity = None;
+                    cache.co2 = None;
+                    cache.pressure = None;
+                    cache.noise = None;
+                    cache.illuminance = None;
+                    cache.status = "MQTT configuration changed".into();
+                }
+                reading_sender().send_replace(None);
             }
-            reading_sender().send_replace(None);
             sender.send_replace(Some(config));
         }
         return;
@@ -402,7 +420,7 @@ fn publish_message(header: u8, body: &[u8]) -> Option<(String, &[u8])> {
 
 async fn run(mut receiver: watch::Receiver<Option<Config>>) {
     loop {
-        let Some(config) = receiver.borrow().clone() else {
+        let Some(mut config) = receiver.borrow().clone() else {
             if receiver.changed().await.is_err() { return; }
             continue;
         };
@@ -444,6 +462,12 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             tokio::select! {
                 changed = receiver.changed() => {
                     if changed.is_err() { reader_task.abort(); return; }
+                    if let Some(updated) = receiver.borrow().clone()
+                        && config.same_connection(&updated)
+                    {
+                        config = updated;
+                        continue;
+                    }
                     reconfigure = true;
                     break;
                 }
@@ -480,6 +504,12 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
         reader_task.abort();
         if reconfigure {
             set_status("Reconfiguring MQTT subscription");
+            loop {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_millis(350)) => break,
+                    changed = receiver.changed() => if changed.is_err() { return; },
+                }
+            }
             continue;
         }
         set_status("MQTT connection lost; reconnecting");
