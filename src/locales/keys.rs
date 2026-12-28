@@ -2,6 +2,8 @@
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
     ("Histogram", "histogram"),
+    ("Skip", "skip"),
+    ("Use Hue Bridge", "use-hue-bridge"),
     ("Home Assistant", "home-assistant"),
     ("Enable Home Assistant", "enable-home-assistant"),
     ("Read configured Home Assistant sensor entities through its REST API. Works in desktop and headless modes.", "home-assistant-description"),
