@@ -43,7 +43,7 @@ pub struct FritzInternetBandwidth {
     pub upload_bits_per_second: u64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FritzWanLinkInfo {
     pub access_type: Option<String>,
     pub physical_link_status: Option<String>,
