@@ -760,7 +760,7 @@ impl FritzSettings {
             kasa_enabled: get("KASA_ENABLED").eq_ignore_ascii_case("true"),
             generic_http_devices: {
                 let saved: Vec<GenericHttpDevice> = serde_json::from_str(&get("GENERIC_HTTP_DEVICES")).unwrap_or_default();
-                if !saved.is_empty() { saved } else if get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true") && !get("GENERIC_HTTP_URL").trim().is_empty() {
+                if values.contains_key("GENERIC_HTTP_DEVICES") { saved } else if get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true") && !get("GENERIC_HTTP_URL").trim().is_empty() {
                     vec![GenericHttpDevice {
                         id: "1".into(), enabled: true,
                         name: { let value = get("GENERIC_HTTP_NAME"); if value.trim().is_empty() { "ESP32 sensor".into() } else { value } },
@@ -955,7 +955,7 @@ impl FritzSettings {
         // inventory. Do not resurrect stale entries from the auxiliary JSON
         // cache when KNOWN_DEVICES is empty: an empty config means discovery is
         // required and the UI should offer it immediately.
-        let generic_devices = if settings.generic_http_devices.is_empty() && settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
+        let generic_devices = if !values.contains_key("GENERIC_HTTP_DEVICES") && settings.generic_http_devices.is_empty() && settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
             vec![GenericHttpDevice::from_legacy(&settings)]
         } else {
             settings.generic_http_devices.clone()
@@ -986,7 +986,7 @@ impl FritzSettings {
         settings.ains.retain(|ain| {
             !crate::device::is_generic_http(ain)
                 || active_generic_ids.contains(&canonical_device_key(ain))
-                || (settings.generic_http_devices.is_empty() && settings.generic_http_enabled
+                || (!values.contains_key("GENERIC_HTTP_DEVICES") && settings.generic_http_devices.is_empty() && settings.generic_http_enabled
                     && canonical_device_key(ain) == canonical_device_key(crate::generic_http::DEVICE_ID_KEY))
         });
         if crate::home_assistant::configured(&settings) {
