@@ -86,8 +86,9 @@ pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, Stri
     if token.is_empty() {
         return Err("Enter a Home Assistant long-lived access token".into());
     }
-    let authorization = HeaderValue::from_str(&format!("Bearer {token}"))
+    let mut authorization = HeaderValue::from_str(&format!("Bearer {token}"))
         .map_err(|_| "Home Assistant access token contains invalid header characters")?;
+    authorization.set_sensitive(true);
 
     let client = Client::builder()
         .timeout(Duration::from_secs(10))
