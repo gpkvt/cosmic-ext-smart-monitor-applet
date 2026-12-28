@@ -43,3 +43,15 @@ python3 -m venv ~/.local/share/cosmic-smartenergy-monitor/kasa-venv
 In **Settings → Connection**, enable Kasa. Select **Settings → Devices → Discover** and choose the devices to monitor. For headless operation, enable Kasa in the usual headless configuration command. The integration uses unauthenticated local access; account credentials are neither required nor stored. Devices whose firmware requires authenticated local access may not be compatible. Run discovery again if device IP addresses change.
 
 Kasa uses the existing device refresh interval and energy ledger. On the first successful poll, and once per day thereafter, supported meters are queried for their native daily energy history for the last seven days; manual refresh forces another backfill. Today's accumulated energy is refreshed with each reading. Failed history requests are retried periodically without querying history on every poll. The Prometheus source label is `kasa`. Individual outlets are used instead of the power strip's aggregate to avoid double counting. No additional Rust dependencies or cloud polling are required.
+
+## Generic HTTP(S) JSON devices
+
+A generic read-only HTTP integration can poll one sensor or meter that exposes JSON, including ESP32-based devices. Configure it under **Settings → Connection → Generic HTTP(S) JSON device**:
+
+1. Enable the integration and enter a device name and HTTP(S) endpoint URL.
+2. Enter a JSON Pointer path for each measurement the endpoint provides. For example, if the response is `{"sensor":{"watts":42.5,"temp":21.8,"rh":48}}`, use `/sensor/watts`, `/sensor/temp` and `/sensor/rh` for power, temperature and humidity.
+3. Leave unsupported fields empty. The device appears in the normal Devices list; select it there to include its readings.
+
+Supported mappings are power in W, temperature in °C, relative humidity in %, CO₂ in ppm, pressure in hPa, noise in dB and illuminance in lx. A mapped power value participates in the normal live power and energy calculations; environmental values appear with the other sensor readings. The integration uses the normal device refresh interval and works in desktop and headless modes.
+
+Requests are GET-only, use normal TLS certificate validation, time out after 10 seconds and reject responses larger than 256 KiB. Authentication headers and write operations are not supported. Prefer a trusted local network and a read-only endpoint. Only one generic endpoint/device can be configured at a time.
