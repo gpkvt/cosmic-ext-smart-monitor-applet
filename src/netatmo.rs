@@ -12,7 +12,7 @@ const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_READING_AGE_SECONDS: i64 = 30 * 60;
 pub const LOW_BATTERY_PERCENT: f64 = 10.0;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NetatmoSensor {
     pub id: String,
     pub name: String,
