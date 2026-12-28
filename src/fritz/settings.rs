@@ -829,7 +829,7 @@ impl FritzSettings {
             }
             // Select the device only on first registration. Later loads must
             // respect an explicit visibility/selection choice made by the user.
-            if !already_known {
+            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
                 settings.ains.push(id.to_owned());
             }
         } else {
