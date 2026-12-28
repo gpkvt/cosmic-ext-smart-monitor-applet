@@ -751,7 +751,7 @@ impl AppModel {
             || (self.refresh_started_at.is_some() && !self.startup_pending) {
             return Task::none();
         }
-        let visible = |key: &str| !self.settings.hidden_menu_elements.iter().any(|hidden| hidden == key);
+        let visible = |key: &str| self.settings.dashboard_rows.iter().flatten().any(|item| item == key);
         // The toolbar's daily summary is available even when energy sections
         // are hidden. Keep its shared daily values current while the popup is open.
         let summary = !self.settings.ains.is_empty();
@@ -1220,7 +1220,7 @@ impl cosmic::Application for AppModel {
             && self.daily_graph.is_none()
             && self.error.is_none()
             && !self.settings.collapsed_menu_sections.contains("summary")
-            && !self.settings.hidden_menu_elements.iter().any(|item| item == "summary")
+            && self.settings.dashboard_rows.iter().flatten().any(|item| item == "summary")
             && self.live.flow.is_some_and(|flow| flow.solar_to_home_w > 0 || flow.grid_import_w > 0
                 || flow.grid_export_w > 0);
         let mut subscriptions = vec![clock];
