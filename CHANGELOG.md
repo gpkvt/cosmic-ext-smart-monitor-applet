@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated the English and German compatibility pages to include Home Assistant, MQTT and multiple generic HTTP(S) JSON devices, with their supported measurements, connection types and headless availability.
+
 - Refreshed the English and German project homepages with a modern responsive layout and clearer feature and integration highlights.
 - Updated the handbook theme with improved typography, navigation, responsive feature panels and a clearer visual hierarchy.
 
