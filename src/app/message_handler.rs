@@ -518,6 +518,7 @@ impl AppModel {
                     return self.blink_refresh_task(false);
                 }
                 if !self.netatmo_loading
+                    && self.settings.netatmo_enabled
                     && self.netatmo_next_refresh_at.is_some_and(|at| now >= at)
                     && crate::monitoring::netatmo_configured(&self.settings)
                 {
@@ -1634,7 +1635,7 @@ impl AppModel {
             Message::FritzEnabledChanged(enabled) => { self.settings.fritz_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
             Message::TasmotaEnabledChanged(enabled) => { self.settings.tasmota_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
             Message::HueEnabledChanged(enabled) => { self.settings.hue_enabled = enabled; self.hue_loading = false; self.hue_lights.clear(); self.hue_sensors.clear(); self.hue_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
-            Message::NetatmoEnabledChanged(enabled) => { self.settings.netatmo_enabled = enabled; self.netatmo_loading = false; self.netatmo_sensors.clear(); self.netatmo_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
+            Message::NetatmoEnabledChanged(enabled) => { self.settings.netatmo_enabled = enabled; self.netatmo_generation = self.netatmo_generation.wrapping_add(1); self.netatmo_loading = false; self.netatmo_sensors.clear(); self.netatmo_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
             Message::GenericHttpSourceEnabledChanged(enabled) => { self.settings.generic_http_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
             Message::UrlChanged(value) => {
                 self.settings.url = value;
@@ -1768,7 +1769,7 @@ impl AppModel {
                 );
             }
             Message::NetatmoLoaded(generation, result) => {
-                if generation != self.netatmo_generation {
+                if generation != self.netatmo_generation || !self.settings.netatmo_enabled {
                     return Task::none();
                 }
                 self.netatmo_loading = false;
@@ -2038,7 +2039,7 @@ impl AppModel {
                 self.persist_settings();
             }
             Message::PairHueBridge => {
-                if self.hue_pairing {
+                if !self.settings.hue_enabled || self.hue_pairing {
                     return Task::none();
                 }
                 if self.settings.hue_bridge_ip.trim().is_empty() {
@@ -2098,7 +2099,7 @@ impl AppModel {
                 }
             }
             Message::RefreshHueLights => {
-                if self.hue_loading || self.hue_next_refresh_at.is_some_and(|at| at > Instant::now()) {
+                if !self.settings.hue_enabled || self.hue_loading || self.hue_next_refresh_at.is_some_and(|at| at > Instant::now()) {
                     return Task::none();
                 }
                 if self.settings.hue_bridge_ip.trim().is_empty()
@@ -2119,6 +2120,7 @@ impl AppModel {
                 );
             }
             Message::HueSnapshotLoaded(result) => {
+                if !self.settings.hue_enabled { self.hue_loading = false; return Task::none(); }
                 crate::diagnostics::debug(format!(
                     "Hue device refresh returned ({})",
                     if result.is_ok() { "success" } else { "error" }
