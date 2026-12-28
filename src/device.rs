@@ -9,6 +9,7 @@ pub(crate) enum Provider {
     Netatmo,
     Blink,
     GenericHttp,
+    HomeAssistant,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -65,13 +66,14 @@ pub(crate) fn is_tasmota(value: &str) -> bool {
 pub(crate) fn is_fritz(value: &str) -> bool { DeviceId::parse(value).provider == Provider::Fritz }
 pub(crate) fn is_kasa(value: &str) -> bool { DeviceId::parse(value).provider == Provider::Kasa }
 pub(crate) fn is_generic_http(value: &str) -> bool { DeviceId::parse(value).provider == Provider::GenericHttp }
+pub(crate) fn is_home_assistant(value: &str) -> bool { DeviceId::parse(value).provider == Provider::HomeAssistant }
 pub(crate) fn power_provider_name(value: &str) -> &'static str {
     match DeviceId::parse(value).provider {
-        Provider::Tasmota => "Tasmota", Provider::Kasa => "Kasa", Provider::GenericHttp => "HTTP", _ => "FRITZ!Box",
+        Provider::Tasmota => "Tasmota", Provider::Kasa => "Kasa", Provider::GenericHttp => "HTTP", Provider::HomeAssistant => "Home Assistant", _ => "FRITZ!Box",
     }
 }
 pub(crate) fn power_provider_label(value: &str) -> &'static str {
     match DeviceId::parse(value).provider {
-        Provider::Tasmota => "Tasmota device", Provider::Kasa => "Kasa device", Provider::GenericHttp => "HTTP device", _ => "FRITZ!Box device",
+        Provider::Tasmota => "Tasmota device", Provider::Kasa => "Kasa device", Provider::GenericHttp => "HTTP device", Provider::HomeAssistant => "Home Assistant entity", _ => "FRITZ!Box device",
     }
 }
