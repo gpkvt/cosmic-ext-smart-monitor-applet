@@ -388,7 +388,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let value = low + (high - low) * f64::from(i) / 4.0;
-        ticks = ticks.push(widget::text::caption(format!("{value:.1}")));
+        ticks = ticks.push(widget::text::caption(if high - low < 1.0 { format!("{value:.2}") } else { format!("{value:.1}") }));
     }
     let image = widget::Canvas::new(Plot { data: data.clone(), config: config.clone(), language: language.to_owned(),
         unit: unit.to_owned(), bounds: (low, high), cache: canvas::Cache::new() }).width(Length::Fill).height(height);
