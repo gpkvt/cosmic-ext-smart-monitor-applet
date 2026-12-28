@@ -142,7 +142,7 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
     let height = if large { 280 } else { 92 };
     let (min, max) = history.samples.iter().flatten().map(|v| temperature_in_unit(*v, unit))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), v| (min.min(v), max.max(v)));
-    let (minimum, maximum) = super::graph_scale::bounds(min, max, false, 0.1);
+    let (minimum, maximum) = if min.is_finite() { super::graph_scale::bounds(min, max, false, 0.1) } else { (0.0, 4.0) };
     let mut ticks = widget::Column::new().width(Length::Fixed(38.0)).height(height);
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
