@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Standardize popup dashboard content insets and theme-based spacing through a shared widget helper; align the financial summary with its neighboring summary content.
+
 - Replace the fixed popup section order and visibility toggles with a configurable dashboard. Add, remove and reorder dashboard items across user-defined rows; combine live power and bandwidth cards side by side while keeping wide sections full width. Migrate existing popup layouts automatically.
 
 - Fix financial graph values being treated as on/off states or percentages; show configured currency with two decimal places and use a currency-scaled axis for grid costs, solar savings and surplus value.

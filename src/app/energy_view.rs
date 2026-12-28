@@ -1,5 +1,5 @@
 use super::{Message, keep_value_unit_together};
-use super::widgets::{graph_section_heading, device_detail_grid};
+use super::widgets::{graph_section_heading, device_detail_grid, popup_section_content};
 use super::cache::{DailyEnergy, MenuEnergyCache};
 use crate::energy::{EnergyFlow, LivePower, energy_input_output_ratio_percent, has_input_device, input_display_power_w};
 use crate::fritz::FritzSettings;
@@ -48,9 +48,10 @@ pub(super) fn financial_period_summary(
         ("THIS YEAR", today.with_ordinal(1).unwrap_or(today)),
     ];
     let money = |wh: Option<f64>| wh.map(|value| format!("≈{}{:.2}", currency, value / 1000.0 * price)).unwrap_or_else(|| "—".into());
-    let mut rows = widget::Column::new().spacing(4).width(Length::Fill);
+    let spacing = cosmic::theme::spacing();
+    let mut rows = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
     rows = rows.push(widget::text::caption(crate::i18n::tr(language, "FINANCIAL SUMMARY")))
-        .push(widget::Row::new().spacing(8).width(Length::Fill)
+        .push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill)
             .push(widget::Space::new().width(Length::FillPortion(1)))
             .push(widget::text::caption(crate::i18n::tr(language, "GRID COST")).width(Length::FillPortion(1)).align_x(Alignment::End))
             .push(widget::text::caption(crate::i18n::tr(language, "SOLAR SAVINGS")).width(Length::FillPortion(1)).align_x(Alignment::End))
@@ -68,13 +69,13 @@ pub(super) fn financial_period_summary(
         };
         let saved = money(self_consumed);
         let wasted = money(sum(surplus));
-        rows = rows.push(widget::Row::new().spacing(8).width(Length::Fill)
+        rows = rows.push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill)
             .push(widget::text::caption(crate::i18n::tr(language, label)).width(Length::FillPortion(1)))
             .push(widget::text::body(cost).width(Length::FillPortion(1)).align_x(Alignment::End))
             .push(widget::text::body(saved).width(Length::FillPortion(1)).align_x(Alignment::End))
             .push(widget::text::body(wasted).width(Length::FillPortion(1)).align_x(Alignment::End)));
     }
-    rows.into()
+    popup_section_content(rows)
 }
 
 /// Device-provided daily energy replaces notebook-derived estimates per
@@ -565,12 +566,11 @@ pub(super) struct LivePowerSummaryData {
 pub(super) fn live_power_summary(language: &str, data: LivePowerSummaryData) -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
     let mut content = widget::Column::new()
-        .spacing(8)
-        .width(cosmic::iced::Length::Fill)
-        .padding([spacing.space_xs, spacing.space_s]);
+        .spacing(spacing.space_xs)
+        .width(cosmic::iced::Length::Fill);
     let mut data = data;
     if let Some(flow) = data.energy_flow.take() { content = content.push(flow); }
-    content.push(menu_power_flow_summary(language, &data)).into()
+    popup_section_content(content.push(menu_power_flow_summary(language, &data)))
 }
 
 pub(super) fn total_power_overview(
