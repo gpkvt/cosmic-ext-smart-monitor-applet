@@ -566,12 +566,11 @@ pub(super) struct LivePowerSummaryData {
 pub(super) fn live_power_summary(language: &str, data: LivePowerSummaryData) -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
     let mut content = widget::Column::new()
-        .spacing(8)
-        .width(cosmic::iced::Length::Fill)
-        .padding([spacing.space_xs, spacing.space_s]);
+        .spacing(spacing.space_xs)
+        .width(cosmic::iced::Length::Fill);
     let mut data = data;
     if let Some(flow) = data.energy_flow.take() { content = content.push(flow); }
-    content.push(menu_power_flow_summary(language, &data)).into()
+    popup_section_content(content.push(menu_power_flow_summary(language, &data)))
 }
 
 pub(super) fn total_power_overview(
