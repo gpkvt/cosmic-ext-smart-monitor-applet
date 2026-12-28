@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Turn section-specific default graph configurations into selectable templates when adding graphs, including combined measurement and device/room ranking presets. Keep new graphs editable after choosing a template.
+
 - Add configurable financial graph measurements for grid costs, estimated solar savings and solar-surplus value, plus daily, month-to-date and year-to-date summaries. Retain up to 365 days of energy-flow history for period calculations.
 
 - Add configurable electricity price and currency settings with daily grid-import cost estimates.

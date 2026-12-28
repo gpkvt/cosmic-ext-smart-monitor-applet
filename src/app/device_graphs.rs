@@ -12,11 +12,12 @@ pub(super) struct Editor {
     pub(super) index: Option<usize>,
     pub(super) new_graph: bool,
     config: DeviceGraph,
+    templates: Vec<(String, DeviceGraph)>,
 }
 
 #[derive(Debug, Clone)]
 pub enum Edit {
-    Primary(Metric), Value(Metric, bool), Kind(Kind), Stacked(bool), Range(bool), RankingLimit(String),
+    Primary(Metric), Value(Metric, bool), Kind(Kind), Stacked(bool), Range(bool), RankingLimit(String), Template(DeviceGraph),
 }
 
 impl Editor {
@@ -26,6 +27,7 @@ impl Editor {
 
     pub(super) fn apply(&mut self, edit: Edit) {
         match edit {
+            Edit::Template(config) => self.config = config,
             Edit::Primary(metric) => {
                 if self.config.metrics.first() != Some(&metric) {
                     self.config.metrics = vec![metric];
@@ -510,6 +512,58 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
     notes.into()
 }
 
+fn add_graph_template(
+    templates: &mut Vec<(String, DeviceGraph)>,
+    available: &[Metric],
+    selected: &[Metric],
+    kind: Kind,
+    language: &str,
+) {
+    if selected.len() < 2 || !selected.iter().all(|metric| available.contains(metric) && metric.compatible(selected[0])) {
+        return;
+    }
+    let mut config = DeviceGraph::new(selected[0]);
+    config.metrics = selected.to_vec();
+    config.kind = kind;
+    config.normalize();
+    let label = selected.iter().map(|metric| crate::i18n::tr(language, metric.label()))
+        .collect::<Vec<_>>().join(" / ");
+    if !templates.iter().any(|(_, existing)| existing == &config) {
+        templates.push((label, config));
+    }
+}
+
+fn graph_templates(id: &str, metrics: &[Metric], language: &str) -> Vec<(String, DeviceGraph)> {
+    let mut templates = Vec::new();
+    for &metric in metrics {
+        let mut config = DeviceGraph::new(metric);
+        config.kind = if metric.daily() { Kind::Bar } else { Kind::Line };
+        templates.push((crate::i18n::tr(language, metric.label()).to_owned(), config));
+    }
+
+    if matches!(id, device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) {
+        let ranking = ranking_metrics();
+        for &metric in metrics.iter().filter(|metric| ranking.contains(*metric)) {
+            let mut config = DeviceGraph::new(metric);
+            config.kind = Kind::Ranking;
+            templates.push((format!("{} · {}", crate::i18n::tr(language, metric.label()),
+                crate::i18n::tr(language, Kind::Ranking.label())), config));
+        }
+    }
+
+    match id {
+        device_graph::BANDWIDTH_KEY => add_graph_template(&mut templates, metrics, &[Metric::Download, Metric::Upload], Kind::Area, language),
+        device_graph::WEATHER_KEY => add_graph_template(&mut templates, metrics, &[Metric::Temperature, Metric::FeelsLike], Kind::Line, language),
+        device_graph::DAILY_KEY => add_graph_template(&mut templates, metrics, &[Metric::SolarEnergy, Metric::HomeEnergy], Kind::Bar, language),
+        _ if device_graph::power_section(id) => {
+            add_graph_template(&mut templates, metrics, &[Metric::HomePower, Metric::SolarPower], Kind::Line, language);
+            add_graph_template(&mut templates, metrics, &[Metric::SelfConsumedPower, Metric::GridImportPower], Kind::Area, language);
+        }
+        _ => {}
+    }
+    templates
+}
+
 fn title(config: &DeviceGraph, language: &str) -> String {
     config.metrics.iter().map(|metric| crate::i18n::tr(language, metric.label())).collect::<Vec<_>>().join(" / ")
 }
@@ -748,9 +802,12 @@ impl AppModel {
 
     pub(super) fn open_device_graph(&mut self, raw_id: &str, index: Option<usize>) {
         let id = device_graph::graph_key(raw_id);
+        let templates = if index.is_none() {
+            graph_templates(&id, &self.graph_metrics(&id), &self.settings.language)
+        } else { Vec::new() };
         let config = if let Some(index) = index {
             self.settings.device_graphs.get(&id).and_then(|graphs| graphs.get(index)).cloned()
-        } else { self.graph_metrics(&id).first().copied().map(DeviceGraph::new) };
+        } else { templates.first().map(|(_, config)| config.clone()) };
         if let Some(config) = config {
             self.daily_graph = None;
             if id == device_graph::DAILY_KEY {
@@ -765,7 +822,7 @@ impl AppModel {
             } else {
                 self.settings.expanded_devices.insert(id.clone());
             }
-            self.device_graph_editor = Some(Editor { id, index, new_graph: index.is_none(), config });
+            self.device_graph_editor = Some(Editor { id, index, new_graph: index.is_none(), config, templates });
             self.scroll_to_new_graph = false;
             if index.is_none() { self.save_device_graph(); }
         }
@@ -878,8 +935,18 @@ impl AppModel {
         if matches!(editor.id.as_str(), device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) { kinds.extend([Kind::Ranking, Kind::RankingPie, Kind::RankingDonut]); }
         let kind_labels = kinds.iter().map(|kind| tr(if *kind == Kind::Ranking && editor.id == device_graph::ROOMS_KEY { "Room ranking" } else { kind.label() }).to_owned()).collect::<Vec<_>>();
         let kind = kinds.iter().position(|&kind| kind == config.kind);
-        let mut controls = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill)
-            .push(widget::text::caption(tr("Graph value")))
+        let mut controls = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
+        if editor.new_graph && !editor.templates.is_empty() {
+            let template_labels = editor.templates.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>();
+            let selected_template = editor.templates.iter().position(|(_, template)| template == config);
+            let templates = editor.templates.clone();
+            controls = controls
+                .push(widget::text::caption(tr("Graph template")))
+                .push(widget::dropdown::dropdown(template_labels, selected_template, move |i| {
+                    Message::EditDeviceGraph(Edit::Template(templates[i].1.clone()))
+                }));
+        }
+        controls = controls.push(widget::text::caption(tr("Graph value")))
             .push(widget::dropdown::dropdown(labels, selected, { let metrics = metrics.clone(); move |i| Message::EditDeviceGraph(Edit::Primary(metrics[i])) }))
             .push(widget::text::caption(tr("Graph type")))
             .push(widget::dropdown::dropdown(kind_labels, kind, move |i| Message::EditDeviceGraph(Edit::Kind(kinds[i]))));
