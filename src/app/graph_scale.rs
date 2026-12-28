@@ -1,6 +1,6 @@
 //! Shared numeric scaling for graph axes.
 
-/// Returns readable axis bounds with four evenly spaced grid intervals.
+/// Fits the data closely while leaving a small amount of room around the plotted values.
 pub(super) fn bounds(min: f64, max: f64, include_zero: bool, minimum_step: f64) -> (f64, f64) {
     if !min.is_finite() || !max.is_finite() {
         return (0.0, 1.0);
