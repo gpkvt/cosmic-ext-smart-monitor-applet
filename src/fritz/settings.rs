@@ -653,7 +653,10 @@ impl FritzSettings {
             tasmota_password: get("TASMOTA_PASSWORD"),
             kasa_enabled: get("KASA_ENABLED").eq_ignore_ascii_case("true"),
             generic_http_enabled: get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true"),
-            generic_http_name: get("GENERIC_HTTP_NAME"),
+            generic_http_name: {
+                let name = get("GENERIC_HTTP_NAME");
+                if name.trim().is_empty() { "ESP32 sensor".into() } else { name }
+            },
             generic_http_url: get("GENERIC_HTTP_URL"),
             generic_http_power_path: get("GENERIC_HTTP_POWER_PATH"),
             generic_http_temperature_path: get("GENERIC_HTTP_TEMPERATURE_PATH"),
@@ -810,6 +813,7 @@ impl FritzSettings {
         // inventory. Do not resurrect stale entries from the auxiliary JSON
         // cache when KNOWN_DEVICES is empty: an empty config means discovery is
         // required and the UI should offer it immediately.
+        settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
         if settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
             let id = crate::generic_http::DEVICE_ID_KEY;
             let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device" } else { settings.generic_http_name.trim() };
