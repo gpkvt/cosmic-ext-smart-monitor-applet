@@ -628,6 +628,55 @@ impl AppModel {
                 };
                 content = content.push(widget::text::caption(detail));
             }
+            content = content.push(widget::settings::section().title(tr("Home Assistant"))
+                .add(widget::settings::item::builder(tr("Enable Home Assistant"))
+                    .description(tr("Read configured Home Assistant sensor entities through its REST API. Works in desktop and headless modes."))
+                    .toggler(self.settings.home_assistant_enabled, Message::HomeAssistantEnabledChanged))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Home Assistant URL")))
+                    .push(widget::text_input("http://homeassistant.local:8123", &self.settings.home_assistant_url).on_input(Message::HomeAssistantUrlChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Long-lived access token")))
+                    .push(widget::secure_input(tr("Access token"), &self.settings.home_assistant_token, None, true).on_input(Message::HomeAssistantTokenChanged)))
+                .add(widget::text::caption(tr("Create a long-lived access token in your Home Assistant profile. Only the read-only GET /api/states endpoint is used; the token is saved in the owner-only settings file.")))
+                .add(widget::text::caption(tr("Enter entity IDs from Home Assistant. Values are converted from their unit_of_measurement where supported; leave unused fields empty.")))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Power entity (W / kW)")))
+                    .push(widget::text_input("sensor.house_power", &self.settings.home_assistant_power_entity).on_input(|value| Message::HomeAssistantEntityChanged("power", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Temperature entity")))
+                    .push(widget::text_input("sensor.living_room_temperature", &self.settings.home_assistant_temperature_entity).on_input(|value| Message::HomeAssistantEntityChanged("temperature", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Humidity entity")))
+                    .push(widget::text_input("sensor.living_room_humidity", &self.settings.home_assistant_humidity_entity).on_input(|value| Message::HomeAssistantEntityChanged("humidity", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("CO₂ entity")))
+                    .push(widget::text_input("sensor.living_room_co2", &self.settings.home_assistant_co2_entity).on_input(|value| Message::HomeAssistantEntityChanged("co2", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Pressure entity")))
+                    .push(widget::text_input("sensor.outdoor_pressure", &self.settings.home_assistant_pressure_entity).on_input(|value| Message::HomeAssistantEntityChanged("pressure", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Noise entity")))
+                    .push(widget::text_input("sensor.noise_level", &self.settings.home_assistant_noise_entity).on_input(|value| Message::HomeAssistantEntityChanged("noise", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Illuminance entity")))
+                    .push(widget::text_input("sensor.illuminance", &self.settings.home_assistant_illuminance_entity).on_input(|value| Message::HomeAssistantEntityChanged("illuminance", value))))
+                .add(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant)));
+            if let Some(result) = &self.home_assistant_test {
+                let detail = match result {
+                    Ok(reading) => {
+                        let mut values = Vec::new();
+                        if reading.has_power_meter { values.push(format!("{} W", reading.power_w)); }
+                        if reading.temperature_c.is_finite() { values.push(format!("{:.1} °C", reading.temperature_c)); }
+                        for (value, unit) in [(reading.humidity_percent, "%"), (reading.co2_ppm, "ppm"), (reading.pressure_hpa, "hPa"), (reading.noise_db, "dB"), (reading.illuminance_lux, "lx")] {
+                            if let Some(value) = value { values.push(format!("{value:.1} {unit}")); }
+                        }
+                        format!("{} · {}: {}", reading.name, tr("Mapping test succeeded"), values.join(" · "))
+                    }
+                    Err(error) => format!("{}: {error}", tr("Mapping test failed")),
+                };
+                content = content.push(widget::text::caption(detail));
+            }
             content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
