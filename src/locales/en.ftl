@@ -716,3 +716,18 @@ blink-device-type = Blink
 searching-selected-device-type = Searching for selected device type…
 
 blink-experimental = Blink (experimental)
+
+generic-http-json-device = Generic HTTP(S) JSON device
+enable-generic-http-device = Enable generic HTTP device
+generic-http-device-description = Read one local sensor or meter from an HTTP(S) JSON endpoint. The device is added to the normal device list when enabled.
+generic-http-device-name = Device name
+generic-http-endpoint-url = JSON endpoint URL
+generic-http-json-mapping-help = Map JSON fields to applet measurements using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty. Values are interpreted in the units shown.
+generic-http-power = Power (W)
+generic-http-temperature = Temperature (°C)
+generic-http-humidity = Humidity (%)
+generic-http-co2 = CO₂ (ppm)
+generic-http-pressure = Pressure (hPa)
+generic-http-noise = Noise (dB)
+generic-http-illuminance = Illuminance (lx)
+generic-http-security-note = HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally.
