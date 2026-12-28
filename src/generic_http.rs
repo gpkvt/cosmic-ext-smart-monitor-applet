@@ -84,4 +84,3 @@ pub(crate) async fn fetch_device(device: &crate::fritz::GenericHttpDevice) -> Re
     })
 }
 
-pub(crate) const DEVICE_ID_KEY: &str = "GENERIC:HTTP";
