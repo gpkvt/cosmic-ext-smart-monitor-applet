@@ -8,6 +8,7 @@
 | **Philips Hue Bridge** | Light switching; motion detection switching; compatible sensor temperature, illuminance and motion | Local CLIP v2 API |
 | **Blink** | Last-reported camera/doorbell temperature, battery and motion-detection configuration where available; no video or switching | Unofficial Blink cloud HTTPS API, OAuth/2FA |
 | **Netatmo Weather Stations** | Read-only station/module readings and sensor readings; no power data | Netatmo cloud HTTPS API, OAuth `read_station` |
+| **Generic HTTP(S) JSON** | User-mapped power and environmental measurements from one JSON endpoint | Configured HTTP(S) GET endpoint |
 | **OpenWeatherMap** | Conditions, outdoor pollutant concentrations and 1–5 air pollution index, plus forecast | Internet API key |
 
 Actual measurements depend on each device and its firmware/API. Hue scenes, dimming, rooms and groups are not implemented. The Netatmo integration is limited to Weather Stations and their supported modules, not thermostats, cameras or other Netatmo product families.
