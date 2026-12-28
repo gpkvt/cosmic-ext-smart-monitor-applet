@@ -795,3 +795,5 @@ home-assistant-fetch-entity-help = Entity-Liste abrufen, um Sensor-IDs aus Home 
 home-assistant-entities-fetched = Home-Assistant-Sensor-Entities abgerufen
 home-assistant-entity-fetch-failed = Abruf der Home-Assistant-Entities fehlgeschlagen
 not-set = Nicht festgelegt
+
+histogram = Histogramm
