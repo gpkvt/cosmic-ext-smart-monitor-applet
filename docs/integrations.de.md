@@ -11,6 +11,7 @@
 | **Generisches HTTP(S)-JSON** | Frei zugeordnete Leistungs- und Umgebungswerte eines JSON-Endpunkts | Konfigurierter HTTP(S)-GET-Endpunkt |
 | **OpenWeatherMap** | Wetterbedingungen, Außenluft-Schadstoffwerte und Luftqualitätsindex von 1–5 sowie Vorhersage | Internet-API-Schlüssel |
 | **Home Assistant** | Schreibgeschützte Leistungs- und Umgebungssensoren, Zuordnung über Entity-IDs | Home-Assistant-REST-API, langlebiger Zugriffstoken |
+| **MQTT** | Aktuelle Leistungs- und Umgebungsmesswerte aus numerischen MQTT-Topics | MQTT-Broker-URL; optionaler Benutzername und Passwort; exaktes Topic je Messgröße |
 
 Die tatsächlichen Messwerte hängen von Gerät, Firmware und API ab. Hue-Szenen, Dimmen, Räume und Gruppen werden nicht implementiert. Netatmo unterstützt Wetterstationen und deren Module, nicht Thermostate, Kameras oder andere Netatmo-Produktfamilien.
 
@@ -66,3 +67,14 @@ Optional können Entities für Leistung, Temperatur, Luftfeuchtigkeit, CO₂, Lu
 Home Assistant wird ausschließlich lesend verwendet: Das Applet ruft keine Service- oder Steuerungsendpunkte auf. Die Zustandsliste wird einmal pro normaler Geräteaktualisierung abgerufen, mit 10 Sekunden Zeitlimit und einer Antwortbegrenzung von 4 MiB. TLS-Zertifikate werden regulär geprüft und Weiterleitungen deaktiviert, damit der Bearer-Token nicht weitergegeben wird. Verwenden Sie HTTPS in nicht vertrauenswürdigen Netzwerken. Der langlebige Token wird in der nur für den Besitzer lesbaren Einstellungsdatei gespeichert.
 
 Für eine Headless-Installation konfigurieren Sie Home Assistant mit `cosmic-smartenergy-monitor --headless --setup`; der Assistent fragt URL, Token und Entity-IDs ab, ohne den Token im Terminal anzuzeigen. Dieselbe gespeicherte Konfiguration wird von `cosmic-smartenergy-monitor --headless` verwendet, ein Desktop ist nicht erforderlich. Aktivieren Sie im Headless-Assistenten auch den Prometheus-Exporter, um die zwischengespeicherten Home-Assistant-Messwerte bereitzustellen.
+
+## MQTT
+
+Die MQTT-Integration hält ein dauerhaftes, schreibgeschütztes Abonnement zu einem Broker aufrecht. Konfigurieren Sie es unter **Einstellungen → Verbindung → MQTT-Sensorintegration** oder über die reine Terminal-Konfiguration für Headless-Systeme. Verwenden Sie `mqtt://broker:1883` für unverschlüsseltes TCP oder `mqtts://broker:8883` für TLS mit Zertifikatsprüfung. Broker-Zugangsdaten werden in der nur für den Besitzer lesbaren Einstellungsdatei gespeichert. Verwenden Sie `mqtts://`, sobald Zugangsdaten oder Messwerte ein nicht vertrauenswürdiges Netzwerk durchqueren. Bei einfachem `mqtt://` werden Zugangsdaten und Payloads nicht verschlüsselt.
+
+Tragen Sie für jede gewünschte Messgröße ein exaktes Topic ein: Leistung (W), Temperatur (°C), Luftfeuchtigkeit (%), CO₂ (ppm), Druck (hPa), Geräuschpegel (dB) und Beleuchtungsstärke (lx). Jede Nachrichten-Payload muss ein einfacher numerischer Wert in der angegebenen Einheit sein. Nicht verwendete Topic-Felder bleiben leer. Wildcard-Topicfilter und JSON-Payloads werden nicht unterstützt. MQTT-Nachrichten mit Retain-Flag werden empfohlen, damit der letzte Messwert direkt nach dem Abonnement übermittelt wird.
+
+Die Integration erstellt ein aggregiertes Gerät **MQTT sensors**. Eingehende Nachrichten aktualisieren die zwischengespeicherten Messwerte unmittelbar; Werte, die älter als fünf Minuten sind, gelten als nicht verfügbar. Die dauerhafte Verbindung stellt sich automatisch wieder her und verwendet dieselben Geräte-, Energie- und Prometheus-Datenpfade wie das Desktop-Applet. Der Headless-Prozess veröffentlicht eingehende MQTT-Aktualisierungen ebenfalls direkt an Prometheus, ohne auf das nächste Polling-Intervall zu warten.
+
+Für den Headless-Betrieb starten Sie `cosmic-smartenergy-monitor --headless --setup` und aktivieren MQTT während der Abfrage. Geben Sie Broker-URL, optionale Zugangsdaten und Topic-Zuordnungen ein. Starten Sie den Dienst anschließend mit `cosmic-smartenergy-monitor --headless`; eine grafische Sitzung ist nicht erforderlich.
+
