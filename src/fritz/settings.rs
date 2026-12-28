@@ -3,6 +3,54 @@ use super::{FritzDevice, canonical_device_key, normalize_ain_for_selection};
 use crate::device::DeviceId;
 use std::{collections::{HashMap, HashSet}, env, fs, io::Write};
 
+/// One independently configured read-only HTTP(S) JSON sensor.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GenericHttpDevice {
+    pub id: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub power_path: String,
+    #[serde(default)]
+    pub temperature_path: String,
+    #[serde(default)]
+    pub humidity_path: String,
+    #[serde(default)]
+    pub co2_path: String,
+    #[serde(default)]
+    pub pressure_path: String,
+    #[serde(default)]
+    pub noise_path: String,
+    #[serde(default)]
+    pub illuminance_path: String,
+}
+
+fn default_true() -> bool { true }
+
+impl GenericHttpDevice {
+    pub(crate) fn device_id(&self) -> String {
+        format!("GENERIC:HTTP:{}", self.id.chars().filter(char::is_ascii_alphanumeric).collect::<String>())
+    }
+
+    pub(crate) fn from_legacy(settings: &FritzSettings) -> Self {
+        Self {
+            id: "1".into(), enabled: settings.generic_http_enabled,
+            name: settings.generic_http_name.clone(), url: settings.generic_http_url.clone(),
+            power_path: settings.generic_http_power_path.clone(),
+            temperature_path: settings.generic_http_temperature_path.clone(),
+            humidity_path: settings.generic_http_humidity_path.clone(),
+            co2_path: settings.generic_http_co2_path.clone(),
+            pressure_path: settings.generic_http_pressure_path.clone(),
+            noise_path: settings.generic_http_noise_path.clone(),
+            illuminance_path: settings.generic_http_illuminance_path.clone(),
+        }
+    }
+}
+
 /// Stable persisted identifiers for the energy displays within a popup section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -68,6 +116,7 @@ pub struct FritzSettings {
     pub tasmota_username: String,
     pub tasmota_password: String,
     pub kasa_enabled: bool,
+    pub generic_http_devices: Vec<GenericHttpDevice>,
     pub generic_http_enabled: bool,
     pub generic_http_name: String,
     pub generic_http_url: String,
@@ -196,6 +245,7 @@ impl Default for FritzSettings {
             tasmota_username: String::new(),
             tasmota_password: String::new(),
             kasa_enabled: false,
+            generic_http_devices: Vec::new(),
             generic_http_enabled: false,
             generic_http_name: "ESP32 sensor".into(),
             generic_http_url: String::new(),
@@ -708,6 +758,19 @@ impl FritzSettings {
             tasmota_username: get("TASMOTA_USERNAME"),
             tasmota_password: get("TASMOTA_PASSWORD"),
             kasa_enabled: get("KASA_ENABLED").eq_ignore_ascii_case("true"),
+            generic_http_devices: {
+                let saved: Vec<GenericHttpDevice> = serde_json::from_str(&get("GENERIC_HTTP_DEVICES")).unwrap_or_default();
+                if !saved.is_empty() { saved } else if get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true") && !get("GENERIC_HTTP_URL").trim().is_empty() {
+                    vec![GenericHttpDevice {
+                        id: "1".into(), enabled: true,
+                        name: { let value = get("GENERIC_HTTP_NAME"); if value.trim().is_empty() { "ESP32 sensor".into() } else { value } },
+                        url: get("GENERIC_HTTP_URL"), power_path: get("GENERIC_HTTP_POWER_PATH"),
+                        temperature_path: get("GENERIC_HTTP_TEMPERATURE_PATH"), humidity_path: get("GENERIC_HTTP_HUMIDITY_PATH"),
+                        co2_path: get("GENERIC_HTTP_CO2_PATH"), pressure_path: get("GENERIC_HTTP_PRESSURE_PATH"),
+                        noise_path: get("GENERIC_HTTP_NOISE_PATH"), illuminance_path: get("GENERIC_HTTP_ILLUMINANCE_PATH"),
+                    }]
+                } else { Vec::new() }
+            },
             generic_http_enabled: get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true"),
             generic_http_name: {
                 let name = get("GENERIC_HTTP_NAME");
@@ -1212,6 +1275,7 @@ impl FritzSettings {
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into());
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
+        contents.push_str(&format!("GENERIC_HTTP_DEVICES={}\\n", serde_json::to_string(&self.generic_http_devices).unwrap_or_default()));
         contents.push_str(&format!("GENERIC_HTTP_ENABLED={}\nGENERIC_HTTP_NAME={}\nGENERIC_HTTP_URL={}\nGENERIC_HTTP_POWER_PATH={}\nGENERIC_HTTP_TEMPERATURE_PATH={}\nGENERIC_HTTP_HUMIDITY_PATH={}\nGENERIC_HTTP_CO2_PATH={}\nGENERIC_HTTP_PRESSURE_PATH={}\nGENERIC_HTTP_NOISE_PATH={}\nGENERIC_HTTP_ILLUMINANCE_PATH={}\n", self.generic_http_enabled, self.generic_http_name, self.generic_http_url, self.generic_http_power_path, self.generic_http_temperature_path, self.generic_http_humidity_path, self.generic_http_co2_path, self.generic_http_pressure_path, self.generic_http_noise_path, self.generic_http_illuminance_path));
         contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_POWER_ENTITY={}\nHOME_ASSISTANT_TEMPERATURE_ENTITY={}\nHOME_ASSISTANT_HUMIDITY_ENTITY={}\nHOME_ASSISTANT_CO2_ENTITY={}\nHOME_ASSISTANT_PRESSURE_ENTITY={}\nHOME_ASSISTANT_NOISE_ENTITY={}\nHOME_ASSISTANT_ILLUMINANCE_ENTITY={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, self.home_assistant_power_entity, self.home_assistant_temperature_entity, self.home_assistant_humidity_entity, self.home_assistant_co2_entity, self.home_assistant_pressure_entity, self.home_assistant_noise_entity, self.home_assistant_illuminance_entity));
         contents.push_str(&format!("MQTT_ENABLED={}\nMQTT_NAME={}\nMQTT_BROKER_URL={}\nMQTT_USERNAME={}\nMQTT_PASSWORD={}\nMQTT_CLIENT_ID={}\nMQTT_POWER_TOPIC={}\nMQTT_TEMPERATURE_TOPIC={}\nMQTT_HUMIDITY_TOPIC={}\nMQTT_CO2_TOPIC={}\nMQTT_PRESSURE_TOPIC={}\nMQTT_NOISE_TOPIC={}\nMQTT_ILLUMINANCE_TOPIC={}\n", self.mqtt_enabled, self.mqtt_name, self.mqtt_broker_url, self.mqtt_username, self.mqtt_password, self.mqtt_client_id, self.mqtt_power_topic, self.mqtt_temperature_topic, self.mqtt_humidity_topic, self.mqtt_co2_topic, self.mqtt_pressure_topic, self.mqtt_noise_topic, self.mqtt_illuminance_topic));
