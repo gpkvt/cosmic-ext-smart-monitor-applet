@@ -26,7 +26,7 @@ pub struct HueLight {
 }
 
 /// Measurements and motion-service state published by Hue sensors.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HueSensor {
     /// Stable physical Hue device resource ID (not a power meter AIN).
     pub id: String,
