@@ -36,19 +36,6 @@ impl GenericHttpDevice {
         format!("GENERIC:HTTP:{}", self.id.chars().filter(char::is_ascii_alphanumeric).collect::<String>())
     }
 
-    pub(crate) fn from_legacy(settings: &FritzSettings) -> Self {
-        Self {
-            id: "1".into(), enabled: settings.generic_http_enabled,
-            name: settings.generic_http_name.clone(), url: settings.generic_http_url.clone(),
-            power_path: settings.generic_http_power_path.clone(),
-            temperature_path: settings.generic_http_temperature_path.clone(),
-            humidity_path: settings.generic_http_humidity_path.clone(),
-            co2_path: settings.generic_http_co2_path.clone(),
-            pressure_path: settings.generic_http_pressure_path.clone(),
-            noise_path: settings.generic_http_noise_path.clone(),
-            illuminance_path: settings.generic_http_illuminance_path.clone(),
-        }
-    }
 }
 
 /// Stable persisted identifiers for the energy displays within a popup section.
@@ -949,7 +936,6 @@ impl FritzSettings {
         settings.ains.retain(|ain| {
             !crate::device::is_generic_http(ain)
                 || active_generic_ids.contains(&canonical_device_key(ain))
-                || false
         });
         if crate::home_assistant::configured(&settings) {
             let id = crate::home_assistant::DEVICE_ID_KEY;
