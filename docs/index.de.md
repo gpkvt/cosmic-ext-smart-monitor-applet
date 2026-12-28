@@ -22,7 +22,7 @@ hide:
 </div>
 </div>
 
-<figure class="app-screenshot hero-preview" markdown>
+<figure class="app-screenshot hero-preview app-screenshot--crop app-screenshot--dashboard" markdown>
 
 [![COSMIC SmartEnergy Monitor mit Wetter, Live-Energiefluss und Dashboard-Diagrammen](assets/screenshots/dashboard-overview.png)](assets/screenshots/dashboard-overview.png)
 
@@ -138,7 +138,7 @@ Gemessene Werte, Schätzungen und nicht verfügbare Daten bleiben unterscheidbar
 
 </div>
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--devices" markdown>
 
 [![COSMIC SmartEnergy Monitor mit Geräte- und Raumübersicht](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 

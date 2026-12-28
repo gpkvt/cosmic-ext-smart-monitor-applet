@@ -22,7 +22,7 @@ Monitor power, solar generation and your smart home from one elegant desktop app
 </div>
 </div>
 
-<figure class="app-screenshot hero-preview" markdown>
+<figure class="app-screenshot hero-preview app-screenshot--crop app-screenshot--dashboard" markdown>
 
 [![COSMIC SmartEnergy Monitor showing weather, live energy flow and dashboard graphs](assets/screenshots/dashboard-overview.png)](assets/screenshots/dashboard-overview.png)
 
@@ -138,7 +138,7 @@ Measured values, estimates and unavailable readings remain distinct. Energy tota
 
 </div>
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--devices" markdown>
 
 [![COSMIC SmartEnergy Monitor device and room overview](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 
