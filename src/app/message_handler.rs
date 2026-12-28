@@ -244,6 +244,17 @@ impl AppModel {
     }
 
     fn handle_message_inner(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
+        if self.remote_client_url.is_some() && matches!(&message,
+            Message::SetDevicePower(..) | Message::SetHueLightPower(..) | Message::LightOff(..)
+            | Message::ApplyLightBrightness | Message::ApplyLightColor | Message::SetGroupLightsPower(..)
+            | Message::CycleGroupLightScene(..) | Message::SetHueMotionEnabled(..)
+            | Message::DiscoverDevices | Message::DiscoverTasmota | Message::DiscoverHueBridges
+            | Message::PairHueBridge | Message::RefreshHueLights | Message::RefreshBlink
+            | Message::RefreshNetatmo | Message::TestGenericHttpDevice(..) | Message::TestHomeAssistant
+            | Message::TestMqttConnection
+        ) {
+            return Task::none();
+        }
         if crate::diagnostics::enabled() {
             APPLET_UPDATE_COUNT.fetch_add(1, Ordering::Relaxed);
         }
