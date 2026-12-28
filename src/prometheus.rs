@@ -162,6 +162,7 @@ pub fn render(data: LiveData<'_>) -> String {
         let source = match crate::device::DeviceId::parse(&device.ain).provider {
             crate::device::Provider::Kasa => "kasa",
             crate::device::Provider::Tasmota => "tasmota",
+            crate::device::Provider::GenericHttp => "http",
             _ => "fritzbox",
         };
         let id = device.ain.as_str();
@@ -195,6 +196,11 @@ pub fn render(data: LiveData<'_>) -> String {
                 .is_finite()
                 .then_some(device.temperature_c),
         );
+        e.optional("fritz_monitor_device_humidity_percent", &labels, device.humidity_percent);
+        e.optional("fritz_monitor_device_co2_ppm", &labels, device.co2_ppm);
+        e.optional("fritz_monitor_device_pressure_hpa", &labels, device.pressure_hpa);
+        e.optional("fritz_monitor_device_noise_db", &labels, device.noise_db);
+        e.optional("fritz_monitor_device_illuminance_lux", &labels, device.illuminance_lux);
         e.optional(
             "fritz_monitor_device_switch_on",
             &labels,
@@ -234,6 +240,7 @@ pub fn render(data: LiveData<'_>) -> String {
         let source = match crate::device::DeviceId::parse(&id).provider {
             crate::device::Provider::Kasa => "kasa",
             crate::device::Provider::Tasmota => "tasmota",
+            crate::device::Provider::GenericHttp => "http",
             _ => "fritzbox",
         };
         let name = data

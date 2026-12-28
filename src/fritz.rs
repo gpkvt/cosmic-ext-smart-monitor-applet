@@ -13,6 +13,11 @@ pub struct FritzReading {
     /// Whether the device actually reports watts; a missing meter is not 0 W.
     pub has_power_meter: bool,
     pub temperature_c: f64,
+    pub humidity_percent: Option<f64>,
+    pub co2_ppm: Option<f64>,
+    pub pressure_hpa: Option<f64>,
+    pub noise_db: Option<f64>,
+    pub illuminance_lux: Option<f64>,
     pub power_state: Option<bool>,
     pub power_controllable: bool,
     pub power_toggle_allowed: bool,
@@ -316,6 +321,11 @@ fn parse_device_reading(device: Node<'_, '_>) -> Result<FritzReading, String> {
         power_w: power_mw.unwrap_or(0) / 1000,
         has_power_meter: power_mw.is_some(),
         temperature_c,
+        humidity_percent: None,
+        co2_ppm: None,
+        pressure_hpa: None,
+        noise_db: None,
+        illuminance_lux: None,
         power_state,
         power_controllable,
         power_toggle_allowed,
@@ -545,11 +555,15 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     let selected_kasa: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_kasa(id)).cloned().collect();
     let selected_tasmota: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_tasmota(id)).cloned().collect();
     let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_fritz(id)).cloned().collect();
+    let selected_generic: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_generic_http(id)).cloned().collect();
     // Preserve the first configured position and existing case-sensitive
     // selection keys while avoiding repeated normalization during polling.
     let mut selected_positions = std::collections::HashMap::new();
     for (position, id) in selected_ains.iter().enumerate() {
         selected_positions.entry(normalize_ain_for_selection(id)).or_insert(position);
+    }
+    if !selected_generic.is_empty() {
+        selected_positions.entry(normalize_ain_for_selection(crate::generic_http::DEVICE_ID_KEY)).or_insert(selected_ains.len());
     }
 
     crate::diagnostics::debug(format!(
@@ -559,7 +573,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     ));
     if !selected_fritz.is_empty() {
         validate_settings(&settings, true)?;
-    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() {
+    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() && selected_generic.is_empty() {
         return Err("Select at least one device to monitor".into());
     }
 
@@ -821,6 +835,11 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
                         power_w: reading.power_w,
                         has_power_meter: true,
                         temperature_c: f64::NAN,
+                        humidity_percent: None,
+                        co2_ppm: None,
+                        pressure_hpa: None,
+                        noise_db: None,
+                        illuminance_lux: None,
                         power_state: reading.power_state,
                         power_controllable: true,
                         power_toggle_allowed: true,
@@ -879,6 +898,18 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
         result.native_history.extend(provider.native_history);
         if provider.tasmota_error.is_some() {
             result.tasmota_error = provider.tasmota_error;
+        }
+    }
+    if !selected_generic.is_empty() && settings.generic_http_enabled {
+        match crate::generic_http::fetch(&settings).await {
+            Ok(reading) => result.readings.push(reading),
+            Err(error) => {
+                crate::diagnostics::warn(format!("Generic HTTP device refresh failed: {error}"));
+                let id = crate::generic_http::DEVICE_ID_KEY.to_owned();
+                let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device".to_owned() } else { settings.generic_http_name.trim().to_owned() };
+                result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
+                result.missing_devices.push((id, name));
+            }
         }
     }
     let fritz_error = result.fritz_error.clone();

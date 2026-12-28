@@ -358,7 +358,7 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                 .push(widget::text::body(format!(
                     "{} · {}",
-                    crate::i18n::tr(&self.settings.language, "FRITZ! / Tasmota / Kasa"),
+                    crate::i18n::tr(&self.settings.language, "FRITZ! / Tasmota / Kasa / HTTP"),
                     format_countdown(u64::from(self.settings.refresh_interval_seconds))
                 )))
                 .push(anchored_settings_slider(self.settings.refresh_interval_seconds as f32, LOCAL_REFRESH_ANCHORS, SliderTarget::DeviceRefresh,
@@ -579,6 +579,55 @@ impl AppModel {
                     .push(widget::text::caption(status)));
             }
             content = content.push(blink);
+            content = content.push(widget::settings::section().title(tr("Generic HTTP(S) JSON device"))
+                .add(widget::settings::item::builder(tr("Enable generic HTTP device"))
+                    .description(tr("Read one local sensor or meter from an HTTP(S) JSON endpoint. The device is added to the normal device list when enabled."))
+                    .toggler(self.settings.generic_http_enabled, Message::GenericHttpEnabledChanged))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Device name")))
+                    .push(widget::text_input("ESP32 sensor", &self.settings.generic_http_name).on_input(Message::GenericHttpNameChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("JSON endpoint URL")))
+                    .push(widget::text_input("http://esp32.local/data", &self.settings.generic_http_url).on_input(Message::GenericHttpUrlChanged)))
+                .add(widget::text::caption(tr("Map JSON fields to applet measurements using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty. Values are interpreted in the units shown.")))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Power (W)")))
+                    .push(widget::text_input("/power", &self.settings.generic_http_power_path).on_input(|value| Message::GenericHttpMappingChanged("power", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Temperature (°C)")))
+                    .push(widget::text_input("/temperature", &self.settings.generic_http_temperature_path).on_input(|value| Message::GenericHttpMappingChanged("temperature", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Humidity (%)")))
+                    .push(widget::text_input("/humidity", &self.settings.generic_http_humidity_path).on_input(|value| Message::GenericHttpMappingChanged("humidity", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("CO₂ (ppm)")))
+                    .push(widget::text_input("/co2", &self.settings.generic_http_co2_path).on_input(|value| Message::GenericHttpMappingChanged("co2", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Pressure (hPa)")))
+                    .push(widget::text_input("/pressure", &self.settings.generic_http_pressure_path).on_input(|value| Message::GenericHttpMappingChanged("pressure", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Noise (dB)")))
+                    .push(widget::text_input("/noise", &self.settings.generic_http_noise_path).on_input(|value| Message::GenericHttpMappingChanged("noise", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Illuminance (lx)")))
+                    .push(widget::text_input("/illuminance", &self.settings.generic_http_illuminance_path).on_input(|value| Message::GenericHttpMappingChanged("illuminance", value))))
+                .add(widget::button::text(tr("Test JSON mapping")).on_press(Message::TestGenericHttp))
+                .add(widget::text::caption(tr("HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally."))));
+            if let Some(result) = &self.generic_http_test {
+                let detail = match result {
+                    Ok(reading) => {
+                        let mut values = Vec::new();
+                        if reading.has_power_meter { values.push(format!("{} W", reading.power_w)); }
+                        if reading.temperature_c.is_finite() { values.push(format!("{:.1} °C", reading.temperature_c)); }
+                        for (value, unit) in [(reading.humidity_percent, "%"), (reading.co2_ppm, "ppm"), (reading.pressure_hpa, "hPa"), (reading.noise_db, "dB"), (reading.illuminance_lux, "lx")] {
+                            if let Some(value) = value { values.push(format!("{value:.1} {unit}")); }
+                        }
+                        format!("{} · {}: {}", reading.name, tr("Mapping test succeeded"), values.join(" · "))
+                    }
+                    Err(error) => format!("{}: {error}", tr("Mapping test failed")),
+                };
+                content = content.push(widget::text::caption(detail));
+            }
             content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
@@ -841,6 +890,7 @@ impl AppModel {
                 let mut ordered_devices: Vec<SettingsDeviceEntry<'_>> = self
                     .settings.known_devices
                     .iter()
+                    .filter(|device| !crate::device::is_generic_http(&device.ain) || self.settings.generic_http_enabled)
                     .map(SettingsDeviceEntry::Metered)
                     .chain(self.hue_lights.iter().map(SettingsDeviceEntry::HueLight))
                     .chain(self.hue_sensors.iter().map(SettingsDeviceEntry::HueSensor))
@@ -1166,8 +1216,9 @@ impl AppModel {
                 tr("Live device data"), Message::ToggleDiagnosticReadings(provider));
             content = content
                 .push(action_button("view-refresh-symbolic", tr("Reload now"), Message::Refresh));
-            for provider in ["FRITZ!Box", "Tasmota", "Kasa"] {
+            for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP"] {
                 if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
+                if provider == "HTTP" && !self.settings.generic_http_enabled { continue; }
                 content = content.push(widget::text::title3(provider));
                 let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
@@ -1175,6 +1226,15 @@ impl AppModel {
                 content = content.push(widget::text::caption(format!("{}: {selected} · {}: {readings} · {}: {missing}", tr("Configured devices"), tr("Available readings"), tr("Missing devices"))));
                 if provider == "FRITZ!Box" {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.fritz_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0 || self.fritzbox_system_info.is_some());
+                    content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                }
+                if provider == "HTTP" && selected > 0 {
+                    let id = crate::fritz::normalize_ain_for_selection(crate::generic_http::DEVICE_ID_KEY);
+                    let (detail, ok) = status(
+                        self.refresh_started_at.is_some(),
+                        self.device_diagnostics.get(&id).map(String::as_str),
+                        readings > 0,
+                    );
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
                 if provider == "Tasmota" {

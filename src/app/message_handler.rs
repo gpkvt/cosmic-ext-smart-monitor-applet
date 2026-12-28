@@ -82,6 +82,36 @@ async fn copy_summary_with_wayland_tools(text: &str) -> bool {
 }
 
 impl AppModel {
+    fn sync_generic_http_device(&mut self) {
+        let id = crate::generic_http::DEVICE_ID_KEY;
+        let configured = self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty();
+        if configured {
+            let name = if self.settings.generic_http_name.trim().is_empty() {
+                "Generic HTTP device"
+            } else {
+                self.settings.generic_http_name.trim()
+            };
+            let capability = Some(!self.settings.generic_http_power_path.trim().is_empty());
+            if let Some(device) = self.settings.known_devices.iter_mut().find(|device| {
+                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
+            }) {
+                device.name = name.to_owned();
+                device.power_meter_capability = capability;
+            } else {
+                self.settings.known_devices.push(FritzDevice {
+                    name: name.to_owned(),
+                    ain: id.to_owned(),
+                    power_meter_capability: capability,
+                });
+            }
+        } else {
+            self.settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
+            self.readings.retain(|reading| !crate::device::is_generic_http(&reading.ain));
+            self.missing_device_ains.retain(|ain| !crate::device::is_generic_http(ain));
+            self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
+        }
+    }
+
     fn finish_daily_summary_copy(&mut self, started: Instant, matches: bool) -> Task<cosmic::Action<Message>> {
         if self.daily_summary_copy != Some((started, None)) {
             return Task::none();
@@ -551,11 +581,19 @@ impl AppModel {
                         self.device_diagnostics = result.device_diagnostics;
                         self.fritz_diagnostic_error = result.fritz_error;
                         self.tasmota_diagnostic_error = result.tasmota_error;
+                        let generic_selected = self.settings.generic_http_enabled
+                            && self.settings.ains.iter().any(|id| crate::device::is_generic_http(id));
+                        let readings: Vec<_> = result.readings.into_iter()
+                            .filter(|reading| !crate::device::is_generic_http(&reading.ain) || generic_selected)
+                            .collect();
+                        let missing_devices: Vec<_> = result.missing_devices.into_iter()
+                            .filter(|(id, _)| !crate::device::is_generic_http(id) || generic_selected)
+                            .collect();
                         let (newly_inactive, recovered) = update_missing_device_state(
                             &mut self.pending_missing_devices,
                             &mut self.missing_device_ains,
-                            &result.missing_devices,
-                            &result.readings,
+                            &missing_devices,
+                            &readings,
                             &self.pending_power_targets,
                             Instant::now(),
                         );
@@ -567,7 +605,6 @@ impl AppModel {
                         }
                         self.internet_bandwidth = result.internet_bandwidth;
                         self.fritzbox_system_info = result.system_info;
-                        let readings = result.readings;
                         let mut capabilities_changed = false;
                         for reading in &readings {
                             if reading.has_power_meter {
@@ -595,10 +632,10 @@ impl AppModel {
                             self.readings.clear();
                             // Individual reachability failures belong to the
                             // inactive list rather than a global connection error.
-                            self.error = if self.missing_device_ains.is_empty() {
-                                self.tasmota_diagnostic_error.clone().or_else(|| Some("No selected devices returned usable readings".into()))
-                            } else {
+                            self.error = if self.settings.ains.is_empty() || !self.missing_device_ains.is_empty() {
                                 None
+                            } else {
+                                self.tasmota_diagnostic_error.clone().or_else(|| Some("No selected devices returned usable readings".into()))
                             };
                             record_diagnostic_event(
                                 &mut self.diagnostic_events,
@@ -606,7 +643,7 @@ impl AppModel {
                             );
                         } else {
                             let observed_at = chrono::Local::now();
-                            if result.missing_devices.is_empty() && self.tasmota_diagnostic_error.is_none() {
+                            if missing_devices.is_empty() && self.tasmota_diagnostic_error.is_none() {
                                 self.energy_ledger.recover_flow_history(&readings, &router_history, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             }
                             self.energy_ledger.observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
@@ -642,7 +679,7 @@ impl AppModel {
                                 format!(
                                     "FRITZ!Box refresh succeeded: {} reading(s) loaded; {} configured device(s) unavailable.",
                                     self.readings.len(),
-                                    result.missing_devices.len()
+                                    missing_devices.len()
                                 ),
                             );
                         }
@@ -2163,6 +2200,65 @@ impl AppModel {
             Message::KasaEnabledChanged(value) => {
                 self.settings.kasa_enabled = value;
                 self.persist_settings();
+            }
+            Message::GenericHttpEnabledChanged(value) => {
+                self.settings.generic_http_enabled = value;
+                self.generic_http_test = None;
+                self.sync_generic_http_device();
+                if value && !self.settings.generic_http_url.trim().is_empty()
+                    && !self.settings.ains.iter().any(|ain| crate::device::is_generic_http(ain))
+                {
+                    self.settings.ains.push(crate::generic_http::DEVICE_ID_KEY.to_owned());
+                }
+                self.schedule_settings_save();
+                if value && !self.settings.generic_http_url.trim().is_empty() {
+                    self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                }
+            }
+            Message::GenericHttpNameChanged(value) => {
+                self.settings.generic_http_name = value;
+                self.generic_http_test = None;
+                self.sync_generic_http_device();
+                self.schedule_settings_save();
+            }
+            Message::GenericHttpUrlChanged(value) => {
+                self.settings.generic_http_url = value;
+                self.generic_http_test = None;
+                self.sync_generic_http_device();
+                if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty()
+                    && !self.settings.ains.iter().any(|ain| crate::device::is_generic_http(ain))
+                {
+                    self.settings.ains.push(crate::generic_http::DEVICE_ID_KEY.to_owned());
+                }
+                self.schedule_settings_save();
+                if self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty() {
+                    self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                }
+            }
+            Message::GenericHttpMappingChanged(field, value) => {
+                match field {
+                    "power" => self.settings.generic_http_power_path = value,
+                    "temperature" => self.settings.generic_http_temperature_path = value,
+                    "humidity" => self.settings.generic_http_humidity_path = value,
+                    "co2" => self.settings.generic_http_co2_path = value,
+                    "pressure" => self.settings.generic_http_pressure_path = value,
+                    "noise" => self.settings.generic_http_noise_path = value,
+                    "illuminance" => self.settings.generic_http_illuminance_path = value,
+                    _ => return Task::none(),
+                }
+                self.generic_http_test = None;
+                self.sync_generic_http_device();
+                self.schedule_settings_save();
+            }
+            Message::TestGenericHttp => {
+                self.generic_http_test = None;
+                let settings = self.settings.clone();
+                return Task::perform(async move { crate::generic_http::fetch(&settings).await }, |result| {
+                    cosmic::Action::App(Message::GenericHttpTested(result))
+                });
+            }
+            Message::GenericHttpTested(result) => {
+                self.generic_http_test = Some(result);
             }
             Message::TasmotaSubnetScanChanged(value) => {
                 self.settings.tasmota_subnet_scan = value;

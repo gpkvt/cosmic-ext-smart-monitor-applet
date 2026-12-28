@@ -717,3 +717,23 @@ blink-device-type = Blink
 searching-selected-device-type = Suche nach dem ausgewählten Gerätetyp…
 
 blink-experimental = Blink (experimentell)
+
+generic-http-json-device = Generisches HTTP(S)-JSON-Gerät
+enable-generic-http-device = Generisches HTTP-Gerät aktivieren
+generic-http-device-description = Einen lokalen Sensor oder Zähler über einen HTTP(S)-JSON-Endpunkt auslesen. Das Gerät wird bei Aktivierung zur normalen Geräteliste hinzugefügt.
+generic-http-device-name = Gerätename
+generic-http-endpoint-url = JSON-Endpunkt-URL
+generic-http-json-mapping-help = JSON-Felder über JSON-Pointer-Pfade (RFC 6901) den Messwerten der App zuordnen, zum Beispiel /sensor/temperature. Nicht verwendete Felder leer lassen. Die Werte müssen den angezeigten Einheiten entsprechen.
+generic-http-power = Leistung (W)
+generic-http-temperature = Temperatur (°C)
+generic-http-humidity = Luftfeuchtigkeit (%)
+generic-http-co2 = CO₂ (ppm)
+generic-http-pressure = Luftdruck (hPa)
+generic-http-noise = Geräuschpegel (dB)
+generic-http-illuminance = Beleuchtungsstärke (lx)
+generic-http-security-note = HTTP-Anfragen sind schreibgeschützt, haben ein Zeitlimit von 10 Sekunden und Antworten sind auf 256 KiB begrenzt. TLS-Zertifikate werden normal geprüft.
+
+fritz-tasmota-kasa-http-refresh = FRITZ! / Tasmota / Kasa / HTTP
+generic-http-test-mapping = JSON-Zuordnung testen
+generic-http-test-success = Zuordnung erfolgreich getestet
+generic-http-test-failed = Test der Zuordnung fehlgeschlagen

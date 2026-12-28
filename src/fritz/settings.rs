@@ -68,6 +68,16 @@ pub struct FritzSettings {
     pub tasmota_username: String,
     pub tasmota_password: String,
     pub kasa_enabled: bool,
+    pub generic_http_enabled: bool,
+    pub generic_http_name: String,
+    pub generic_http_url: String,
+    pub generic_http_power_path: String,
+    pub generic_http_temperature_path: String,
+    pub generic_http_humidity_path: String,
+    pub generic_http_co2_path: String,
+    pub generic_http_pressure_path: String,
+    pub generic_http_noise_path: String,
+    pub generic_http_illuminance_path: String,
     pub hue_bridge_ip: String,
     pub hue_application_key: String,
     pub blink_enabled: bool,
@@ -163,6 +173,16 @@ impl Default for FritzSettings {
             tasmota_username: String::new(),
             tasmota_password: String::new(),
             kasa_enabled: false,
+            generic_http_enabled: false,
+            generic_http_name: "ESP32 sensor".into(),
+            generic_http_url: String::new(),
+            generic_http_power_path: String::new(),
+            generic_http_temperature_path: String::new(),
+            generic_http_humidity_path: String::new(),
+            generic_http_co2_path: String::new(),
+            generic_http_pressure_path: String::new(),
+            generic_http_noise_path: String::new(),
+            generic_http_illuminance_path: String::new(),
             hue_bridge_ip: String::new(),
             hue_application_key: String::new(),
             blink_enabled: false,
@@ -624,7 +644,7 @@ impl FritzSettings {
             );
         }
         let get = |key: &str| values.get(key).cloned().unwrap_or_default();
-        let settings = Self {
+        let mut settings = Self {
             language: crate::i18n::language_setting(&get("LANGUAGE")).to_owned(),
             url: get("FRITZ_URL"),
             username: get("USERNAME"),
@@ -632,6 +652,19 @@ impl FritzSettings {
             tasmota_username: get("TASMOTA_USERNAME"),
             tasmota_password: get("TASMOTA_PASSWORD"),
             kasa_enabled: get("KASA_ENABLED").eq_ignore_ascii_case("true"),
+            generic_http_enabled: get("GENERIC_HTTP_ENABLED").eq_ignore_ascii_case("true"),
+            generic_http_name: {
+                let name = get("GENERIC_HTTP_NAME");
+                if name.trim().is_empty() { "ESP32 sensor".into() } else { name }
+            },
+            generic_http_url: get("GENERIC_HTTP_URL"),
+            generic_http_power_path: get("GENERIC_HTTP_POWER_PATH"),
+            generic_http_temperature_path: get("GENERIC_HTTP_TEMPERATURE_PATH"),
+            generic_http_humidity_path: get("GENERIC_HTTP_HUMIDITY_PATH"),
+            generic_http_co2_path: get("GENERIC_HTTP_CO2_PATH"),
+            generic_http_pressure_path: get("GENERIC_HTTP_PRESSURE_PATH"),
+            generic_http_noise_path: get("GENERIC_HTTP_NOISE_PATH"),
+            generic_http_illuminance_path: get("GENERIC_HTTP_ILLUMINANCE_PATH"),
             hue_bridge_ip: get("HUE_BRIDGE_IP"),
             hue_application_key: get("HUE_APPLICATION_KEY"),
             blink_enabled: get("BLINK_ENABLED").eq_ignore_ascii_case("true"),
@@ -780,6 +813,28 @@ impl FritzSettings {
         // inventory. Do not resurrect stale entries from the auxiliary JSON
         // cache when KNOWN_DEVICES is empty: an empty config means discovery is
         // required and the UI should offer it immediately.
+        if settings.generic_http_enabled && !settings.generic_http_url.trim().is_empty() {
+            let id = crate::generic_http::DEVICE_ID_KEY;
+            let name = if settings.generic_http_name.trim().is_empty() { "Generic HTTP device" } else { settings.generic_http_name.trim() };
+            let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
+            if let Some(device) = settings.known_devices.iter_mut().find(|device| canonical_device_key(&device.ain) == canonical_device_key(id)) {
+                device.name = name.to_owned();
+                device.power_meter_capability = Some(!settings.generic_http_power_path.trim().is_empty());
+            } else {
+                settings.known_devices.push(FritzDevice {
+                    name: name.to_owned(),
+                    ain: id.to_owned(),
+                    power_meter_capability: Some(!settings.generic_http_power_path.trim().is_empty()),
+                });
+            }
+            // Select the device only on first registration. Later loads must
+            // respect an explicit visibility/selection choice made by the user.
+            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
+                settings.ains.push(id.to_owned());
+            }
+        } else {
+            settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
+        }
         Ok(settings)
     }
 
@@ -796,6 +851,15 @@ impl FritzSettings {
             &self.netatmo_client_secret,
             &self.netatmo_refresh_token,
             &self.ca_cert_path,
+            &self.generic_http_name,
+            &self.generic_http_url,
+            &self.generic_http_power_path,
+            &self.generic_http_temperature_path,
+            &self.generic_http_humidity_path,
+            &self.generic_http_co2_path,
+            &self.generic_http_pressure_path,
+            &self.generic_http_noise_path,
+            &self.generic_http_illuminance_path,
             &self.openweathermap_api_key,
             &self.weather_location,
             &self.weather_temperature_ain,
@@ -1009,6 +1073,7 @@ impl FritzSettings {
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into());
         contents.push_str(&format!("PROMETHEUS_BIND_ADDRESS={bind_address}\n"));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
+        contents.push_str(&format!("GENERIC_HTTP_ENABLED={}\nGENERIC_HTTP_NAME={}\nGENERIC_HTTP_URL={}\nGENERIC_HTTP_POWER_PATH={}\nGENERIC_HTTP_TEMPERATURE_PATH={}\nGENERIC_HTTP_HUMIDITY_PATH={}\nGENERIC_HTTP_CO2_PATH={}\nGENERIC_HTTP_PRESSURE_PATH={}\nGENERIC_HTTP_NOISE_PATH={}\nGENERIC_HTTP_ILLUMINANCE_PATH={}\n", self.generic_http_enabled, self.generic_http_name, self.generic_http_url, self.generic_http_power_path, self.generic_http_temperature_path, self.generic_http_humidity_path, self.generic_http_co2_path, self.generic_http_pressure_path, self.generic_http_noise_path, self.generic_http_illuminance_path));
         contents.push_str(&format!("BLINK_ENABLED={}\nBLINK_REFRESH_INTERVAL_MINUTES={}\nBLINK_HIDDEN_DEVICES={}\n", self.blink_enabled, self.blink_refresh_interval_minutes.clamp(5, 1440), self.hidden_blink_devices.join(",")));
         // Keep rotating Netatmo OAuth refresh tokens in the same owner-only
         // atomic settings file as the existing Hue and router credentials.
