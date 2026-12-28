@@ -723,7 +723,7 @@ impl AppModel {
                 .add(widget::text::caption(tr("MQTT uses a persistent read-only subscription. mqtts:// verifies broker certificates; mqtt:// sends credentials without transport encryption."))));
             if let Some(result) = &self.mqtt_test {
                 let detail = match result {
-                    Ok(message) => message.clone(),
+                    Ok(host) => format!("{}: {host}", tr("Connected to MQTT broker")),
                     Err(error) => format!("{}: {error}", tr("MQTT connection test failed")),
                 };
                 content = content.push(widget::text::caption(detail));
