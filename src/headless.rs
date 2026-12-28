@@ -402,7 +402,7 @@ pub fn run(listen_override: Option<&str>) -> Result<(), String> {
         .map_err(|error| format!("Cannot start asynchronous monitor runtime: {error}"))?;
     runtime.block_on(async {
         crate::mqtt::configure(&settings);
-        if crate::mqtt::configured(&settings) {
+        if crate::mqtt::selected(&settings) {
             tokio::spawn(poll_mqtt(state.clone(), settings.clone(), address.clone()));
         }
         if !settings.ains.is_empty() {
