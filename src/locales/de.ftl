@@ -734,3 +734,6 @@ generic-http-illuminance = Beleuchtungsstärke (lx)
 generic-http-security-note = HTTP-Anfragen sind schreibgeschützt, haben ein Zeitlimit von 10 Sekunden und Antworten sind auf 256 KiB begrenzt. TLS-Zertifikate werden normal geprüft.
 
 fritz-tasmota-kasa-http-refresh = FRITZ! / Tasmota / Kasa / HTTP
+generic-http-test-mapping = JSON-Zuordnung testen
+generic-http-test-success = Zuordnung erfolgreich getestet
+generic-http-test-failed = Test der Zuordnung fehlgeschlagen
