@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a configurable read-only HTTP(S) JSON device integration with JSON Pointer mappings for power, temperature, humidity, CO₂, pressure, noise and illuminance. Generic readings feed the shared device, energy, environmental and Prometheus data paths.
+
 ## v0.34.5
 
 - Added daily energy breakdowns by room and group.
