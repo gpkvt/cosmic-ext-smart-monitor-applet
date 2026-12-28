@@ -52,6 +52,7 @@ pub fn parse_command_line(args: &[String]) -> Result<Command, String> {
             || parsed.password().is_some()
             || parsed.query().is_some()
             || parsed.fragment().is_some()
+            || parsed.path() != "/"
         {
             return Err("Invalid client URL; use an HTTP(S) base URL without credentials, query or fragment".into());
         }
