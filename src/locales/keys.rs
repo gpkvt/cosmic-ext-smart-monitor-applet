@@ -664,4 +664,5 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Test MQTT connection", "mqtt-test-connection"),
     ("MQTT uses a persistent read-only subscription. mqtts:// verifies broker certificates; mqtt:// sends credentials without transport encryption.", "mqtt-security-help"),
     ("MQTT connection test failed", "mqtt-test-failed"),
+    ("Auto (unique per process)", "mqtt-auto-client-id"),
 ];
