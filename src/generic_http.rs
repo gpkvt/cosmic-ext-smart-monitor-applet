@@ -1,5 +1,5 @@
 //! Read-only HTTP(S) JSON integration for generic local sensors and meters.
-use crate::fritz::{FritzReading, FritzSettings};
+use crate::fritz::FritzReading;
 use reqwest::{Client, Response, Url};
 use serde_json::Value;
 use std::time::Duration;
@@ -32,11 +32,6 @@ fn number(value: &Value, pointer: &str) -> Option<f64> {
 
 fn bounded(value: Option<f64>, min: f64, max: f64) -> Option<f64> {
     value.filter(|value| (*value >= min) && (*value <= max))
-}
-
-/// Fetch and map one JSON document to the applet's common device measurement.
-pub(crate) async fn fetch(settings: &FritzSettings) -> Result<FritzReading, String> {
-    fetch_device(&crate::fritz::GenericHttpDevice::from_legacy(settings)).await
 }
 
 pub(crate) async fn fetch_device(device: &crate::fritz::GenericHttpDevice) -> Result<FritzReading, String> {
