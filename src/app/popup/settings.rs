@@ -329,7 +329,7 @@ impl AppModel {
                 ("Display & updates", vec![("Panel", "panel"), ("Automatic refresh", "refresh"), ("Notifications", "notifications")]),
                 ("Data sources", vec![("Connection", "connection"), ("Devices", "device"), ("Device relationships", "relationships"), ("Weather", "weather")]),
                 ("Financial", vec![("Energy costs", "energy-costs")]),
-                ("Layout", vec![("Menu order", "menu-order"), ("Groups / Rooms", "temperatures")]),
+                ("Layout", vec![("Dashboard layout", "menu-order"), ("Groups / Rooms", "temperatures")]),
                 ("Support", vec![("Diagnostics", "diagnostics")]),
             ] {
                 let mut category = widget::settings::section()
@@ -1026,7 +1026,7 @@ impl AppModel {
                 }
 
                 let available: Vec<&'static str> = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied()
-                    .filter(|id| !self.settings.dashboard_rows.iter().flatten().any(|existing| existing == id))
+                    .filter(|id| !self.settings.dashboard_rows.iter().flatten().any(|existing| existing.as_str() == *id))
                     .collect();
                 if !available.is_empty() {
                     let options = available.iter().map(|id| crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device)).to_owned()).collect();
