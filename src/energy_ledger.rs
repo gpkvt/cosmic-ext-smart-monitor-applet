@@ -558,7 +558,7 @@ impl EnergyLedger {
     }
 
     pub(crate) fn flow(&self, today: NaiveDate, surplus: bool, parents: &BTreeMap<String, String>) -> BTreeMap<NaiveDate, f64> {
-        (0..7).filter_map(|offset| {
+        (0..SOLAR_HEATMAP_DAYS).filter_map(|offset| {
             let date = today - chrono::Duration::days(offset);
             let flow = self.flows.get(&date.to_string())?;
             if !flow.flow_valid || flow.parents != *parents { return None; }
@@ -588,6 +588,6 @@ impl EnergyLedger {
             records.retain(|date, _| date >= cutoff && date <= &last);
             !records.is_empty()
         });
-        self.flows.retain(|date, _| date >= &first && date <= &last);
+        self.flows.retain(|date, _| date >= &solar_first && date <= &last);
     }
 }

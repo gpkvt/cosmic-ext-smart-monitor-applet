@@ -1,6 +1,6 @@
 use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
 use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, action_button};
-use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, parse_energy_price, LivePowerSummaryData, live_power_summary, total_power_overview};
+use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, financial_period_summary, parse_energy_price, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
 use super::super::device_list::{device_order_position, is_device_expanded, compare_optional_device_values, hue_device_id, hue_device_list_key, hue_device_is_visible, sorted_device_readings};
 use crate::energy::{energy_for_calendar_days, has_input_device};
@@ -362,6 +362,18 @@ impl AppModel {
                 let grid_import_wh = grid_import.as_ref().map(|values| [0, 1, 2].map(|offset| {
                     values.get(&(today - chrono::Duration::days(offset))).copied()
                 }));
+                let mut solar_history = cache.older_solar.read("all").unwrap_or_default();
+                for (date, input, _) in &days {
+                    if let Some(input) = input { solar_history.insert(*date, *input); }
+                }
+                let financial_summary = financial_period_summary(
+                    &self.settings.language,
+                    parse_energy_price(&self.settings.energy_price_per_kwh),
+                    &self.settings.energy_currency,
+                    &imports,
+                    &surplus,
+                    &solar_history,
+                );
                 let summary_card = live_power_summary(
                     &self.settings.language,
                     LivePowerSummaryData {
@@ -383,7 +395,7 @@ impl AppModel {
                 );
 
                 let mut summary = widget::Column::new().width(cosmic::iced::Length::Fill);
-                summary = summary.push(summary_card);
+                summary = summary.push(summary_card).push(financial_summary);
                 if let Some(graphs) = self.device_graph_previews(crate::device_graph::CURRENT_POWER_KEY) {
                     summary = summary.push(graphs);
                 }

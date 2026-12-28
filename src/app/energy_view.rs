@@ -7,6 +7,7 @@ use cosmic::iced::{Alignment, Color, Length, Point, Rectangle, mouse};
 use cosmic::widget::{self, canvas};
 use std::collections::HashSet;
 use std::collections::BTreeMap;
+use chrono::Datelike;
 
 pub(super) fn parse_energy_price(value: &str) -> Option<f64> {
     let normalized = value.trim().replace(',', ".");
@@ -29,6 +30,51 @@ pub(super) fn grid_import_summary(language: &str, values: &BTreeMap<chrono::Naiv
             .push(aligned_daily_power_metric(language, "Y'DAY GRID IMPORT", display(today - chrono::Duration::days(1)), Alignment::Center))
             .push(aligned_daily_power_metric(language, "DAY BEFORE Y'DAY GRID IMPORT", display(today - chrono::Duration::days(2)), Alignment::End)))
         .into()
+}
+
+pub(super) fn financial_period_summary(
+    language: &str,
+    price: Option<f64>,
+    currency: &str,
+    imports: &BTreeMap<chrono::NaiveDate, f64>,
+    surplus: &BTreeMap<chrono::NaiveDate, f64>,
+    solar: &BTreeMap<chrono::NaiveDate, f64>,
+) -> cosmic::Element<'static, Message> {
+    let Some(price) = price else { return widget::Space::new().into(); };
+    let today = chrono::Local::now().date_naive();
+    let periods = [
+        ("TODAY", today),
+        ("THIS MONTH", today.with_day(1).unwrap_or(today)),
+        ("THIS YEAR", today.with_ordinal(1).unwrap_or(today)),
+    ];
+    let money = |wh: Option<f64>| wh.map(|value| format!("≈{}{:.2}", currency, value / 1000.0 * price)).unwrap_or_else(|| "—".into());
+    let mut rows = widget::Column::new().spacing(4).width(Length::Fill);
+    rows = rows.push(widget::text::caption(crate::i18n::tr(language, "FINANCIAL SUMMARY")))
+        .push(widget::Row::new().spacing(8).width(Length::Fill)
+            .push(widget::Space::new().width(Length::FillPortion(1)))
+            .push(widget::text::caption(crate::i18n::tr(language, "GRID COST")).width(Length::FillPortion(1)).align_x(Alignment::End))
+            .push(widget::text::caption(crate::i18n::tr(language, "SOLAR SAVINGS")).width(Length::FillPortion(1)).align_x(Alignment::End))
+            .push(widget::text::caption(crate::i18n::tr(language, "SURPLUS VALUE")).width(Length::FillPortion(1)).align_x(Alignment::End)));
+    for (label, first) in periods {
+        let dates = (0..=today.signed_duration_since(first).num_days()).map(|offset| first + chrono::Duration::days(offset)).collect::<Vec<_>>();
+        let sum = |values: &BTreeMap<chrono::NaiveDate, f64>| {
+            let known: Vec<_> = dates.iter().filter_map(|date| values.get(date).copied()).collect();
+            (!known.is_empty()).then(|| known.into_iter().sum::<f64>())
+        };
+        let cost = money(sum(imports));
+        let self_consumed = {
+            let known: Vec<_> = dates.iter().filter_map(|date| Some((*solar.get(date)?, *surplus.get(date)?))).collect();
+            (!known.is_empty()).then(|| known.into_iter().map(|(generation, exported)| (generation - exported).max(0.0)).sum::<f64>())
+        };
+        let saved = money(self_consumed);
+        let wasted = money(sum(surplus));
+        rows = rows.push(widget::Row::new().spacing(8).width(Length::Fill)
+            .push(widget::text::caption(crate::i18n::tr(language, label)).width(Length::FillPortion(1)))
+            .push(widget::text::body(cost).width(Length::FillPortion(1)).align_x(Alignment::End))
+            .push(widget::text::body(saved).width(Length::FillPortion(1)).align_x(Alignment::End))
+            .push(widget::text::body(wasted).width(Length::FillPortion(1)).align_x(Alignment::End)));
+    }
+    rows.into()
 }
 
 /// Device-provided daily energy replaces notebook-derived estimates per

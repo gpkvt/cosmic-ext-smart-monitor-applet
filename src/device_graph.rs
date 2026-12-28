@@ -8,7 +8,7 @@ pub enum Metric {
     Power, PositivePower, NegativePower, Energy, Temperature, Humidity, Co2,
     Pressure, Noise, Rain, Wind, Illuminance, Battery, BatteryVoltage,
     On, Motion, MotionEnabled, Online, BatteryLow,
-    SolarEnergy, HomeEnergy, GridEnergy, SolarShare, SelfConsumption, Independence,
+    SolarEnergy, HomeEnergy, GridEnergy, SolarShare, SelfConsumption, Independence, GridCost, SolarSavings, SurplusValue,
     HomePower, SolarPower, GridImportPower, GridExportPower, SelfConsumedPower,
 }
 
@@ -31,6 +31,9 @@ impl Metric {
             Self::SolarEnergy => "SOLAR INPUT", Self::HomeEnergy => "ENERGY USE",
             Self::GridEnergy => "GRID IMPORT", Self::SolarShare => "Solar share (in + out)",
             Self::SelfConsumption => "SELF-CONSUMPTION", Self::Independence => "ENERGY INDEPENDENCE",
+            Self::GridCost => "GRID COST",
+            Self::SolarSavings => "SOLAR SAVINGS",
+            Self::SurplusValue => "SURPLUS VALUE",
             Self::HomePower => "Household consumption", Self::SolarPower => "Solar power",
             Self::GridImportPower => "Grid import", Self::GridExportPower => "Grid export",
             Self::SelfConsumedPower => "Self-consumed",
@@ -48,6 +51,7 @@ impl Metric {
                 | Self::SolarPower | Self::GridImportPower | Self::GridExportPower | Self::SelfConsumedPower => "W",
             Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy => "Wh", Self::Temperature => "°C",
             Self::SolarShare | Self::SelfConsumption | Self::Independence => "%",
+            Self::GridCost | Self::SolarSavings | Self::SurplusValue => "",
             Self::Humidity | Self::Battery => "%", Self::Co2 => "ppm",
             Self::Pressure => "hPa", Self::Noise => "dB", Self::Rain => "mm",
             Self::Wind => "km/h", Self::Illuminance => "lx", Self::BatteryVoltage => "V",
@@ -56,7 +60,7 @@ impl Metric {
     }
 
     pub fn daily(self) -> bool {
-        matches!(self, Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy | Self::SolarShare | Self::SelfConsumption | Self::Independence)
+        matches!(self, Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy | Self::SolarShare | Self::SelfConsumption | Self::Independence | Self::GridCost | Self::SolarSavings | Self::SurplusValue)
     }
 
     pub fn compatible(self, other: Self) -> bool {

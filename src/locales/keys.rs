@@ -701,4 +701,12 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Set a flat price per kWh to estimate the cost of imported grid energy. Leave the price empty to disable calculations.", "set-a-flat-price-per-kwh-to-estimate-the-cost-of-imported-grid-energy"),
     ("Costs use measured grid import only; taxes, fixed fees and export compensation are not included.", "costs-use-measured-grid-import-only-taxes-fixed-fees-and-export-compensation-are-not-included"),
     ("GRID COST", "grid-cost"),
+    ("SOLAR SAVINGS", "solar-savings"),
+    ("SURPLUS VALUE", "surplus-value"),
+    ("FINANCIAL SUMMARY", "financial-summary"),
+    ("THIS MONTH", "this-month"),
+    ("THIS YEAR", "this-year"),
+    ("Estimated electricity cost of recorded grid imports at the configured flat price per kWh.", "estimated-grid-cost"),
+    ("Estimated value of solar energy consumed at home, using the configured grid electricity price as an avoided-cost estimate.", "estimated-solar-savings"),
+    ("Estimated value of solar surplus not consumed at home. This is not necessarily lost revenue: surplus may be exported, curtailed or compensated.", "estimated-surplus-value"),
 ];
