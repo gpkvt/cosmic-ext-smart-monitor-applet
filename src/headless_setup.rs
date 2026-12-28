@@ -471,7 +471,6 @@ pub fn run() -> Result<(), String> {
     if settings.ains.is_empty()
         && settings.hue_bridge_ip.is_empty()
         && settings.netatmo_client_id.is_empty()
-        && !crate::home_assistant::configured(&settings)
         && !settings.blink_enabled
         && !settings.weather_enabled
     {
