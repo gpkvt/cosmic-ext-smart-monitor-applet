@@ -8,7 +8,7 @@
 | **Philips Hue Bridge** | Lampensteuerung; kompatible Sensorwerte zu Temperatur, Helligkeit und Bewegung | Lokale CLIP-v2-API |
 | **Blink** | Zuletzt gemeldete Kamera-/Türklingeltemperatur, Batterie und Bewegungserkennungskonfiguration sofern verfügbar; kein Video oder Schalten | Inoffizielle Blink-Cloud-HTTPS-API, OAuth/2FA |
 | **Netatmo Wetterstationen** | Nur Lesezugriff auf Stations-, Modul- und Sensorwerte; keine Stromdaten | Netatmo-Cloud-HTTPS-API, OAuth `read_station` |
-| **Generisches HTTP(S)-JSON** | Frei zugeordnete Leistungs- und Umgebungswerte eines JSON-Endpunkts | Konfigurierter HTTP(S)-GET-Endpunkt |
+| **Generisches HTTP(S)-JSON** | Frei zugeordnete Leistungs- und Umgebungswerte beliebig vieler JSON-Endpunkte | Konfigurierte HTTP(S)-GET-Endpunkte |
 | **OpenWeatherMap** | Wetterbedingungen, Außenluft-Schadstoffwerte und Luftqualitätsindex von 1–5 sowie Vorhersage | Internet-API-Schlüssel |
 | **Home Assistant** | Schreibgeschützte Leistungs- und Umgebungssensoren, Zuordnung über Entity-IDs | Home-Assistant-REST-API, langlebiger Zugriffstoken |
 | **MQTT** | Aktuelle Leistungs- und Umgebungsmesswerte aus numerischen MQTT-Topics | MQTT-Broker-URL; optionaler Benutzername und Passwort; exaktes Topic je Messgröße |
@@ -48,15 +48,14 @@ Kasa verwendet das vorhandene Geräte-Aktualisierungsintervall und Energie-Ledge
 
 ## Generische HTTP(S)-JSON-Geräte
 
-Die generische schreibgeschützte HTTP-Integration fragt einen Sensor oder Zähler ab, der JSON bereitstellt, beispielsweise ein ESP32-Gerät. Die Einrichtung erfolgt unter **Einstellungen → Verbindung → Generisches HTTP(S)-JSON-Gerät**:
+Die generische schreibgeschützte HTTP-Integration kann mehrere Sensoren oder Zähler abfragen, die JSON bereitstellen, beispielsweise ESP32-Geräte. Wählen Sie unter **Einstellungen → Verbindung → Generisches HTTP(S)-JSON-Gerät** für jeden Endpunkt **HTTP-Gerät hinzufügen**.
 
-1. Integration aktivieren und Gerätenamen sowie HTTP(S)-Endpunkt-URL eingeben.
-2. Für jeden bereitgestellten Messwert einen JSON-Pointer-Pfad eintragen. Bei einer Antwort wie `{"sensor":{"watts":42.5,"temp":21.8,"rh":48}}` lauten die Pfade für Leistung, Temperatur und Luftfeuchtigkeit `/sensor/watts`, `/sensor/temp` und `/sensor/rh`.
-3. Nicht unterstützte Felder leer lassen. Mit **JSON-Zuordnung testen** den Endpunkt abrufen und die zugeordneten Werte als Vorschau prüfen. Das Gerät erscheint in der normalen Geräteliste und kann dort zur Überwachung ausgewählt werden.
+Konfigurieren Sie für jedes Gerät unabhängig Aktivierung, Namen, HTTP(S)-Endpunkt-URL und JSON-Pointer-Pfade (RFC 6901) für die bereitgestellten Messwerte. Bei einer Antwort wie `{"sensor":{"watts":42.5,"temp":21.8,"rh":48}}` lauten die Pfade für Leistung, Temperatur und Luftfeuchtigkeit beispielsweise `/sensor/watts`, `/sensor/temp` und `/sensor/rh`. Nicht unterstützte Felder bleiben leer. Mit **JSON-Zuordnung testen** innerhalb des jeweiligen Geräteabschnitts können Sie den Endpunkt abrufen und die zugeordneten Werte prüfen. Jedes Gerät erscheint separat in der normalen Geräteliste und kann unabhängig ausgewählt werden.
 
-Unterstützt werden Leistung in W, Temperatur in °C, relative Luftfeuchtigkeit in %, CO₂ in ppm, Luftdruck in hPa, Geräuschpegel in dB und Beleuchtungsstärke in lx. Zugeordnete Leistungswerte fließen in die normalen Leistungs- und Energieberechnungen ein; Umgebungswerte erscheinen zusammen mit den anderen Sensorwerten. Die Integration verwendet das normale Geräte-Aktualisierungsintervall und funktioniert im Desktop- sowie Headless-Betrieb.
+Unterstützt werden Leistung in W, Temperatur in °C, relative Luftfeuchtigkeit in %, CO₂ in ppm, Luftdruck in hPa, Geräuschpegel in dB und Beleuchtungsstärke in lx. Zugeordnete Leistungswerte fließen in die normalen Leistungs- und Energieberechnungen ein; Umgebungswerte erscheinen zusammen mit den anderen Sensorwerten. Alle Geräte verwenden das normale Aktualisierungsintervall und denselben Überwachungspfad einschließlich Headless-Betrieb und Prometheus.
 
-Anfragen verwenden ausschließlich GET, prüfen TLS-Zertifikate regulär, haben ein Zeitlimit von 10 Sekunden und lehnen Antworten über 256 KiB ab. Authentifizierungs-Header und Schreibzugriffe werden nicht unterstützt. Verwenden Sie bevorzugt ein vertrauenswürdiges lokales Netzwerk und einen schreibgeschützten Endpunkt. Es kann jeweils nur ein generischer Endpunkt bzw. ein Gerät konfiguriert werden.
+Anfragen verwenden ausschließlich GET, prüfen TLS-Zertifikate regulär, haben ein Zeitlimit von 10 Sekunden und lehnen Antworten über 256 KiB ab. Authentifizierungs-Header und Schreibzugriffe werden nicht unterstützt. Verwenden Sie vertrauenswürdige lokale Netzwerke und schreibgeschützte Endpunkte. Eine bestehende Einzelgeräte-Konfiguration wird beim ersten Speichern der neuen Geräteliste automatisch in ein Gerät migriert.
+
 
 ## Home Assistant
 
