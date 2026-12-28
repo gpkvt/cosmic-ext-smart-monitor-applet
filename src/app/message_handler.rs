@@ -132,6 +132,10 @@ impl AppModel {
             self.settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
             self.readings.retain(|reading| !crate::device::is_home_assistant(&reading.ain));
             self.missing_device_ains.retain(|ain| !crate::device::is_home_assistant(ain));
+            let key = crate::fritz::canonical_device_key(id);
+            self.pending_missing_devices.remove(&key);
+            self.pending_integration_notifications.remove(&key);
+            self.temperature_alert_state.remove(&DeviceId::parse(id));
             self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
         }
     }
