@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a read-only Home Assistant REST integration for mapped power and environmental sensor entities, including unit conversion, owner-only token storage, connection testing, and interactive headless setup. The same refresh and cached Prometheus paths serve both desktop and headless operation.
+
 - Added a configurable read-only HTTP(S) JSON device integration with JSON Pointer mappings for power, temperature, humidity, CO₂, pressure, noise and illuminance. Generic readings feed the shared device, energy, environmental and Prometheus data paths.
 
 ## v0.34.5
