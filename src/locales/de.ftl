@@ -774,3 +774,4 @@ mqtt-illuminance-topic = Beleuchtungsstärke-Topic (lx)
 mqtt-test-connection = MQTT-Verbindung testen
 mqtt-security-help = MQTT verwendet ein dauerhaftes Nur-Lese-Abonnement. mqtts:// prüft Broker-Zertifikate; mqtt:// überträgt Zugangsdaten unverschlüsselt.
 mqtt-test-failed = MQTT-Verbindungstest fehlgeschlagen
+mqtt-auto-client-id = Automatisch (pro Prozess eindeutig)
