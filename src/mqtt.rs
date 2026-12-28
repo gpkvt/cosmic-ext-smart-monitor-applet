@@ -212,6 +212,9 @@ pub(crate) fn subscribe() -> watch::Receiver<Option<FritzReading>> {
 fn publish_stale_state(config: &Config) {
     let is_stale = cache().lock().ok().is_some_and(|cache| cache.reading(config).is_none());
     if is_stale && reading_sender().borrow().is_some() {
+        if let Ok(mut cache) = cache().lock() {
+            cache.status = "MQTT sensor messages are stale".into();
+        }
         reading_sender().send_replace(None);
     }
 }
