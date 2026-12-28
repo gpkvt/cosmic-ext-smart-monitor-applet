@@ -51,53 +51,56 @@ impl AppModel {
         let mut content = SectionColumn::default();
 
         if !self.settings.setup_completed {
+            const SETUP_STEPS: u8 = 12;
             let step_title = match self.setup_step {
                 0 => "Welcome",
                 1 => "Connect your FRITZ!Box",
                 2 => "Choose your devices",
-                3 => "Optional weather",
+                3 => "Tasmota devices",
+                4 => "Kasa devices",
+                5 => "Philips Hue Bridge",
+                6 => "Netatmo Weather Stations",
+                7 => "Blink (experimental)",
+                8 => "Generic HTTP(S) JSON device",
+                9 => "Home Assistant",
+                10 => "MQTT sensor integration",
+                11 => "Optional weather",
                 _ => "You're ready to go",
             };
+            let tr = |key| crate::i18n::tr(&self.settings.language, key);
             content = content
-                .push(widget::text::title2(crate::i18n::tr(
-                    &self.settings.language,
-                    step_title,
-                )))
+                .push(widget::text::title2(tr(step_title)))
                 .push(widget::text::caption(format!(
-                    "{} / 4",
-                    self.setup_step.min(3) + 1
+                    "{} / {}",
+                    self.setup_step.min(SETUP_STEPS - 1) + 1,
+                    SETUP_STEPS
                 )))
                 .push(widget::divider::horizontal::default());
             match self.setup_step {
                 0 => {
                     content = content
-                        .push(widget::text::body(crate::i18n::tr(&self.settings.language, "Let's get your power monitor connected.")))
-                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "This short setup will connect to your FRITZ!Box, discover compatible smart-home devices and optionally configure local weather. You can change everything later in Settings.")));
+                        .push(widget::text::body(tr("Let's get your power monitor connected.")))
+                        .push(widget::text::caption(tr("This setup guides you through every supported device integration. Configure only the sources you use; skip any step and change everything later in Settings.")));
                 }
                 1 => {
                     content = content
-                        .push(widget::text::body(crate::i18n::tr(&self.settings.language, "FRITZ!Box address")))
-                        .push(widget::text_input(crate::i18n::tr(&self.settings.language, "http://fritz.box or https://fritz.box"), &self.settings.url).on_input(Message::UrlChanged))
-                        .push(widget::text::body(crate::i18n::tr(&self.settings.language, "Username")))
-                        .push(widget::text_input(crate::i18n::tr(&self.settings.language, "Username"), &self.settings.username).on_input(Message::UsernameChanged))
-                        .push(widget::text::body(crate::i18n::tr(&self.settings.language, "Password")))
-                        .push(widget::secure_input(crate::i18n::tr(&self.settings.language, "Password"), &self.settings.password, None, true).on_input(Message::PasswordChanged))
-                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Use the FRITZ!Box user credentials that have permission to access smart-home devices.")));
+                        .push(widget::settings::item(tr("Enable FRITZ!Box"), widget::toggler(self.settings.fritz_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::FritzEnabledChanged)))
+                        .push(widget::text::body(tr("FRITZ!Box address")))
+                        .push(widget::text_input(tr("http://fritz.box or https://fritz.box"), &self.settings.url).on_input(Message::UrlChanged))
+                        .push(widget::text::body(tr("Username")))
+                        .push(widget::text_input(tr("Username"), &self.settings.username).on_input(Message::UsernameChanged))
+                        .push(widget::text::body(tr("Password")))
+                        .push(widget::secure_input(tr("Password"), &self.settings.password, None, true).on_input(Message::PasswordChanged))
+                        .push(widget::text::caption(tr("Use the FRITZ!Box user credentials that have permission to access smart-home devices.")));
                 }
                 2 => {
                     content = content
-                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Discover compatible FRITZ! smart-home devices, then select the devices to monitor.")))
-                        .push(action_button("view-refresh-symbolic", crate::i18n::tr(&self.settings.language, "Discover devices"), Message::DiscoverDevices));
+                        .push(widget::text::caption(tr("Discover compatible FRITZ! smart-home devices, then select the devices to monitor.")))
+                        .push(action_button("view-refresh-symbolic", tr("Discover devices"), Message::DiscoverDevices));
                     if self.devices_loading {
-                        content = content.push(widget::text::caption(crate::i18n::tr(
-                            &self.settings.language,
-                            "Searching your FRITZ!Box…",
-                        )));
+                        content = content.push(widget::text::caption(tr("Searching your FRITZ!Box…")));
                     } else if let Some(error) = &self.error {
-                        content = content.push(error_notice(
-                            crate::i18n::tr(&self.settings.language, "FRITZ!Box connection"),
-                            error,
-                        ));
+                        content = content.push(error_notice(tr("FRITZ!Box connection"), error));
                     }
                     for device in &self.settings.known_devices {
                         let selected = self.settings.ains.iter().any(|ain| {
@@ -108,38 +111,172 @@ impl AppModel {
                         content = content.push(
                             widget::checkbox(selected)
                                 .label(device.name.clone())
-                                .on_toggle(move |checked| {
-                                    Message::ToggleDevice(ain.clone(), checked)
-                                }),
+                                .on_toggle(move |checked| Message::ToggleDevice(ain.clone(), checked)),
                         );
                     }
                     if self.devices_loaded && self.settings.known_devices.is_empty() {
-                        content = content.push(widget::text::caption(crate::i18n::tr(&self.settings.language, "No compatible devices were found. You can continue and retry later in Settings → Devices.")));
+                        content = content.push(widget::text::caption(tr("No compatible devices were found. You can continue and retry later in Settings → Devices.")));
                     }
                 }
                 3 => {
                     content = content
-                        .push(widget::text::body(crate::i18n::tr(&self.settings.language, "Enable local weather (optional)")))
-                         .push(widget::settings::item(
-                            crate::i18n::tr(&self.settings.language, "Show weather"),
-                            widget::toggler(self.settings.weather_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::WeatherEnabledChanged)))
-                        .push(widget::text::body(crate::i18n::tr(&self.settings.language, "OpenWeatherMap API key")))
-                        .push(widget::secure_input(crate::i18n::tr(&self.settings.language, "API key"), &self.settings.openweathermap_api_key, None, true).on_input(Message::OpenWeatherMapApiKeyChanged))
-                .push(widget::text::body(crate::i18n::tr(&self.settings.language, "Location (city or latitude,longitude)")))
-                        .push(widget::text_input(crate::i18n::tr(&self.settings.language, "e.g. Amsterdam or 52.37,4.90"), &self.settings.weather_location).on_input(Message::WeatherLocationChanged))
-                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "Weather is independent of FRITZ!Box monitoring. You can skip this and configure it later.")));
+                        .push(widget::settings::item(tr("Enable Tasmota"), widget::toggler(self.settings.tasmota_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::TasmotaEnabledChanged)))
+                        .push(widget::text::caption(tr("Tasmota devices are discovered automatically on the local network. Credentials are shared by all devices and are independent of your FRITZ!Box login.")))
+                        .push(widget::text::body(tr("Tasmota username")))
+                        .push(widget::text_input(tr("Tasmota username"), &self.settings.tasmota_username).on_input(Message::TasmotaUsernameChanged))
+                        .push(widget::text::body(tr("Tasmota password")))
+                        .push(widget::secure_input(tr("Tasmota password"), &self.settings.tasmota_password, None, true).on_input(Message::TasmotaPasswordChanged));
+                }
+                4 => {
+                    content = content
+                        .push(widget::settings::item(tr("Enable Kasa"), widget::toggler(self.settings.kasa_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::KasaEnabledChanged)))
+                        .push(widget::text::caption(tr("Kasa devices are discovered automatically on the local network. Uses local network access; no TP-Link account is required.")));
+                }
+                5 => {
+                    content = content
+                        .push(widget::settings::item(tr("Enable Philips Hue"), widget::toggler(self.settings.hue_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::HueEnabledChanged)))
+                        .push(widget::text::caption(tr("Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature.")))
+                        .push(widget::text::body(tr("Bridge IP address")))
+                        .push(widget::text_input("192.168.1.2", &self.settings.hue_bridge_ip).on_input(Message::HueBridgeIpChanged))
+                        .push(widget::button::text(if self.hue_discovering { tr("Searching for Hue Bridges…") } else { tr("Find Hue Bridge automatically") }).on_press(Message::DiscoverHueBridges));
+                    if let Some(note) = &self.hue_discovery_note {
+                        content = content.push(widget::text::caption(note.clone()));
+                    }
+                    for ip in &self.hue_bridges {
+                        if ip != &self.settings.hue_bridge_ip {
+                            content = content.push(widget::button::text(format!("{} {ip}", tr("Use Hue Bridge at"))).on_press(Message::UseHueBridge(ip.clone())));
+                        }
+                    }
+                    content = content
+                        .push(widget::text::body(tr("Hue application key")))
+                        .push(widget::secure_input(tr("Hue application key"), &self.settings.hue_application_key, None, true).on_input(Message::HueApplicationKeyChanged))
+                        .push(widget::button::text(if self.hue_pairing { tr("Pairing…") } else { tr("Pair Hue Bridge") }).on_press(Message::PairHueBridge));
+                }
+                6 => {
+                    content = content
+                        .push(widget::settings::item(tr("Enable Netatmo"), widget::toggler(self.settings.netatmo_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::NetatmoEnabledChanged)))
+                        .push(widget::text::caption(tr("Read-only Netatmo cloud API. Create an application and generate a refresh token with read_station scope at dev.netatmo.com. These credentials are saved locally (owner-only); readings are refreshed every five minutes.")))
+                        .push(widget::text::body(tr("Netatmo application client ID")))
+                        .push(widget::text_input(tr("Client ID"), &self.settings.netatmo_client_id).on_input(Message::NetatmoClientIdChanged))
+                        .push(widget::text::body(tr("Netatmo client secret")))
+                        .push(widget::secure_input(tr("Client secret"), &self.settings.netatmo_client_secret, None, true).on_input(Message::NetatmoClientSecretChanged))
+                        .push(widget::text::body(tr("Netatmo OAuth refresh token (read_station)")))
+                        .push(widget::secure_input(tr("Refresh token"), &self.settings.netatmo_refresh_token, None, true).on_input(Message::NetatmoRefreshTokenChanged))
+                        .push(widget::button::text(if self.netatmo_loading { tr("Loading Netatmo stations…") } else { tr("Connect / Refresh Netatmo") }).on_press(Message::RefreshNetatmo));
+                    if let Some(error) = &self.netatmo_error {
+                        content = content.push(error_notice(tr("Netatmo Weather Stations"), error));
+                    }
+                }
+                7 => {
+                    content = content
+                        .push(widget::settings::item(tr("Enable Blink"), widget::toggler(self.settings.blink_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::BlinkEnabledChanged)))
+                        .push(widget::text::caption(tr("Run the Blink login helper once before enabling this cloud integration. See the integrations handbook.")))
+                        .push(widget::button::text(if self.blink_loading { tr("Loading Blink devices…") } else { tr("Connect / Refresh Blink") }).on_press(Message::RefreshBlink));
+                    if let Some(error) = &self.blink_error {
+                        content = content.push(error_notice(tr("Blink connection failed"), error));
+                    }
+                }
+                8 => {
+                    content = content
+                        .push(widget::settings::item(tr("Enable generic HTTP device"), widget::toggler(self.settings.generic_http_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::GenericHttpSourceEnabledChanged)))
+                        .push(widget::text::caption(tr("Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.")))
+                        .push(widget::button::text(tr("Add HTTP device")).on_press(Message::GenericHttpDeviceAdded));
+                    for device in &self.settings.generic_http_devices {
+                        let id = device.id.clone();
+                        content = content
+                            .push(widget::text::body(if device.name.trim().is_empty() { tr("HTTP device") } else { device.name.as_str() }))
+                            .push(widget::text_input(tr("Device name"), &device.name).on_input({ let id = id.clone(); move |value| Message::GenericHttpDeviceFieldChanged(id.clone(), "name", value) }))
+                            .push(widget::text_input("http://esp32.local/data", &device.url).on_input({ let id = id.clone(); move |value| Message::GenericHttpDeviceFieldChanged(id.clone(), "url", value) }))
+                            .push(widget::text::caption(tr("Map JSON fields using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty.")));
+                        for (label, field, value, placeholder) in [
+                            (tr("Power (W)"), "power", device.power_path.as_str(), "/power"),
+                            (tr("Temperature (°C)"), "temperature", device.temperature_path.as_str(), "/temperature"),
+                            (tr("Humidity (%)"), "humidity", device.humidity_path.as_str(), "/humidity"),
+                            (tr("CO₂ (ppm)"), "co2", device.co2_path.as_str(), "/co2"),
+                            (tr("Pressure (hPa)"), "pressure", device.pressure_path.as_str(), "/pressure"),
+                            (tr("Noise (dB)"), "noise", device.noise_path.as_str(), "/noise"),
+                            (tr("Illuminance (lx)"), "illuminance", device.illuminance_path.as_str(), "/illuminance"),
+                        ] {
+                            content = content.push(widget::text::body(label)).push(widget::text_input(placeholder, value).on_input({
+                                let id = id.clone();
+                                move |value| Message::GenericHttpDeviceFieldChanged(id.clone(), field, value)
+                            }));
+                        }
+                    }
+                }
+                9 => {
+                    content = content
+                        .push(widget::settings::item(tr("Enable Home Assistant"), widget::toggler(self.settings.home_assistant_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::HomeAssistantEnabledChanged)))
+                        .push(widget::text::body(tr("Home Assistant URL")))
+                        .push(widget::text_input("http://homeassistant.local:8123", &self.settings.home_assistant_url).on_input(Message::HomeAssistantUrlChanged))
+                        .push(widget::text::body(tr("Long-lived access token")))
+                        .push(widget::secure_input(tr("Long-lived access token"), &self.settings.home_assistant_token, None, true).on_input(Message::HomeAssistantTokenChanged))
+                        .push(widget::button::text(if self.home_assistant_entities_loading { tr("Fetching Home Assistant entities…") } else { tr("Fetch Home Assistant entities") }).on_press(Message::FetchHomeAssistantEntities));
+                    for (label, field, current) in [
+                        ("Power entity (W / kW)", "power", self.settings.home_assistant_power_entity.as_str()),
+                        ("Temperature entity", "temperature", self.settings.home_assistant_temperature_entity.as_str()),
+                        ("Humidity entity", "humidity", self.settings.home_assistant_humidity_entity.as_str()),
+                        ("CO₂ entity", "co2", self.settings.home_assistant_co2_entity.as_str()),
+                        ("Pressure entity", "pressure", self.settings.home_assistant_pressure_entity.as_str()),
+                        ("Noise entity", "noise", self.settings.home_assistant_noise_entity.as_str()),
+                        ("Illuminance entity", "illuminance", self.settings.home_assistant_illuminance_entity.as_str()),
+                    ] {
+                        content = content.push(self.home_assistant_entity_mapping(label, field, current));
+                    }
+                    content = content.push(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant));
+                    if let Some(error) = &self.home_assistant_entities_error {
+                        content = content.push(error_notice(tr("Home Assistant entity fetch failed"), error));
+                    }
+                }
+                10 => {
+                    content = content
+                        .push(widget::settings::item(tr("Enable MQTT"), widget::toggler(self.settings.mqtt_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::MqttEnabledChanged)))
+                        .push(widget::text::body(tr("MQTT broker URL")))
+                        .push(widget::text_input("mqtt://broker.local:1883 or mqtts://broker.local:8883", &self.settings.mqtt_broker_url).on_input(Message::MqttBrokerUrlChanged))
+                        .push(widget::text::body(tr("MQTT username")))
+                        .push(widget::text_input(tr("Optional username"), &self.settings.mqtt_username).on_input(Message::MqttUsernameChanged))
+                        .push(widget::text::body(tr("MQTT password")))
+                        .push(widget::secure_input(tr("Optional password"), &self.settings.mqtt_password, None, true).on_input(Message::MqttPasswordChanged))
+                        .push(widget::text::body(tr("Device name")))
+                        .push(widget::text_input(tr("MQTT sensors"), &self.settings.mqtt_name).on_input(Message::MqttNameChanged))
+                        .push(widget::text::caption(tr("Enter one exact topic per measurement. Payloads must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.")));
+                    for (label, field, current, placeholder) in [
+                        (tr("Power topic (W)"), "power", self.settings.mqtt_power_topic.as_str(), "home/power"),
+                        (tr("Temperature topic (°C)"), "temperature", self.settings.mqtt_temperature_topic.as_str(), "home/temperature"),
+                        (tr("Humidity topic (%)"), "humidity", self.settings.mqtt_humidity_topic.as_str(), "home/humidity"),
+                        (tr("CO₂ topic (ppm)"), "co2", self.settings.mqtt_co2_topic.as_str(), "home/co2"),
+                        (tr("Pressure topic (hPa)"), "pressure", self.settings.mqtt_pressure_topic.as_str(), "home/pressure"),
+                        (tr("Noise topic (dB)"), "noise", self.settings.mqtt_noise_topic.as_str(), "home/noise"),
+                        (tr("Illuminance topic (lx)"), "illuminance", self.settings.mqtt_illuminance_topic.as_str(), "home/illuminance"),
+                    ] {
+                        content = content.push(widget::text::body(label)).push(widget::text_input(placeholder, current).on_input(move |value| Message::MqttTopicChanged(field, value)));
+                    }
+                    content = content.push(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection));
+                }
+                11 => {
+                    content = content
+                        .push(widget::settings::item(tr("Show weather"), widget::toggler(self.settings.weather_enabled).width(cosmic::iced::Length::Shrink).on_toggle(Message::WeatherEnabledChanged)))
+                        .push(widget::text::body(tr("OpenWeatherMap API key")))
+                        .push(widget::secure_input(tr("API key"), &self.settings.openweathermap_api_key, None, true).on_input(Message::OpenWeatherMapApiKeyChanged))
+                        .push(widget::text::body(tr("Location (city or latitude,longitude)")))
+                        .push(widget::text_input(tr("e.g. Amsterdam or 52.37,4.90"), &self.settings.weather_location).on_input(Message::WeatherLocationChanged))
+                        .push(widget::text::caption(tr("Weather is independent of device monitoring. You can skip this and configure it later.")));
                 }
                 _ => {
                     content = content
-                        .push(widget::text::body(crate::i18n::tr(
-                            &self.settings.language,
-                            "Setup is complete. Your choices are saved automatically.",
-                        )))
-                        .push(widget::text::caption(format!(
-                            "{} {}",
-                            self.settings.ains.len(),
-                            crate::i18n::tr(&self.settings.language, "devices selected")
-                        )));
+                        .push(widget::text::body(tr("Setup is complete. Your choices are saved automatically.")))
+                        .push(widget::text::caption(format!("{} {}", self.settings.ains.len(), tr("devices selected"))))
+                        .push(widget::text::caption(format!("{}: {}", tr("Enabled integrations"), [
+                            ("FRITZ!Box", self.settings.fritz_enabled),
+                            ("Tasmota", self.settings.tasmota_enabled),
+                            ("Kasa", self.settings.kasa_enabled),
+                            ("Hue", self.settings.hue_enabled),
+                            ("Netatmo", self.settings.netatmo_enabled),
+                            ("Blink", self.settings.blink_enabled),
+                            ("HTTP", self.settings.generic_http_enabled),
+                            ("Home Assistant", self.settings.home_assistant_enabled),
+                            ("MQTT", self.settings.mqtt_enabled),
+                        ].iter().filter(|(_, enabled)| *enabled).map(|(name, _)| *name).collect::<Vec<_>>().join(", "))));
                 }
             }
             content = content.push(widget::divider::horizontal::default());
@@ -147,30 +284,16 @@ impl AppModel {
                 .spacing(spacing.space_xs)
                 .align_y(cosmic::iced::Alignment::Center);
             if self.setup_step > 0 {
-                actions = actions.push(
-                    widget::button::text(crate::i18n::tr(&self.settings.language, "Back"))
-                        .on_press(Message::SetupBack),
-                );
+                actions = actions.push(widget::button::text(tr("Back")).on_press(Message::SetupBack));
             }
             actions = actions.push(widget::Space::new().width(cosmic::iced::Length::Fill));
-            if self.setup_step >= 4 {
-                actions = actions.push(
-                    widget::button::suggested(crate::i18n::tr(&self.settings.language, "Finish"))
-                        .on_press(Message::SetupFinish),
-                );
+            if self.setup_step > 0 && self.setup_step < SETUP_STEPS {
+                actions = actions.push(widget::button::text(tr("Skip")).on_press(Message::SetupNext));
+            }
+            if self.setup_step >= SETUP_STEPS {
+                actions = actions.push(widget::button::suggested(tr("Finish")).on_press(Message::SetupFinish));
             } else {
-                actions = actions.push(
-                    widget::button::suggested(if self.setup_step == 3 {
-                        crate::i18n::tr(&self.settings.language, "Finish setup")
-                    } else {
-                        crate::i18n::tr(&self.settings.language, "Continue")
-                    })
-                    .on_press(if self.setup_step == 3 {
-                        Message::SetupFinish
-                    } else {
-                        Message::SetupNext
-                    }),
-                );
+                actions = actions.push(widget::button::suggested(tr("Continue")).on_press(Message::SetupNext));
             }
             content = content.push(actions);
         } else if !self.settings.settings_section.is_empty() {
