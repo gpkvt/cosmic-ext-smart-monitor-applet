@@ -148,7 +148,7 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let v = minimum + (maximum - minimum) * f64::from(i) / 4.0;
-        ticks = ticks.push(widget::text::caption(format!("{v:.1}")));
+        ticks = ticks.push(widget::text::caption(if maximum - minimum < 1.0 { format!("{v:.2}") } else { format!("{v:.1}") }));
     }
     let plot = widget::Canvas::new(Plot { history: history.clone(), unit: unit.to_owned(), minimum, maximum,
         no_data: crate::i18n::tr(language, "No data").to_owned(), cache: canvas::Cache::new() })
