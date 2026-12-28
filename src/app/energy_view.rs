@@ -56,7 +56,11 @@ pub(super) fn financial_period_summary(
             (!known.is_empty()).then(|| known.into_iter().sum::<f64>())
         };
         let cost = money(sum(imports));
-        let saved = money(sum(solar).zip(sum(surplus)).map(|(generation, exported)| (generation - exported).max(0.0)));
+        let self_consumed = {
+            let known: Vec<_> = dates.iter().filter_map(|date| Some((*solar.get(date)?, *surplus.get(date)?))).collect();
+            (!known.is_empty()).then(|| known.into_iter().map(|(generation, exported)| (generation - exported).max(0.0)).sum::<f64>())
+        };
+        let saved = money(self_consumed);
         let wasted = money(sum(surplus));
         rows = rows.push(widget::Row::new().spacing(8).width(Length::Fill)
             .push(widget::text::caption(crate::i18n::tr(language, label)).width(Length::FillPortion(1)))
