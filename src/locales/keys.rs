@@ -2,6 +2,8 @@
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
     ("Histogram", "histogram"),
+    ("Skip", "skip"),
+    ("Use Hue Bridge", "use-hue-bridge"),
     ("Home Assistant", "home-assistant"),
     ("Enable Home Assistant", "enable-home-assistant"),
     ("Read configured Home Assistant sensor entities through its REST API. Works in desktop and headless modes.", "home-assistant-description"),
@@ -684,4 +686,12 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Restart the applet for client mode changes to take effect.", "restart-the-applet-for-client-mode-changes-to-take-effect"),
     ("Enter a valid HTTP(S) base URL, for example http://192.168.1.10:9817.", "enter-a-valid-http-s-base-url-for-example-http-192-168-1-10-9817"),
     ("Client mode is read-only. The headless server must allow access to its snapshot endpoint; use only a trusted network.", "client-mode-is-read-only-the-headless-server-must-allow-access-to-its-snapshot-endpoint-use-only-a-trusted-network"),
+    ("This setup guides you through every supported device integration. Configure only the sources you use; skip any step and change everything later in Settings.", "setup-guides-every-supported-device-integration"),
+    ("Tasmota devices are discovered automatically on the local network. Credentials are shared by all devices and are independent of your FRITZ!Box login.", "tasmota-devices-are-discovered-automatically"),
+    ("Kasa devices are discovered automatically on the local network. Uses local network access; no TP-Link account is required.", "kasa-devices-are-discovered-automatically"),
+    ("Philips Hue Bridge", "philips-hue-bridge"),
+    ("Map JSON fields using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty.", "map-json-fields-using-json-pointer-paths"),
+    ("MQTT sensors", "mqtt-sensors"),
+    ("Weather is independent of device monitoring. You can skip this and configure it later.", "weather-is-independent-of-device-monitoring"),
+    ("Enabled integrations", "enabled-integrations"),
 ];

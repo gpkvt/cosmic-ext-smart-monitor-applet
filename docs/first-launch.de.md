@@ -1,10 +1,20 @@
 # Erster Start
 
-1. Öffnen Sie **Einstellungen → Verbindung** und geben Sie die FRITZ!Box-URL sowie autorisierte Smart-Home-Zugangsdaten ein.
-2. Wählen Sie **Geräte laden**, markieren Sie die sichtbaren Geräte unter **Einstellungen → Geräte** und legen Sie einen Solar-/Erzeugungszähler als **Eingabegerät** fest.
-3. Passen Sie Panel-Anzeigen, Popup-Bereiche, Aktualisierungsintervalle und Temperaturwarnungen an.
-4. Optional können Sie eine lokale Hue Bridge koppeln, Tasmota-Geräte suchen, Netatmo verbinden oder OpenWeatherMap aktivieren. Jede Integration lässt sich separat konfigurieren.
+Der Einrichtungsassistent führt durch alle verfügbaren Datenquellen. Richte nur die tatsächlich verwendeten Integrationen ein. Jeder Anbieterschritt kann übersprungen und später unter **Einstellungen → Verbindung** nachgeholt werden.
 
-Das Panel-Menü öffnet sich per **Klick**, nicht per Hover, und schließt bei Klick außerhalb oder erneutem Klick auf den Panel-Eintrag. Ein separater Schließen-Button ist nicht erforderlich.
+Der Assistent behandelt:
 
-Siehe [unterstützte Integrationen](integrations.md) zu Verbindungsanforderungen, [Panel und Popup](usage.md) zu Anzeigeeinstellungen und [Aktualisierungsintervallen](refresh.md) zur automatischen Abfrage.
+- **FRITZ!Box** — Zugangsdaten, Gerätesuche und Geräteauswahl.
+- **Tasmota** und **Kasa** — Suche im lokalen Netzwerk sowie gemeinsame Tasmota-Zugangsdaten.
+- **Philips Hue** — Bridge-Suche und Kopplung.
+- **Netatmo** und **Blink** — optionale Cloud-Integrationen und Zugangsdaten.
+- **Generisches HTTP(S)-JSON** — Sensoren hinzufügen und JSON-Felder Messwerten zuordnen.
+- **Home Assistant** — Verbindung herstellen und Sensor-Entitäten zuordnen.
+- **MQTT** — Broker und Messwert-Topics konfigurieren.
+- **Wetter** — optionaler Standort und OpenWeatherMap-Schlüssel.
+
+Alle Einstellungen werden automatisch gespeichert und können später unter **Einstellungen → Verbindung** geändert werden.
+
+Das Panel-Menü öffnet sich per **Klick**, nicht per Hover, und schließt bei Klick außerhalb oder erneutem Klick auf den Panel-Eintrag.
+
+Siehe [unterstützte Integrationen](integrations.de.md) zu Verbindungsanforderungen, [Panel und Popup](usage.de.md) zu Anzeigeeinstellungen und [Aktualisierungsintervallen](refresh.de.md) zur automatischen Abfrage.
