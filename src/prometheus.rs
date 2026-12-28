@@ -242,6 +242,7 @@ pub fn render(data: LiveData<'_>) -> String {
             crate::device::Provider::Kasa => "kasa",
             crate::device::Provider::Tasmota => "tasmota",
             crate::device::Provider::GenericHttp => "http",
+            crate::device::Provider::HomeAssistant => "home_assistant",
             _ => "fritzbox",
         };
         let name = data
