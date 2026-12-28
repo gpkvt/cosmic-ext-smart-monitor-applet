@@ -251,7 +251,7 @@ impl AppModel {
             | Message::DiscoverDevices | Message::DiscoverTasmota | Message::DiscoverHueBridges
             | Message::PairHueBridge | Message::RefreshHueLights | Message::RefreshBlink
             | Message::RefreshNetatmo | Message::TestGenericHttpDevice(..) | Message::TestHomeAssistant
-            | Message::TestMqttConnection | Message::ToggleWeatherForecast | Message::FetchForecastFromDiagnostics
+            | Message::TestMqttConnection | Message::FetchHomeAssistantEntities | Message::ToggleWeatherForecast | Message::FetchForecastFromDiagnostics
         ) {
             return Task::none();
         }
@@ -2513,6 +2513,29 @@ impl AppModel {
                     _ => return Task::none(),
                 }
                 self.home_assistant_configuration_changed(was_configured);
+            }
+            Message::FetchHomeAssistantEntities => {
+                self.home_assistant_entities_loading = true;
+                self.home_assistant_entities_error = None;
+                self.home_assistant_entities.clear();
+                let settings = self.settings.clone();
+                return Task::perform(
+                    async move { crate::home_assistant::fetch_entities(&settings).await },
+                    |result| cosmic::Action::App(Message::HomeAssistantEntitiesFetched(result)),
+                );
+            }
+            Message::HomeAssistantEntitiesFetched(result) => {
+                self.home_assistant_entities_loading = false;
+                match result {
+                    Ok(entities) => {
+                        self.home_assistant_entities = entities;
+                        self.home_assistant_entities_error = None;
+                    }
+                    Err(error) => {
+                        self.home_assistant_entities.clear();
+                        self.home_assistant_entities_error = Some(error);
+                    }
+                }
             }
             Message::TestHomeAssistant => {
                 self.home_assistant_test = None;
