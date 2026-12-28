@@ -19,7 +19,7 @@ COSMIC SmartEnergy Monitor vereint Stromzähler, Umweltsensoren, Smart-Home-Ger�
 
 [Details zu Energieberechnung, Diagrammen und Solar-Heatmap](energy.md)
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--daily-energy" markdown>
 
 [![Tagesenergie, Solarproduktions-Heatmap und Energieflussdiagramme](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
@@ -48,7 +48,7 @@ Die Steuerungsmöglichkeiten hängen von Gerät, Firmware und Integration ab. Hu
 
 [Unterstützte Integrationen und Einrichtung](integrations.de.md) · [Gerätekompatibilität](compatibility.de.md)
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--devices" markdown>
 
 [![Gerätediagramme und gemessene Leistungsvergleiche](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 
@@ -59,7 +59,7 @@ Die Steuerungsmöglichkeiten hängen von Gerät, Firmware und Integration ab. Hu
 
 Die FRITZ!Box-Integration stellt bei Verfügbarkeit auch Router- und WAN-Informationen bereit: Download- und Upload-Raten, Zugangsart, Verbindungsstatus, Routermodell und FRITZ!OS-Version. Bandbreitenanzeigen und Verlaufsdiagramme ergänzen Energie- und Smart-Home-Messwerte.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--internet" markdown>
 
 [![Internetbandbreite und FRITZ!Box-WAN-Details](assets/screenshots/internet-bandwidth.png)](assets/screenshots/internet-bandwidth.png)
 
@@ -70,14 +70,14 @@ Die FRITZ!Box-Integration stellt bei Verfügbarkeit auch Router- und WAN-Informa
 
 Die Einstellungen sind in Oberfläche, Anzeige, Datenquellen, Layout und Support gegliedert. Für jede Integration gibt es einen eigenen Aktivierungsschalter und einen aufklappbaren Konfigurationsbereich. Dazu gehören generische HTTP(S)-JSON-Geräte, Home Assistant, MQTT, Prometheus und der Headless-Clientmodus.
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--settings" markdown>
 
 [![Übersicht der Anwendungseinstellungen](assets/screenshots/settings-overview.png)](assets/screenshots/settings-overview.png)
 
 <figcaption>Die Einstellungsnavigation gruppiert Oberfläche, Aktualisierung, Benachrichtigungen, Integrationen, Layout und Diagnose.</figcaption>
 </figure>
 
-<figure class="app-screenshot" markdown>
+<figure class="app-screenshot app-screenshot--crop app-screenshot--connections" markdown>
 
 [![Verbindungseinstellungen mit Integrationsschaltern](assets/screenshots/connection-settings.png)](assets/screenshots/connection-settings.png)
 
