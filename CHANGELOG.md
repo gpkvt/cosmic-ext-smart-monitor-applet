@@ -2,7 +2,18 @@
 
 ## Unreleased
 
-- Added experimental read-only Blink camera and doorbell monitoring, with optional OAuth/2FA setup, configurable refresh intervals, device temperatures, battery and motion-detection configuration, and headless Prometheus metrics.
+## v0.34.5
+
+- Added daily energy breakdowns by room and group.
+- Added an English and German handbook with language selection on GitHub Pages.
+- Improved device, temperature and daily graph scaling, axis labels and plot margins; graph series now connect across missing samples.
+- Persisted individual weather graph collapsed states and removed popup section scroll snapping while retaining smooth scrolling.
+- Added automatic Kasa discovery across local subnets, including legacy devices, and removed account-credential setup.
+- Collected Kasa native daily energy history automatically.
+- Reduced redundant settings, energy-ledger and Kasa-cache writes, and adapted refresh intervals to battery power.
+- Marked read-only Blink camera and doorbell monitoring as experimental.
+- Fixed the diagnostics release-version check.
+
 
 ## v0.10.2
 
