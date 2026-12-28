@@ -31,6 +31,42 @@ pub(super) fn grid_import_summary(language: &str, values: &BTreeMap<chrono::Naiv
         .into()
 }
 
+pub(super) fn financial_period_summary(
+    language: &str,
+    price: Option<f64>,
+    currency: &str,
+    imports: &BTreeMap<chrono::NaiveDate, f64>,
+    surplus: &BTreeMap<chrono::NaiveDate, f64>,
+    solar: &BTreeMap<chrono::NaiveDate, f64>,
+) -> cosmic::Element<'static, Message> {
+    let Some(price) = price else { return widget::Space::new().into(); };
+    let today = chrono::Local::now().date_naive();
+    let periods = [
+        ("TODAY", today),
+        ("THIS MONTH", today.with_day(1).unwrap_or(today)),
+        ("THIS YEAR", today.with_ordinal(1).unwrap_or(today)),
+    ];
+    let money = |wh: Option<f64>| wh.map(|value| format!("{}{:.2}", currency, value / 1000.0 * price)).unwrap_or_else(|| "—".into());
+    let mut rows = widget::Column::new().spacing(4).width(Length::Fill);
+    rows = rows.push(widget::text::caption(crate::i18n::tr(language, "FINANCIAL SUMMARY")));
+    for (label, first) in periods {
+        let dates = (first..=today).collect::<Vec<_>>();
+        let sum = |values: &BTreeMap<chrono::NaiveDate, f64>| {
+            let known: Vec<_> = dates.iter().filter_map(|date| values.get(date).copied()).collect();
+            (!known.is_empty()).then(|| known.into_iter().sum::<f64>())
+        };
+        let cost = money(sum(imports));
+        let saved = money(sum(solar).zip(sum(surplus)).map(|(generation, exported)| (generation - exported).max(0.0)));
+        let wasted = money(sum(surplus));
+        rows = rows.push(widget::Row::new().spacing(8).width(Length::Fill)
+            .push(widget::text::caption(crate::i18n::tr(language, label)).width(Length::FillPortion(1)))
+            .push(widget::text::body(cost).width(Length::FillPortion(1)).align_x(Alignment::End))
+            .push(widget::text::body(saved).width(Length::FillPortion(1)).align_x(Alignment::End))
+            .push(widget::text::body(wasted).width(Length::FillPortion(1)).align_x(Alignment::End)));
+    }
+    rows.into()
+}
+
 /// Device-provided daily energy replaces notebook-derived estimates per
 /// device and calendar day, never in addition to them. This avoids double
 /// counting and preserves local fallback for devices without energy history.
