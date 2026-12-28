@@ -8,6 +8,13 @@ Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate prod
 
 The live energy-flow diagram animates solar supplied to the home (green), grid import (orange) and surplus exported directly from solar to the grid (purple). Inactive connections are dimmed. The percentages refer to current monitored household demand. Export animation reflects the estimated physical flow regardless of the compensation setting.
 
+<figure class="app-screenshot" markdown>
+
+[![Current power summary with live solar, home and grid flow](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)
+
+<figcaption>The current-power section combines the live flow diagram, today's and previous days' energy totals, and configurable energy graphs.</figcaption>
+</figure>
+
 ## Daily energy graphs
 
 The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the IN / OUT 100% stacked area chart. Hover over any graph preview or expanded graph to highlight the selected day and see its date and color-coded series values. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Use the up/down arrows to change the order of the value table, individual graphs and solar heatmap within this section. Hold either graph arrow for at least 600 ms to switch between half-width and full-width previews, without changing their order. The table and yearly heatmap always occupy their own rows; graphs can also be placed above the table. Order and width preferences are saved. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The IN / OUT chart shows generation and consumption as shares of their combined daily total, with statistics for the generation share. Missing days and days with two zero totals remain blank. The table retains the generation-to-consumption ratio. Neither measure is the fraction of consumption supplied by solar.
