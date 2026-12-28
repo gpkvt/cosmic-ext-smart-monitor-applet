@@ -199,6 +199,22 @@ async fn poll_devices(state: Shared, settings: FritzSettings, address: String) {
     }
 }
 
+async fn poll_mqtt(state: Shared, settings: FritzSettings, address: String) {
+    let mut updates = crate::mqtt::subscribe();
+    loop {
+        if updates.changed().await.is_err() { return; }
+        let reading = updates.borrow_and_update().clone();
+        apply(&state, &settings, &address, |state| {
+            state.devices.retain(|device| !crate::device::is_mqtt(&device.ain));
+            if let Some(reading) = reading {
+                state.devices.push(reading);
+            }
+            state.attributed_power = crate::energy::attributed_watts(&state.devices, &settings);
+            state.power = crate::energy::LivePower::from_watts(&state.attributed_power, &settings.input_ains);
+        });
+    }
+}
+
 async fn poll_hue(state: Shared, settings: FritzSettings, address: String) {
     loop {
         match crate::hue::fetch_snapshot(
@@ -381,6 +397,10 @@ pub fn run(listen_override: Option<&str>) -> Result<(), String> {
         .build()
         .map_err(|error| format!("Cannot start asynchronous monitor runtime: {error}"))?;
     runtime.block_on(async {
+        crate::mqtt::configure(&settings);
+        if crate::mqtt::configured(&settings) {
+            tokio::spawn(poll_mqtt(state.clone(), settings.clone(), address.clone()));
+        }
         if !settings.ains.is_empty() {
             tokio::spawn(poll_devices(
                 state.clone(),
