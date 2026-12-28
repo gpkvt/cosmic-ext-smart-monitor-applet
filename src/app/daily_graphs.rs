@@ -603,7 +603,7 @@ fn graph(metric: DailyMetric, data: ChartData, language: &str, today: NaiveDate,
         };
         labels = labels.push(widget::text::caption(label).width(Length::Fill).align_x(Alignment::Center));
     }
-    widget::Row::new().spacing(4).width(Length::Fill)
+    widget::Row::new().spacing(2).width(Length::Fill)
         .push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill)
             .push(image)
