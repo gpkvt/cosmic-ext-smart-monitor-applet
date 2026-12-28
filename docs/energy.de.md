@@ -6,6 +6,13 @@ Leistung (W) ist der momentane Wert; Energie (Wh) wird über die Zeit aufsummier
 
 Das Live-Energieflussdiagramm animiert Solarenergie für den Haushalt (grün), Netzbezug (orange) und überschüssige direkte Netzeinspeisung aus Solar (violett). Inaktive Verbindungen sind abgedunkelt. Prozentwerte beziehen sich auf den aktuell überwachten Haushaltsbedarf. Einspeiseanimation zeigt den geschätzten physikalischen Fluss unabhängig von der Vergütungseinstellung.
 
+<figure class="app-screenshot" markdown>
+
+[![Aktuelle Leistungsübersicht mit Live-Fluss von Solar, Haushalt und Netz](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)
+
+<figcaption>Der Bereich Aktuelle Leistung kombiniert den Live-Energiefluss, heutige und vergangene Energiewerte sowie konfigurierbare Energiediagramme.</figcaption>
+</figure>
+
 ## Tagesenergie-Diagramme
 
 Der Bereich Tagesenergie zeigt die letzten sieben Kalendertage einschließlich der heutigen aufsummierten Werte. Klappen Sie ihn auf, um Tabelle und Diagrammvorschauen für Verbrauch und – bei konfigurierter Solarquelle – Erzeugung, Netzbezug und das gestapelte IN-/OUT-Flächendiagramm zu sehen. Beim Überfahren einer Vorschau oder eines erweiterten Diagramms wird der gewählte Tag mit Datum und farblich markierten Reihenwerten hervorgehoben. Klicken Sie auf eine Vorschau für ein größeres Diagramm, Tageswerte und Statistiken zu Minimum, Mittelwert, Maximum und letztem Wert. Mit den Pfeilen ändern Sie die Reihenfolge der Wertetabelle, einzelnen Diagramme und Solar-Heatmap. Halten Sie einen Diagrammpfeil mindestens 600 ms gedrückt, um zwischen halber und voller Vorschau-Breite zu wechseln, ohne die Reihenfolge zu ändern. Tabelle und Jahres-Heatmap belegen stets eigene Zeilen; Diagramme können auch über der Tabelle stehen. Reihenfolge und Breite werden gespeichert. Fehlende Werte sind nicht null; geschätzter Netzbezug ist mit ≈ und Untergrenzen mit ≥ markiert. Das IN-/OUT-Diagramm zeigt Erzeugung und Verbrauch als Anteile ihrer gemeinsamen Tagesgesamtsumme mit Statistik des Erzeugungsanteils. Fehlende Tage und Tage mit zwei Nullwerten bleiben leer. Die Tabelle behält das Verhältnis Erzeugung zu Verbrauch. Keine der Kennzahlen beschreibt den Anteil des Verbrauchs, der durch Solar gedeckt wird.
