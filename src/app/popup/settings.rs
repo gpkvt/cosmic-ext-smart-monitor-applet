@@ -998,48 +998,49 @@ impl AppModel {
         if self.settings.settings_section == "menu-order" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
             let mut section = widget::settings::section()
-                .title(tr("Popup element order"))
-                .add(widget::text::caption(tr("Move sections up or down. Changes are saved automatically.")));
-            for element in &self.settings.menu_order {
-                let id = match element.as_str() {
-                    "summary" => "summary",
-                    "weather" => "weather",
-                    "internet-bandwidth" => "internet-bandwidth",
-                    "devices" => "devices",
-                    "temperatures" => "temperatures",
-                    "total-power-output" => "total-power-output",
-                    "history" => "history",
-                    _ => continue,
-                };
-                let label = crate::i18n::tr(
-                    &self.settings.language,
-                    menu_element_label(id, has_input_device),
-                );
-                let visible = !self
-                    .settings
-                    .hidden_menu_elements
-                    .iter()
-                    .any(|hidden| hidden == id);
-                let mut row = widget::Row::new()
+                .title(tr("Dashboard layout"))
+                .add(widget::text::caption(tr("Arrange dashboard items in rows. Add, remove and reorder items; changes are saved automatically.")));
+            for (row_index, items) in self.settings.dashboard_rows.iter().enumerate() {
+                let mut row_controls = widget::Row::new()
                     .width(cosmic::iced::Length::Shrink)
                     .spacing(spacing.space_xs)
-                    .align_y(cosmic::iced::Alignment::Center);
-                row = row.push(icon_action_button(
-                    "go-up-symbolic",
-                    crate::i18n::tr(&self.settings.language, "Move up"),
-                    Message::MoveMenuElement(id, true),
-                ));
-                row = row.push(icon_action_button(
-                    "go-down-symbolic",
-                    crate::i18n::tr(&self.settings.language, "Move down"),
-                    Message::MoveMenuElement(id, false),
-                ));
-                row =
-                    row.push(widget::toggler(visible).width(cosmic::iced::Length::Shrink).on_toggle(move |value| {
-                        Message::ToggleMenuElementVisibility(id, value)
-                    }));
-                section = section.add(widget::settings::item::builder(label).control(row));
+                    .align_y(cosmic::iced::Alignment::Center)
+                    .push(widget::text::body(format!("{} {}", tr("Row"), row_index + 1)));
+                row_controls = row_controls
+                    .push(icon_action_button("go-up-symbolic", tr("Move up"), Message::MoveDashboardRow(row_index, true)))
+                    .push(icon_action_button("go-down-symbolic", tr("Move down"), Message::MoveDashboardRow(row_index, false)))
+                    .push(icon_action_button("list-remove-symbolic", tr("Remove row"), Message::RemoveDashboardRow(row_index)));
+                section = section.add(widget::settings::item::builder(format!("{} {}", tr("Row"), row_index + 1)).control(row_controls));
+
+                for (item_index, id) in items.iter().enumerate() {
+                    let Some(&id) = crate::fritz::DASHBOARD_ITEM_IDS.iter().find(|candidate| **candidate == id) else { continue };
+                    let label = crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device));
+                    let controls = widget::Row::new()
+                        .width(cosmic::iced::Length::Shrink)
+                        .spacing(spacing.space_xs)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(icon_action_button("go-up-symbolic", tr("Move up"), Message::MoveDashboardItem(row_index, id, true)))
+                        .push(icon_action_button("go-down-symbolic", tr("Move down"), Message::MoveDashboardItem(row_index, id, false)))
+                        .push(icon_action_button("list-remove-symbolic", tr("Remove item"), Message::RemoveDashboardItem(row_index, id)));
+                    section = section.add(widget::settings::item::builder(label).control(controls));
+                    let _ = item_index;
+                }
+
+                let available: Vec<&'static str> = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied()
+                    .filter(|id| !self.settings.dashboard_rows.iter().flatten().any(|existing| existing == id))
+                    .collect();
+                if !available.is_empty() {
+                    let options = available.iter().map(|id| crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device)).to_owned()).collect();
+                    let row = widget::Row::new()
+                        .width(cosmic::iced::Length::Shrink)
+                        .spacing(spacing.space_xs)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(widget::text::caption(tr("Add item")))
+                        .push(widget::dropdown::dropdown(options, None, move |index| Message::AddDashboardItem(row_index, available[index])));
+                    section = section.add(row);
+                }
             }
+            section = section.add(action_button("list-add-symbolic", tr("Add row"), Message::AddDashboardRow));
             content = content.push(section);
         }
 
