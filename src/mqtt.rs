@@ -238,10 +238,15 @@ pub(crate) fn configured(settings: &FritzSettings) -> bool {
     Config::from(settings).configured()
 }
 
+pub(crate) fn selected(settings: &FritzSettings) -> bool {
+    configured(settings) && settings.ains.iter().any(|id| crate::device::is_mqtt(id))
+}
+
 /// Update the persistent worker's configuration. The same worker is used in
 /// both the applet runtime and the headless Tokio runtime.
 pub(crate) fn configure(settings: &FritzSettings) {
-    let config = Config::from(settings);
+    let mut config = Config::from(settings);
+    config.enabled &= settings.ains.iter().any(|id| crate::device::is_mqtt(id));
     let _ = reading_sender();
     if let Some(sender) = CONFIG.get() {
         let previous = sender.borrow().clone();
@@ -314,7 +319,7 @@ async fn connect(config: &Config, test: bool) -> Result<(Stream, String), String
     };
 
     let client_id = if config.client_id.is_empty() {
-        format!("cosmic-smartenergy-monitor{}", if test { "-test" } else { "" })
+        format!("cosmic-smartenergy-monitor-{}{}", std::process::id(), if test { "-test" } else { "" })
     } else if test {
         format!("{}-test", config.client_id)
     } else {
