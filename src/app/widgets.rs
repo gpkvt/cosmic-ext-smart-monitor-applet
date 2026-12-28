@@ -50,6 +50,18 @@ pub(super) fn quick_slider_anchor_labels<const N: usize>(labels: [&'static str; 
     row.into()
 }
 
+/// Standard content inset for popup dashboard items.
+/// Keep item padding centralized so sibling sections cannot drift apart.
+pub(super) fn popup_section_content<'a>(
+    content: impl Into<cosmic::Element<'a, Message>>,
+) -> cosmic::Element<'a, Message> {
+    let spacing = cosmic::theme::spacing();
+    widget::container(content)
+        .width(cosmic::iced::Length::Fill)
+        .padding([spacing.space_xs, spacing.space_s])
+        .into()
+}
+
 /// A compact, full-width disclosure row shared by popup sections.
 pub(super) fn popup_section_heading<'a>(
     heading: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
