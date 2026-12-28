@@ -19,11 +19,11 @@ COSMIC SmartEnergy Monitor brings electricity meters, environmental sensors, sma
 
 [Energy calculations, graphs and solar heatmap](energy.md)
 
-<figure class="concept-preview" markdown>
+<figure class="app-screenshot" markdown>
 
-[![Illustrative power graph](assets/concepts/graphs.svg)](assets/concepts/graphs.svg)
+[![Daily energy history, solar production heatmap and energy flow graphs](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
 
-<figcaption>Concept preview · example graph with fictional readings.</figcaption>
+<figcaption>Actual daily energy view: 365-day solar production heatmap, stacked energy-flow bars, solar input, home use, grid import and energy ratios.</figcaption>
 </figure>
 
 ## A configurable panel and dashboard
@@ -48,11 +48,40 @@ Device control depends on the device, firmware and integration. Hue support cove
 
 [Supported integrations and setup](integrations.md) · [Device compatibility](compatibility.md)
 
-<figure class="concept-preview" markdown>
+<figure class="app-screenshot" markdown>
 
-[![Illustrative room and device controls](assets/concepts/devices.svg)](assets/concepts/devices.svg)
+[![Device graph and measured power comparison](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)
 
-<figcaption>Concept preview · example room and device layout, not an actual screenshot.</figcaption>
+<figcaption>Actual device dashboard with temperature history, measured power comparison, per-device readings and room assignments.</figcaption>
+</figure>
+
+## Internet and router monitoring
+
+The FRITZ!Box integration also exposes router and WAN information when available, including download and upload rates, access type, link status, router model and FRITZ!OS version. Bandwidth gauges and history graphs make network activity visible alongside energy and smart-home measurements.
+
+<figure class="app-screenshot" markdown>
+
+[![Internet bandwidth and FRITZ!Box WAN details](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)
+
+<figcaption>Router details, live download and upload rates, and historical bandwidth graphs.</figcaption>
+</figure>
+
+## Settings and connection management
+
+Settings are grouped by interface, display, data sources, layout and support. Connection settings provide separate enable switches and expandable configuration for each integration, including generic HTTP(S) JSON, Home Assistant, MQTT, Prometheus and headless client mode.
+
+<figure class="app-screenshot" markdown>
+
+[![Application settings overview](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)
+
+<figcaption>Settings navigation keeps interface, refresh, notifications, integrations, layout and diagnostics organized.</figcaption>
+</figure>
+
+<figure class="app-screenshot" markdown>
+
+[![Connection settings with integration switches](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)
+
+<figcaption>Enable only the integrations in use and open an individual connection to configure it.</figcaption>
 </figure>
 
 ## Sensors, weather and alerts
