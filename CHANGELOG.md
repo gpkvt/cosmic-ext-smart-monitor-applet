@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replaced illustrative website artwork with nine real application screenshots and documented energy history, device monitoring, rooms, router bandwidth, graph details, settings and connection management in English and German.
+
+
 - Enabled stacking for bar and area graphs with any two or more selected measurements that share compatible units; retained complementary-measurement restrictions for pie and donut charts.
 
 - Fixed a missing histogram graph description match arm that prevented release builds from compiling.
