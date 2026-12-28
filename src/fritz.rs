@@ -557,6 +557,8 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_fritz(id)).cloned().collect();
     let selected_generic: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_generic_http(id)).cloned().collect();
     let selected_home_assistant: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_home_assistant(id)).cloned().collect();
+    let selected_mqtt: Vec<_> = selected_ains.iter().filter(|id| crate::device::is_mqtt(id)).cloned().collect();
+    crate::mqtt::configure(&settings);
     // Preserve the first configured position and existing case-sensitive
     // selection keys while avoiding repeated normalization during polling.
     let mut selected_positions = std::collections::HashMap::new();
@@ -569,6 +571,9 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     if !selected_home_assistant.is_empty() {
         selected_positions.entry(normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY)).or_insert(selected_ains.len());
     }
+    if !selected_mqtt.is_empty() {
+        selected_positions.entry(normalize_ain_for_selection(crate::mqtt::DEVICE_ID_KEY)).or_insert(selected_ains.len());
+    }
 
     crate::diagnostics::debug(format!(
         "reading refresh started (FRITZ: {}, Tasmota: {})",
@@ -577,7 +582,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     ));
     if !selected_fritz.is_empty() {
         validate_settings(&settings, true)?;
-    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() && selected_generic.is_empty() && selected_home_assistant.is_empty() {
+    } else if selected_tasmota.is_empty() && selected_kasa.is_empty() && selected_generic.is_empty() && selected_home_assistant.is_empty() && selected_mqtt.is_empty() {
         return Err("Select at least one device to monitor".into());
     }
 
@@ -924,6 +929,17 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
                 let id = crate::home_assistant::DEVICE_ID_KEY.to_owned();
                 result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
                 result.missing_devices.push((id, "Home Assistant".into()));
+            }
+        }
+    }
+    if !selected_mqtt.is_empty() && crate::mqtt::configured(&settings) {
+        match crate::mqtt::reading(&settings) {
+            Ok(reading) => result.readings.push(reading),
+            Err(error) => {
+                let id = crate::mqtt::DEVICE_ID_KEY.to_owned();
+                result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
+                let name = if settings.mqtt_name.trim().is_empty() { "MQTT sensors" } else { settings.mqtt_name.trim() };
+                result.missing_devices.push((id, name.to_owned()));
             }
         }
     }
