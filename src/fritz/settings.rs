@@ -167,6 +167,10 @@ pub struct FritzSettings {
     pub panel_internet_bandwidth: bool,
     pub panel_net_power: bool,
     pub solar_uncompensated_export: bool,
+    /// User-entered flat electricity price; empty disables cost calculations.
+    pub energy_price_per_kwh: String,
+    /// Currency symbol used for estimated energy costs.
+    pub energy_currency: String,
     /// Retention period for locally stored daily energy totals.
     pub daily_energy_retention_minutes: u32,
     pub temperature_unit: String,
@@ -290,6 +294,8 @@ impl Default for FritzSettings {
             panel_internet_bandwidth: false,
             panel_net_power: false,
             solar_uncompensated_export: false,
+            energy_price_per_kwh: String::new(),
+            energy_currency: "€".into(),
             daily_energy_retention_minutes: crate::energy_ledger::MAX_RETENTION_MINUTES,
             temperature_unit: "C".into(),
             refresh_interval_seconds: 60,
@@ -840,6 +846,8 @@ impl FritzSettings {
             panel_net_power: get("PANEL_NET_POWER").eq_ignore_ascii_case("true"),
             solar_uncompensated_export: get("SOLAR_UNCOMPENSATED_EXPORT").eq_ignore_ascii_case("true"),
             daily_energy_retention_minutes: parse_daily_energy_retention_minutes(&get("DAILY_ENERGY_RETENTION_MINUTES")),
+            energy_price_per_kwh: get("ENERGY_PRICE_PER_KWH"),
+            energy_currency: { let value = get("ENERGY_CURRENCY"); if value.trim().is_empty() { "€".into() } else { value } },
             notifications_muted: get("NOTIFICATIONS_MUTED").eq_ignore_ascii_case("true"),
             temperature_unit: parse_temperature_unit(&get("TEMPERATURE_UNIT")),
             refresh_interval_seconds: parse_refresh_interval_seconds(&get(
@@ -1040,6 +1048,8 @@ impl FritzSettings {
             &self.weather_location,
             &self.weather_temperature_ain,
             &self.client_mode_url,
+            &self.energy_price_per_kwh,
+            &self.energy_currency,
         ] {
             if value.contains('\n') || value.contains('\r') {
                 return Err("Configuration values must not contain newlines".into());
@@ -1236,6 +1246,7 @@ impl FritzSettings {
             "DAILY_ENERGY_RETENTION_MINUTES={}\n",
             crate::energy_ledger::clamp_retention_minutes(self.daily_energy_retention_minutes)
         ));
+        contents.push_str(&format!("ENERGY_PRICE_PER_KWH={}\nENERGY_CURRENCY={}\n", self.energy_price_per_kwh, self.energy_currency.trim()));
         contents.push_str(&format!(
             "PROMETHEUS_ENABLED={}\n",
             if self.prometheus_enabled {
