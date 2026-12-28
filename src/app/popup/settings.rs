@@ -430,7 +430,9 @@ impl AppModel {
 
         if self.settings.settings_section == "connection" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
-            content = content.push(widget::settings::section().title("FRITZ!Box")
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-fritz") { "▸" } else { "▾" }, "FRITZ!Box")).on_press(Message::ToggleMenuSection("connection-fritz")));
+            if !self.settings.collapsed_menu_sections.contains("connection-fritz") {
+                content = content.push(widget::settings::section().title("FRITZ!Box")
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("FRITZ!Box URL")))
                     .push(widget::text_input(tr("https://fritz.box"), &self.settings.url).on_input(Message::UrlChanged)))
@@ -447,7 +449,10 @@ impl AppModel {
                 .add(widget::settings::item::builder(tr("Allow invalid TLS certificates (FRITZ!Box only)"))
                     .description(tr("Unsafe: disables certificate verification only for FRITZ!Box HTTPS. Prefer a trusted CA certificate. Other integrations have separate TLS policies."))
                     .toggler(self.settings.allow_invalid_certs, Message::AllowInvalidCertsChanged)));
-            content = content.push(widget::settings::section().title(tr("Tasmota devices"))
+            }
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-tasmota") { "▸" } else { "▾" }, tr("Tasmota devices"))).on_press(Message::ToggleMenuSection("connection-tasmota")));
+            if !self.settings.collapsed_menu_sections.contains("connection-tasmota") {
+                content = content.push(widget::settings::section().title(tr("Tasmota devices"))
                 .add(widget::text::caption(tr("Shared credentials used by all Tasmota devices. These are independent of your FRITZ!Box login.")))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Tasmota username")))
@@ -455,11 +460,17 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Tasmota password")))
                     .push(widget::secure_input(tr("Tasmota password"), &self.settings.tasmota_password, None, true).on_input(Message::TasmotaPasswordChanged))));
-            content = content.push(widget::settings::section().title(tr("Kasa devices"))
+            }
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-kasa") { "▸" } else { "▾" }, tr("Kasa devices"))).on_press(Message::ToggleMenuSection("connection-kasa")));
+            if !self.settings.collapsed_menu_sections.contains("connection-kasa") {
+                content = content.push(widget::settings::section().title(tr("Kasa devices"))
                 .add(widget::settings::item::builder(tr("Enable Kasa"))
                     .description(tr("Uses local network access; no TP-Link account is required."))
                     .toggler(self.settings.kasa_enabled, Message::KasaEnabledChanged)));
-            content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
+            }
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-hue") { "▸" } else { "▾" }, "Philips Hue Bridge")).on_press(Message::ToggleMenuSection("connection-hue")));
+            if !self.settings.collapsed_menu_sections.contains("connection-hue") {
+                content = content.push(widget::settings::section().title("Philips Hue Bridge").add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Local Hue Bridge (CLIP v2). Hue lights provide on/off state, not measured W or temperature."),
                 ))
@@ -523,7 +534,10 @@ impl AppModel {
                     crate::i18n::tr(&self.settings.language, "Hue's bridge certificate uses a bridge ID instead of its IP. The Hue-only LAN connection skips TLS certificate checks; use a trusted local network."),
                 ))
                 ));
-            content = content.push(widget::settings::section().title(tr("Netatmo Weather Stations")).add(widget::Column::new().spacing(spacing.space_xs)
+            }
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-netatmo") { "▸" } else { "▾" }, tr("Netatmo Weather Stations"))).on_press(Message::ToggleMenuSection("connection-netatmo")));
+            if !self.settings.collapsed_menu_sections.contains("connection-netatmo") {
+                content = content.push(widget::settings::section().title(tr("Netatmo Weather Stations")).add(widget::Column::new().spacing(spacing.space_xs)
                 .push(widget::text::caption(
                     crate::i18n::tr(&self.settings.language, "Read-only Netatmo cloud API. Create an application and generate a refresh token with read_station scope at dev.netatmo.com. These credentials are saved locally (owner-only); readings are refreshed every five minutes."),
                 ))
@@ -562,6 +576,7 @@ impl AppModel {
                     crate::i18n::tr(&self.settings.language, "Netatmo requires internet access. This applet supports read-only Weather Station modules, not Netatmo thermostats or cameras.")
                 ))
                 ));
+            }
             let mut blink = widget::settings::section().title(tr("Blink (experimental)"))
                 .add(widget::settings::item::builder(tr("Enable Blink"))
                     .description(tr("Run the Blink login helper once before enabling this cloud integration. See the integrations handbook."))
@@ -578,8 +593,13 @@ impl AppModel {
                     .push(widget::button::text(tr("Connect / Refresh Blink")).on_press(Message::RefreshBlink))
                     .push(widget::text::caption(status)));
             }
-            content = content.push(blink);
-            content = content.push(widget::settings::section().title(tr("Generic HTTP(S) JSON device"))
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-blink") { "▸" } else { "▾" }, tr("Blink (experimental)"))).on_press(Message::ToggleMenuSection("connection-blink")));
+            if !self.settings.collapsed_menu_sections.contains("connection-blink") {
+                content = content.push(blink);
+            }
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-generic-http") { "▸" } else { "▾" }, tr("Generic HTTP(S) JSON device"))).on_press(Message::ToggleMenuSection("connection-generic-http")));
+            if !self.settings.collapsed_menu_sections.contains("connection-generic-http") {
+                content = content.push(widget::settings::section().title(tr("Generic HTTP(S) JSON device"))
                 .add(widget::settings::item::builder(tr("Enable generic HTTP device"))
                     .description(tr("Read one local sensor or meter from an HTTP(S) JSON endpoint. The device is added to the normal device list when enabled."))
                     .toggler(self.settings.generic_http_enabled, Message::GenericHttpEnabledChanged))
@@ -613,6 +633,7 @@ impl AppModel {
                     .push(widget::text_input("/illuminance", &self.settings.generic_http_illuminance_path).on_input(|value| Message::GenericHttpMappingChanged("illuminance", value))))
                 .add(widget::button::text(tr("Test JSON mapping")).on_press(Message::TestGenericHttp))
                 .add(widget::text::caption(tr("HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally."))));
+            }
             if let Some(result) = &self.generic_http_test {
                 let detail = match result {
                     Ok(reading) => {
@@ -628,7 +649,9 @@ impl AppModel {
                 };
                 content = content.push(widget::text::caption(detail));
             }
-            content = content.push(widget::settings::section().title(tr("Home Assistant"))
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-home-assistant") { "▸" } else { "▾" }, tr("Home Assistant"))).on_press(Message::ToggleMenuSection("connection-home-assistant")));
+            if !self.settings.collapsed_menu_sections.contains("connection-home-assistant") {
+                content = content.push(widget::settings::section().title(tr("Home Assistant"))
                 .add(widget::settings::item::builder(tr("Enable Home Assistant"))
                     .description(tr("Read configured Home Assistant sensor entities through its REST API. Works in desktop and headless modes."))
                     .toggler(self.settings.home_assistant_enabled, Message::HomeAssistantEnabledChanged))
@@ -662,6 +685,7 @@ impl AppModel {
                     .push(widget::text::body(tr("Illuminance entity")))
                     .push(widget::text_input("sensor.illuminance", &self.settings.home_assistant_illuminance_entity).on_input(|value| Message::HomeAssistantEntityChanged("illuminance", value))))
                 .add(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant)));
+            }
             if let Some(result) = &self.home_assistant_test {
                 let detail = match result {
                     Ok(reading) => {
@@ -678,7 +702,9 @@ impl AppModel {
                 content = content.push(widget::text::caption(detail));
             }
 
-            content = content.push(widget::settings::section().title(tr("MQTT sensor integration"))
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-mqtt") { "▸" } else { "▾" }, tr("MQTT sensor integration"))).on_press(Message::ToggleMenuSection("connection-mqtt")));
+            if !self.settings.collapsed_menu_sections.contains("connection-mqtt") {
+                content = content.push(widget::settings::section().title(tr("MQTT sensor integration"))
                 .add(widget::settings::item::builder(tr("Enable MQTT sensor integration"))
                     .description(tr("Subscribe to numeric sensor topics from an MQTT broker. Works in desktop and headless modes."))
                     .toggler(self.settings.mqtt_enabled, Message::MqttEnabledChanged))
@@ -721,6 +747,7 @@ impl AppModel {
                     .push(widget::text_input("home/illuminance", &self.settings.mqtt_illuminance_topic).on_input(|value| Message::MqttTopicChanged("illuminance", value))))
                 .add(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection))
                 .add(widget::text::caption(tr("MQTT uses a persistent read-only subscription. mqtts:// verifies broker certificates; mqtt:// sends credentials without transport encryption."))));
+            }
             if let Some(result) = &self.mqtt_test {
                 let detail = match result {
                     Ok(host) => format!("{}: {host}", tr("Connected to MQTT broker")),
@@ -728,7 +755,9 @@ impl AppModel {
                 };
                 content = content.push(widget::text::caption(detail));
             }
-            content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
+            content = content.push(widget::button::text(format!("{} {}", if self.settings.collapsed_menu_sections.contains("connection-prometheus") { "▸" } else { "▾" }, tr("Prometheus exporter"))).on_press(Message::ToggleMenuSection("connection-prometheus")));
+            if !self.settings.collapsed_menu_sections.contains("connection-prometheus") {
+                content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
                 .add(widget::Column::new().spacing(spacing.space_xs)
@@ -760,6 +789,7 @@ impl AppModel {
                     crate::i18n::tr(&self.settings.language, "Disabled by default. No authentication or TLS; non-loopback bindings expose device names and IDs to reachable clients. Restrict access with a firewall and trusted networks."),
                 ))
                 ));
+            }
         }
         if self.settings.settings_section == "menu-order" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
