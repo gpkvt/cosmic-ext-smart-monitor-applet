@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Replace the fixed popup section order and visibility toggles with a configurable dashboard. Add, remove and reorder dashboard items across user-defined rows; combine live power and bandwidth cards side by side while keeping wide sections full width. Migrate existing popup layouts automatically.
+
 - Fix financial graph values being treated as on/off states or percentages; show configured currency with two decimal places and use a currency-scaled axis for grid costs, solar savings and surplus value.
 
 - Turn section-specific default graph configurations into selectable templates when adding graphs, including combined measurement and device/room ranking presets. Keep new graphs editable after choosing a template.
