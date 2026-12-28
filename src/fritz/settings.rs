@@ -417,7 +417,7 @@ fn default_dashboard_rows() -> Vec<Vec<String>> {
 fn parse_dashboard_rows(value: &str, legacy_order: &[String], hidden: &[String]) -> Vec<Vec<String>> {
     let rows = if value.trim().is_empty() {
         legacy_order.iter()
-            .filter(|id| !hidden.contains(id))
+            .filter(|id| !hidden.contains(*id))
             .map(|id| vec![id.clone()])
             .collect()
     } else {
