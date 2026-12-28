@@ -622,11 +622,15 @@ impl AppModel {
                         self.tasmota_diagnostic_error = result.tasmota_error;
                         let generic_selected = self.settings.generic_http_enabled
                             && self.settings.ains.iter().any(|id| crate::device::is_generic_http(id));
+                        let home_assistant_selected = crate::home_assistant::configured(&self.settings)
+                            && self.settings.ains.iter().any(|id| crate::device::is_home_assistant(id));
                         let readings: Vec<_> = result.readings.into_iter()
-                            .filter(|reading| !crate::device::is_generic_http(&reading.ain) || generic_selected)
+                            .filter(|reading| (!crate::device::is_generic_http(&reading.ain) || generic_selected)
+                                && (!crate::device::is_home_assistant(&reading.ain) || home_assistant_selected))
                             .collect();
                         let missing_devices: Vec<_> = result.missing_devices.into_iter()
-                            .filter(|(id, _)| !crate::device::is_generic_http(id) || generic_selected)
+                            .filter(|(id, _)| (!crate::device::is_generic_http(id) || generic_selected)
+                                && (!crate::device::is_home_assistant(id) || home_assistant_selected))
                             .collect();
                         let (newly_inactive, recovered) = update_missing_device_state(
                             &mut self.pending_missing_devices,
