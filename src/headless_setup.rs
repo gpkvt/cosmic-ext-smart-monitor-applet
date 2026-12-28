@@ -409,11 +409,17 @@ pub fn run() -> Result<(), String> {
         settings.home_assistant_illuminance_entity = prompt_value("Illuminance entity", &settings.home_assistant_illuminance_entity)?;
         if crate::home_assistant::configured(&settings) {
             let id = crate::home_assistant::DEVICE_ID_KEY;
-            if !settings.known_devices.iter().any(|device| crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)) {
+            let capability = Some(!settings.home_assistant_power_entity.trim().is_empty());
+            if let Some(device) = settings.known_devices.iter_mut().find(|device| {
+                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
+            }) {
+                device.name = "Home Assistant".into();
+                device.power_meter_capability = capability;
+            } else {
                 settings.known_devices.push(FritzDevice {
                     name: "Home Assistant".into(),
                     ain: id.into(),
-                    power_meter_capability: Some(!settings.home_assistant_power_entity.trim().is_empty()),
+                    power_meter_capability: capability,
                 });
             }
             if !settings.ains.iter().any(|ain| crate::device::is_home_assistant(ain)) {
