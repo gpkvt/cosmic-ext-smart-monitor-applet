@@ -1471,6 +1471,18 @@ impl AppModel {
                     self.persist_settings();
                 }
             }
+            Message::ClientModeEnabledChanged(enabled) => {
+                self.settings.client_mode_enabled = enabled
+                    && crate::remote::normalize_client_url(&self.settings.client_mode_url).is_some();
+                self.persist_settings();
+            }
+            Message::ClientModeUrlChanged(url) => {
+                self.settings.client_mode_url = url;
+                if crate::remote::normalize_client_url(&self.settings.client_mode_url).is_none() {
+                    self.settings.client_mode_enabled = false;
+                }
+                self.persist_settings();
+            }
             Message::WeatherNetatmoExtraMetricsChanged(enabled) => {
                 self.settings.weather_netatmo_extra_metrics = enabled;
                 self.persist_settings();
