@@ -10,6 +10,30 @@ use cosmic::widget;
 use super::scroll::SectionColumn;
 
 impl AppModel {
+    fn home_assistant_entity_mapping(&self, label: &'static str, field: &'static str, current: &str) -> cosmic::Element<'_, Message> {
+        let column = widget::Column::new().spacing(cosmic::theme::spacing().space_xxs)
+            .push(widget::text::body(crate::i18n::tr(&self.settings.language, label)));
+        if self.home_assistant_entities.is_empty() {
+            column.push(widget::text_input("sensor.example", current)
+                .on_input(move |value| Message::HomeAssistantEntityChanged(field, value))).into()
+        } else {
+            let mut options = vec![crate::i18n::tr(&self.settings.language, "Not set").to_owned()];
+            options.extend(self.home_assistant_entities.iter()
+                .map(|entity| format!("{} ({})", entity.name, entity.entity_id)));
+            let selected = self.home_assistant_entities.iter()
+                .position(|entity| entity.entity_id == current).map(|index| index + 1).unwrap_or(0);
+            let entities = self.home_assistant_entities.clone();
+            column.push(widget::dropdown::dropdown(options, Some(selected), move |index| {
+                let entity_id = index.checked_sub(1)
+                    .and_then(|index| entities.get(index))
+                    .map(|entity| entity.entity_id.clone())
+                    .unwrap_or_default();
+                Message::HomeAssistantEntityChanged(field, entity_id)
+            })).into()
+        }
+    }
+
+
     fn temperature_location_button(&self, id: &str) -> cosmic::Element<'static, Message> {
         let outdoor = self.settings.temperature_device_is_outdoor(id);
         let labels = ["Indoor", "Outdoor"].map(|label| crate::i18n::tr(&self.settings.language, label).to_owned()).to_vec();
@@ -667,28 +691,24 @@ impl AppModel {
                     .push(widget::secure_input(tr("Long-lived access token"), &self.settings.home_assistant_token, None, true).on_input(Message::HomeAssistantTokenChanged)))
                 .add(widget::text::caption(tr("Create a long-lived access token in your Home Assistant profile. Only the read-only GET /api/states endpoint is used; the token is saved in the owner-only settings file.")))
                 .add(widget::text::caption(tr("Enter entity IDs from Home Assistant. Values are converted from their unit_of_measurement where supported; leave unused fields empty.")))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Power entity (W / kW)")))
-                    .push(widget::text_input("sensor.house_power", &self.settings.home_assistant_power_entity).on_input(|value| Message::HomeAssistantEntityChanged("power", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Temperature entity")))
-                    .push(widget::text_input("sensor.living_room_temperature", &self.settings.home_assistant_temperature_entity).on_input(|value| Message::HomeAssistantEntityChanged("temperature", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Humidity entity")))
-                    .push(widget::text_input("sensor.living_room_humidity", &self.settings.home_assistant_humidity_entity).on_input(|value| Message::HomeAssistantEntityChanged("humidity", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("CO₂ entity")))
-                    .push(widget::text_input("sensor.living_room_co2", &self.settings.home_assistant_co2_entity).on_input(|value| Message::HomeAssistantEntityChanged("co2", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Pressure entity")))
-                    .push(widget::text_input("sensor.outdoor_pressure", &self.settings.home_assistant_pressure_entity).on_input(|value| Message::HomeAssistantEntityChanged("pressure", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Noise entity")))
-                    .push(widget::text_input("sensor.noise_level", &self.settings.home_assistant_noise_entity).on_input(|value| Message::HomeAssistantEntityChanged("noise", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Illuminance entity")))
-                    .push(widget::text_input("sensor.illuminance", &self.settings.home_assistant_illuminance_entity).on_input(|value| Message::HomeAssistantEntityChanged("illuminance", value))))
+                .add(widget::button::text(if self.home_assistant_entities_loading { tr("Fetching Home Assistant entities…") } else { tr("Fetch Home Assistant entities") })
+                    .on_press(Message::FetchHomeAssistantEntities))
+                .add(widget::text::caption(if self.home_assistant_entities.is_empty() {
+                    tr("Fetch the entity list to choose sensor IDs from Home Assistant.")
+                } else {
+                    format!("{}: {}", tr("Home Assistant sensor entities fetched"), self.home_assistant_entities.len())
+                }))
+                .add(self.home_assistant_entity_mapping("Power entity (W / kW)", "power", &self.settings.home_assistant_power_entity))
+                .add(self.home_assistant_entity_mapping("Temperature entity", "temperature", &self.settings.home_assistant_temperature_entity))
+                .add(self.home_assistant_entity_mapping("Humidity entity", "humidity", &self.settings.home_assistant_humidity_entity))
+                .add(self.home_assistant_entity_mapping("CO₂ entity", "co2", &self.settings.home_assistant_co2_entity))
+                .add(self.home_assistant_entity_mapping("Pressure entity", "pressure", &self.settings.home_assistant_pressure_entity))
+                .add(self.home_assistant_entity_mapping("Noise entity", "noise", &self.settings.home_assistant_noise_entity))
+                .add(self.home_assistant_entity_mapping("Illuminance entity", "illuminance", &self.settings.home_assistant_illuminance_entity))
                 .add(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant)));
+            }
+            if let Some(error) = &self.home_assistant_entities_error {
+                content = content.push(widget::text::caption(format!("{}: {error}", tr("Home Assistant entity fetch failed"))));
             }
             if let Some(result) = &self.home_assistant_test {
                 let detail = match result {
