@@ -613,7 +613,7 @@ fn settings_section_title(section: &str) -> &'static str {
         "device" => "Devices",
         "temperatures" => "Groups / Rooms",
         "relationships" => "Device relationships",
-        "menu-order" => "Menu order",
+        "menu-order" => "Dashboard layout",
         "notifications" => "Notifications",
         "energy-costs" => "Energy costs",
         "diagnostics" => "Diagnostics",
