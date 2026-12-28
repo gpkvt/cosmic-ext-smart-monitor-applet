@@ -427,12 +427,13 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, currency
         }
         return row.into();
     }
-    let mut ticks = widget::Column::new().width(Length::Fixed(44.0)).height(height);
+    let financial = config.metrics.iter().any(|metric| matches!(metric, Metric::GridCost | Metric::SolarSavings | Metric::SurplusValue));
+    let mut ticks = widget::Column::new().width(Length::Fixed(if financial { 64.0 } else { 44.0 })).height(height);
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let value = low + (high - low) * f64::from(i) / 4.0;
-        let tick = if high - low < 1.0 { format!("{value:.2}") } else { format!("{value:.1}") };
-        ticks = ticks.push(widget::text::caption(if config.metrics.iter().any(|metric| matches!(metric, Metric::GridCost | Metric::SolarSavings | Metric::SurplusValue)) {
+        let tick = if financial || high - low < 1.0 { format!("{value:.2}") } else { format!("{value:.1}") };
+        ticks = ticks.push(widget::text::caption(if financial {
             format!("{}{tick}", if currency.trim().is_empty() { "€" } else { currency.trim() })
         } else { tick }));
     }
