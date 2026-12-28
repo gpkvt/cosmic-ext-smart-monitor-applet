@@ -134,7 +134,7 @@ impl Data {
         if self.series.iter().all(|s| s.metric.unit().is_empty()) { return (0.0, 1.0); }
         if self.series.iter().all(|s| s.metric.unit() == "%") { return (0.0, 100.0); }
         let include_zero = matches!(config.kind, Kind::Area | Kind::Bar | Kind::Gauge);
-        super::graph_scale::bounds(min, max, include_zero, if max.abs() < 5.0 { 0.1 } else { 1.0 })
+        super::graph_scale::bounds(min, max, include_zero, 0.1)
     }
 }
 
