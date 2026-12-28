@@ -332,5 +332,6 @@
   max-width: none;
   border: 0;
   border-radius: 0;
-  transform: translateX(-0.3%);
+  transform: translate(-0.3%, 0);
+  clip-path: inset(0 0 0.5% 0);
 }

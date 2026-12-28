@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Crop the narrow left-edge capture gutter from all documentation screenshots.
+- Crop the bottom capture border from all documentation screenshots.
 
 - Replaced remaining concept illustrations with focused crops of real application screenshots and removed unused concept assets.
 
