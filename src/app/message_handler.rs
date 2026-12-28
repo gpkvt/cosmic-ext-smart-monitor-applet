@@ -357,6 +357,7 @@ impl AppModel {
                 }
 
                 if !self.netatmo_loading
+                    && self.settings.netatmo_enabled
                     && crate::monitoring::netatmo_configured(&self.settings)
                 {
                     self.netatmo_loading = true;
@@ -536,6 +537,7 @@ impl AppModel {
                     );
                 }
                 if !self.hue_loading
+                    && self.settings.hue_enabled
                     && !self.settings.hue_application_key.trim().is_empty()
                     && !self.settings.hue_bridge_ip.trim().is_empty()
                     && self
@@ -1629,6 +1631,11 @@ impl AppModel {
                 self.settings.settings_section.clear();
                 self.schedule_settings_save();
             }
+            Message::FritzEnabledChanged(enabled) => { self.settings.fritz_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
+            Message::TasmotaEnabledChanged(enabled) => { self.settings.tasmota_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
+            Message::HueEnabledChanged(enabled) => { self.settings.hue_enabled = enabled; self.hue_loading = false; self.hue_lights.clear(); self.hue_sensors.clear(); self.hue_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
+            Message::NetatmoEnabledChanged(enabled) => { self.settings.netatmo_enabled = enabled; self.netatmo_loading = false; self.netatmo_sensors.clear(); self.netatmo_next_refresh_at = enabled.then(|| Instant::now()); self.schedule_settings_save(); }
+            Message::GenericHttpSourceEnabledChanged(enabled) => { self.settings.generic_http_enabled = enabled; self.next_refresh_at = Some(Instant::now()); self.schedule_settings_save(); }
             Message::UrlChanged(value) => {
                 self.settings.url = value;
                 self.persist_settings();
@@ -1735,7 +1742,7 @@ impl AppModel {
                 self.persist_settings();
             }
             Message::RefreshNetatmo => {
-                if self.netatmo_loading || self.netatmo_next_refresh_at.is_some_and(|at| at > Instant::now()) {
+                if !self.settings.netatmo_enabled || self.netatmo_loading || self.netatmo_next_refresh_at.is_some_and(|at| at > Instant::now()) {
                     return Task::none();
                 }
                 if self.settings.netatmo_client_id.trim().is_empty()
@@ -2699,6 +2706,7 @@ impl AppModel {
                 self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
             }
             Message::DiscoverTasmota => {
+                if !self.settings.tasmota_enabled { return Task::none(); }
                 if self.tasmota_discovering || self.devices_loading || self.refresh_started_at.is_some()
                     || !self.pending_power_targets.is_empty()
                 {
@@ -2769,6 +2777,7 @@ impl AppModel {
                 self.device_scan_type = value.min(6);
             }
             Message::DiscoverDevices => {
+                if !self.settings.fritz_enabled && !self.settings.tasmota_enabled && !self.settings.kasa_enabled { return Task::none(); }
                 if self.devices_loading || self.tasmota_discovering {
                     return Task::none();
                 }
