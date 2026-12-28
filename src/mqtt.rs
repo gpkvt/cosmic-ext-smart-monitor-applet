@@ -519,6 +519,8 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                         && config.same_connection(&updated)
                     {
                         config = updated;
+                        let reading = cache().lock().ok().and_then(|cache| cache.reading(&config));
+                        publish_reading(reading);
                         continue;
                     }
                     reconfigure = true;
