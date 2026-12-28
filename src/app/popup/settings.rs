@@ -890,6 +890,7 @@ impl AppModel {
                 let mut ordered_devices: Vec<SettingsDeviceEntry<'_>> = self
                     .settings.known_devices
                     .iter()
+                    .filter(|device| !crate::device::is_generic_http(&device.ain) || self.settings.generic_http_enabled)
                     .map(SettingsDeviceEntry::Metered)
                     .chain(self.hue_lights.iter().map(SettingsDeviceEntry::HueLight))
                     .chain(self.hue_sensors.iter().map(SettingsDeviceEntry::HueSensor))
