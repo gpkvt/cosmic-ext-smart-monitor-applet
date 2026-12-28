@@ -4,95 +4,155 @@ hide:
   - toc
 ---
 
-# COSMIC SmartEnergy Monitor
+<div class="home-hero" markdown>
 
-<div class="hero" markdown>
+<span class="eyebrow">COSMIC DESKTOP · OPEN SOURCE · IN RUST ENTWICKELT</span>
 
-<span class="eyebrow">OPEN SOURCE · FÜR COSMIC ENTWICKELT</span>
+# Energie sichtbar machen.
 
-## Energie im eigenen Zuhause verstehen.
+Überwachen Sie Stromverbrauch, Solarerzeugung und Ihr Smart Home mit einem einzigen eleganten Desktop-Applet. Verbinden Sie lokale Geräte, Cloud-Dienste und eigene Sensoren – optional auch ohne grafische Desktop-Sitzung.
 
-Erfahren Sie, wie viel Energie Ihr Zuhause verbraucht, was Ihre Solaranlage erzeugt und wie sich das Raumklima verändert – direkt auf Ihrem Desktop.
+[Jetzt starten](installation.md){ .md-button .md-button--primary }
+[Alle Funktionen entdecken](features.md){ .md-button }
 
-[Alle Funktionen entdecken](features.md){ .md-button .md-button--primary }
-[Herunterladen und installieren](installation.md){ .md-button }
+<div class="hero-meta" markdown>
+
+**Native COSMIC-Erfahrung** · **Lokale Integrationen** · **Desktop oder Headless**
+
+</div>
+</div>
+
+<figure class="concept-preview hero-preview" markdown>
+
+[![Illustratives Dashboard von COSMIC SmartEnergy Monitor](assets/concepts/overview.svg)](assets/concepts/overview.svg)
+
+<figcaption>Oberflächenkonzept mit beispielhaften Werten – kein Screenshot der laufenden Anwendung.</figcaption>
+</figure>
+
+<div class="product-facts" markdown>
+
+- **10** Integrationsfamilien
+- **72 Std.** aktuelle Sensorhistorie
+- **365 Tage** Solarenergiewerte
+- **2 Modi** Desktop und Headless
+
+</div>
+
+## Das Smart Home auf einen Blick
+
+<div class="feature-grid" markdown>
+
+<div class="feature-panel" markdown>
+
+### ⚡ Energie im Blick
+
+Verfolgen Sie aktuelle Leistung und Energie. Vergleichen Sie Solarerzeugung und Haushaltsverbrauch, sehen Sie geschätzte Netzflüsse und finden Sie die größten Verbraucher.
+
+</div>
+<div class="feature-panel" markdown>
+
+### 📈 Aussagekräftige Verläufe
+
+Erkunden Sie konfigurierbare Diagramme, Energievergleiche der letzten sieben Tage und ein ganzes Jahr Solarproduktion. Interaktive Details machen Messwerte verständlich.
+
+</div>
+<div class="feature-panel" markdown>
+
+### 🌡️ Raumklima verstehen
+
+Führen Sie Temperatur, Luftfeuchtigkeit, CO₂, Druck, Geräuschpegel und Beleuchtungsstärke zusammen. Vergleichen Sie Räume und aktivieren Sie optionale Grenzwertwarnungen.
+
+</div>
+</div>
+
+## Verbinden Sie Ihre vorhandenen Geräte
+
+Von lokalen Zwischensteckern über Cloud-Dienste bis hin zu DIY-Sensoren: Wählen Sie die Integrationen, die zu Ihrem Zuhause passen. Jede Verbindung lässt sich unabhängig aktivieren.
+
+<div class="integration-grid" markdown>
+
+<div class="integration-card" markdown>
+
+<span class="integration-tag">LOKALE GERÄTE</span>
+
+### FRITZ!Box · Tasmota · Kasa
+
+Leistungs- und Energiemessung, Geräteerkennung und unterstützte Schaltfunktionen – mit lokaler Netzwerkkommunikation.
+
+</div>
+<div class="integration-card" markdown>
+
+<span class="integration-tag">SMART HOME</span>
+
+### Philips Hue · Netatmo · Blink
+
+Lampensteuerung und Umweltsensoren, Wetterstationswerte sowie experimentelle, schreibgeschützte Blink-Sensordaten.
+
+</div>
+<div class="integration-card integration-card-new" markdown>
+
+<span class="integration-tag">NEU · FLEXIBLE QUELLEN</span>
+
+### Home Assistant · MQTT
+
+Ordnen Sie Home-Assistant-Sensoren zu oder abonnieren Sie MQTT-Topics. Beide Integrationen funktionieren im Desktop- und Headless-Betrieb.
+
+</div>
+<div class="integration-card integration-card-new" markdown>
+
+<span class="integration-tag">NEU · DIY-FREUNDLICH</span>
+
+### Mehrere HTTP(S)-JSON-Geräte
+
+Verbinden Sie beliebig viele JSON-Endpunkte – auch ESP32-Sensoren. Ordnen Sie Leistungs- und Umgebungswerte über einfache JSON-Pointer-Pfade zu.
+
+</div>
+<div class="integration-card" markdown>
+
+<span class="integration-tag">ONLINE-DATEN</span>
+
+### OpenWeatherMap
+
+Ergänzen Sie lokale Messwerte um aktuelle Wetterbedingungen, Vorhersagen und Außenluftqualität.
+
+</div>
+</div>
+
+[Integrationen und Kompatibilität vergleichen](compatibility.md){ .md-button }
+
+## Mehr als ein Desktop-Widget
+
+<div class="product-story" markdown>
+
+### Gestalten Sie Ihr Panel
+
+Wählen Sie die Werte, die im COSMIC-Panel sichtbar bleiben. Das Popup bietet Gerätelisten, Raumgruppen, sortierbare Messwerte und konfigurierbare Diagramme.
+
+### Ohne Desktop weiter überwachen
+
+Betreiben Sie den optionalen Headless-Monitor auf einem Server oder Home-Hub. Home Assistant, MQTT und generische HTTP(S)-Quellen verwenden denselben Überwachungspfad; zwischengespeicherte Messwerte stehen dem Prometheus-Exporter zur Verfügung.
+
+### Messwerte richtig einordnen
+
+Gemessene Werte, Schätzungen und nicht verfügbare Daten bleiben unterscheidbar. Energiewerte vermeiden bei konfigurierten Gerätebeziehungen Doppelzählungen; nicht unterstützte Messwerte werden nicht erfunden.
 
 </div>
 
 <figure class="concept-preview" markdown>
 
-[![Illustrative Energieübersicht](assets/concepts/overview.svg)](assets/concepts/overview.svg)
+[![Illustrative Geräte- und Raumübersicht](assets/concepts/devices.svg)](assets/concepts/devices.svg)
 
-<figcaption>Konzeptansicht · beispielhafte Oberfläche mit Testwerten, kein echter Screenshot.</figcaption>
+<figcaption>Konzeptansicht für Geräte und Räume – illustrativ, kein echter Anwendungsscreenshot.</figcaption>
 </figure>
 
-<div class="product-facts" markdown>
+## Open Source. Für COSMIC entwickelt.
 
-- **Live**-Leistungs- und Sensorwerte
-- **72 Stunden** aktuelle Sensorhistorie
-- **365 Tage** gespeicherte Solarenergiewerte
-- **7** unterstützte Integrationsfamilien
+COSMIC SmartEnergy Monitor ist ein kostenloses Community-Projekt in Rust für COSMIC Desktop.
 
-</div>
+[COSMIC SmartEnergy Monitor installieren](installation.md){ .md-button .md-button--primary }
+[Veröffentlichungen auf GitHub](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/releases){ .md-button }
+[Handbuch lesen](features.md){ .md-button }
 
-## Vom schnellen Überblick zu detaillierten Einblicken
+---
 
-<div class="product-story" markdown>
-
-### Wissen, wohin die Energie fließt
-
-Sehen Sie Verbrauch und Erzeugung getrennt, verfolgen Sie geschätzte Energieflüsse zwischen Solar, Haushalt und Netz und erkennen Sie Geräte oder Räume mit hohem Verbrauch. Historische Diagramme machen wiederkehrende Muster sichtbar.
-
-### Den Desktop zum Dashboard machen
-
-Wählen Sie die Werte für das COSMIC-Panel aus. Das Popup bietet detaillierte Messungen, sortierbare Gerätelisten und konfigurierbare Diagramme. Ordnen Sie die Informationen nach Ihren Bedürfnissen statt nach einem festen Dashboard.
-
-### Das Raumklima verstehen
-
-Kombinieren Sie unterstützte Temperatur-, Feuchte-, CO₂-, Licht- und weitere Umweltsensoren. Vergleichen Sie Räume, unterscheiden Sie Innen- und Außenwerte und erhalten Sie optional Benachrichtigungen bei Grenzwertüberschreitungen.
-
-</div>
-
-[Alle Funktionen ansehen](features.md)
-
-## Ein Applet, viele Geräte
-
-<div class="grid cards" markdown>
-
--   **FRITZ!Box · Tasmota · TP-Link Kasa**
-
-    Leistungs- und Energiewerte kompatibler Messgeräte sowie unterstützte Schaltfunktionen.
-
--   **Philips Hue**
-
-    Kompatible Lampen steuern und verfügbare Umwelt- und Bewegungssensoren auslesen.
-
--   **Netatmo · Blink**
-
-    Wetterstationswerte und unterstützte zuletzt gemeldete Kamerasensorwerte.
-
--   **OpenWeatherMap**
-
-    Aktuelles Wetter, Vorhersagen und Außenluftqualität.
-
-</div>
-
-[Kompatibilität und Einschränkungen](compatibility.md)
-
-## Für Ihr Zuhause gemacht
-
-- **Unabhängige Integrationen:** Aktivieren Sie nur die Dienste, die Sie nutzen.
-- **Lokale Überwachung:** Unterstützte LAN-Geräte kommunizieren lokal; optionale Cloud-Dienste benötigen Internetzugang.
-- **Nachvollziehbare Messwerte:** Messwerte, Schätzungen und fehlende Daten werden unterschieden.
-- **Flexible Nutzung:** Desktop-Applet oder optionale Headless-Überwachung mit Prometheus-Export.
-
-## Energie sichtbar machen
-
-COSMIC SmartEnergy Monitor ist ein kostenloses, unabhängiges Community-Projekt in Rust für COSMIC Desktop.
-
-[Herunterladen und installieren](installation.md){ .md-button .md-button--primary }
-[GitHub Releases](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/releases){ .md-button }
-
-## Lizenz und Marken
-
-Lizenziert unter der [MIT-Lizenz](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/blob/main/LICENSE). COSMIC SmartEnergy Monitor ist ein Community-Projekt und **nicht mit FRITZ! GmbH, Philips Hue, Netatmo oder deren Herstellern verbunden, von ihnen gesponsert oder empfohlen**. FRITZ!, FRITZ!Box, Philips Hue, Netatmo und zugehörige Namen sind Marken ihrer jeweiligen Eigentümer und dienen ausschließlich der Beschreibung der Kompatibilität.
+Lizenziert unter der [MIT-Lizenz](https://github.com/gpkvt/cosmic-ext-smart-monitor-applet/blob/main/LICENSE). Dieses unabhängige Community-Projekt ist nicht mit den Herstellern der unterstützten Geräte verbunden und wird von ihnen nicht empfohlen. Produkt- und Markennamen dienen ausschließlich der Beschreibung der Kompatibilität.
