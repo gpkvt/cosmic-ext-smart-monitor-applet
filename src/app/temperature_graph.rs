@@ -61,11 +61,12 @@ impl Plot {
     fn index(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
         if bounds.width <= 0.0 || self.history.samples.is_empty() { return None; }
         let point = cursor.position_in(bounds)?;
-        Some(((point.x / bounds.width * self.history.samples.len() as f32) as usize).min(self.history.samples.len() - 1))
+        let plot_width = (bounds.width - 16.0).max(1.0);
+        Some((((point.x - 8.0).max(0.0) / plot_width * self.history.samples.len() as f32) as usize).min(self.history.samples.len() - 1))
     }
 
     fn point(&self, index: usize, value: f64, width: f32, height: f32) -> Point {
-        let x = width * (index as f32 + 0.5) / self.history.samples.len() as f32;
+        let x = 8.0 + (width - 16.0).max(1.0) * (index as f32 + 0.5) / self.history.samples.len() as f32;
         let fraction = (temperature_in_unit(value, &self.unit) - self.minimum) / (self.maximum - self.minimum);
         Point::new(x, height - 2.0 - (height - 4.0).max(0.0) * fraction as f32)
     }
@@ -90,7 +91,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
             let grid = Color { a: 0.28, ..Color::from_rgb8(140, 147, 158) };
             for i in 0..=4 {
                 let y = 2.0 + (height - 4.0) * i as f32 / 4.0;
-                frame.stroke(&canvas::Path::line(Point::new(0.0, y), Point::new(width, y)),
+                frame.stroke(&canvas::Path::line(Point::new(8.0, y), Point::new(width - 8.0, y)),
                     canvas::Stroke::default().with_color(grid));
             }
             // Never connect across intervals without measurements.
@@ -110,7 +111,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let foreground: Color = theme.cosmic().on_bg_color().into();
         let background: Color = theme.cosmic().bg_color().into();
-        let center = bounds.width * (index as f32 + 0.5) / self.history.samples.len() as f32;
+        let center = 8.0 + (bounds.width - 16.0).max(1.0) * (index as f32 + 0.5) / self.history.samples.len() as f32;
         let mut guide = canvas::Stroke::default().with_color(Color { a: 0.65, ..foreground });
         guide.line_dash = canvas::LineDash { segments: &[4.0, 3.0], offset: 0 };
         frame.stroke(&canvas::Path::line(Point::new(center, 0.0), Point::new(center, bounds.height)), guide);
@@ -143,7 +144,7 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
     let (min, max) = history.samples.iter().flatten().map(|v| temperature_in_unit(*v, unit))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), v| (min.min(v), max.max(v)));
     let (minimum, maximum) = if min.is_finite() { super::graph_scale::bounds(min, max, false, 0.1) } else { (0.0, 4.0) };
-    let mut ticks = widget::Column::new().width(Length::Fixed(38.0)).height(height);
+    let mut ticks = widget::Column::new().width(Length::Fixed(44.0)).height(height);
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let v = minimum + (maximum - minimum) * f64::from(i) / 4.0;
@@ -158,7 +159,7 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
         let format = if history.long_range() { if large { "%d.%m. %H:%M" } else { "%d.%m." } } else { "%H:%M" };
         labels = labels.push(widget::text::caption(history.time_label(index, format)).width(Length::Fill).align_x(Alignment::Center));
     }
-    widget::Row::new().spacing(2).width(Length::Fill).push(ticks)
+    widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(plot).push(labels)).into()
 }
 
