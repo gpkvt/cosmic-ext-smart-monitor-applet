@@ -2357,6 +2357,19 @@ impl AppModel {
                         self.settings.ains.retain(|ain| crate::device::selection_key(ain) != crate::device::selection_key(&key));
                     }
                 }
+                if let Some(device) = self.settings.generic_http_devices.iter().find(|device| device.id == id && device.enabled && !device.url.trim().is_empty()) {
+                    let key = device.device_id();
+                    let name = if device.name.trim().is_empty() { "Generic HTTP device" } else { device.name.trim() };
+                    let capability = Some(!device.power_path.trim().is_empty());
+                    if let Some(known) = self.settings.known_devices.iter_mut().find(|known| crate::device::selection_key(&known.ain) == crate::device::selection_key(&key)) {
+                        known.name = name.to_owned();
+                        known.power_meter_capability = capability;
+                    } else {
+                        self.settings.known_devices.push(crate::fritz::FritzDevice {
+                            name: name.to_owned(), ain: key, power_meter_capability: capability,
+                        });
+                    }
+                }
                 self.generic_http_test = None;
                 self.schedule_settings_save();
             }
