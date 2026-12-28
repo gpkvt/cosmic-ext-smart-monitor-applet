@@ -1,4 +1,4 @@
-use super::super::{AppModel, Message, SliderTarget, format_countdown, format_duration_minutes, menu_element_label, is_newer_version, is_current_or_newer_version};
+use super::super::{AppModel, Message, SliderTarget, format_countdown, format_duration_minutes, dashboard_item_label, is_newer_version, is_current_or_newer_version};
 use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_header, settings_section_header, settings_connection_heading, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
 use super::super::environment::{format_temperature, panel_sensor_is_selected, panel_sensor_value};
 use super::super::device_list::{device_order_position, hue_device_id, hue_device_is_visible, SettingsDeviceEntry};
@@ -1014,7 +1014,7 @@ impl AppModel {
 
                 for id in items {
                     let Some(id) = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied().find(|candidate| *candidate == id.as_str()) else { continue };
-                    let label = crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device));
+                    let label = crate::i18n::tr(&self.settings.language, dashboard_item_label(id, has_input_device));
                     let controls = widget::Row::new()
                         .width(cosmic::iced::Length::Shrink)
                         .spacing(spacing.space_xs)
@@ -1029,7 +1029,7 @@ impl AppModel {
                     .filter(|id| !self.settings.dashboard_rows.iter().flatten().any(|existing| existing.as_str() == *id))
                     .collect();
                 if !available.is_empty() {
-                    let options = available.iter().map(|id| crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device)).to_owned()).collect();
+                    let options = available.iter().map(|id| crate::i18n::tr(&self.settings.language, dashboard_item_label(id, has_input_device)).to_owned()).collect();
                     let row = widget::Row::new()
                         .width(cosmic::iced::Length::Shrink)
                         .spacing(spacing.space_xs)
