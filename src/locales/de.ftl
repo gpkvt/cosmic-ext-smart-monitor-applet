@@ -732,3 +732,5 @@ generic-http-pressure = Luftdruck (hPa)
 generic-http-noise = Geräuschpegel (dB)
 generic-http-illuminance = Beleuchtungsstärke (lx)
 generic-http-security-note = HTTP-Anfragen sind schreibgeschützt, haben ein Zeitlimit von 10 Sekunden und Antworten sind auf 256 KiB begrenzt. TLS-Zertifikate werden normal geprüft.
+
+fritz-tasmota-kasa-http-refresh = FRITZ! / Tasmota / Kasa / HTTP
