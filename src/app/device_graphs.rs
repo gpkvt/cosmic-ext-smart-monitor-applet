@@ -490,6 +490,7 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
         Kind::Area => "The area below the plotted values emphasizes their development over time.",
         Kind::Gauge => "The gauge displays the current available value relative to its shown scale. The scale may depend on the recorded range; it is not a safety threshold or rated maximum.",
         Kind::Number => "The single-number display shows the current available value of each selected measurement.",
+        Kind::Histogram => "The histogram shows how often recent measurement values fall within each value range.",
     };
     notes = notes.push(widget::text::caption(tr(kind)));
     if config.stacked {
