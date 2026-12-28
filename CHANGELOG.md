@@ -1,4 +1,10 @@
-# Changelog\n\n## Unreleased\n\n- Added a configurable histogram graph that displays the frequency distribution of recent measurement samples.\n\n
+# Changelog
+
+## Unreleased
+
+- Added a configurable histogram graph that displays the frequency distribution of recent measurement samples.
+
+
 
 - Fixed Home Assistant settings UI compilation errors caused by mixed caption string types and mismatched element lifetimes.
 
