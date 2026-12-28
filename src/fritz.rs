@@ -565,9 +565,6 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     for (position, id) in selected_ains.iter().enumerate() {
         selected_positions.entry(normalize_ain_for_selection(id)).or_insert(position);
     }
-    if !selected_generic.is_empty() {
-        selected_positions.entry(normalize_ain_for_selection(crate::generic_http::DEVICE_ID_KEY)).or_insert(selected_ains.len());
-    }
     if !selected_home_assistant.is_empty() {
         selected_positions.entry(normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY)).or_insert(selected_ains.len());
     }
@@ -914,7 +911,7 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
         for device in devices.into_iter().filter(|device| device.enabled && !device.url.trim().is_empty()) {
             let id = device.device_id();
             if !selected_generic.iter().any(|selected| normalize_ain_for_selection(selected) == normalize_ain_for_selection(&id))
-                && !selected_generic.iter().any(|selected| normalize_ain_for_selection(selected) == normalize_ain_for_selection(crate::generic_http::DEVICE_ID_KEY)) {
+ {
                 continue;
             }
             match crate::generic_http::fetch_device(&device).await {
