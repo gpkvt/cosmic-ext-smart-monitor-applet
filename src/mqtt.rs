@@ -180,7 +180,7 @@ impl Cache {
     }
 
     fn expire(sample: &mut Option<Sample>) -> bool {
-        if sample.is_some_and(|sample| sample.at.elapsed() > STALE_AFTER) {
+        if sample.as_ref().is_some_and(|sample| sample.at.elapsed() > STALE_AFTER) {
             *sample = None;
             true
         } else {
