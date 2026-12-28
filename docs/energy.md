@@ -8,6 +8,13 @@ Power (W) is instantaneous; energy (Wh) is accumulated over time. Designate prod
 
 The live energy-flow diagram animates solar supplied to the home (green), grid import (orange) and surplus exported directly from solar to the grid (purple). Inactive connections are dimmed. The percentages refer to current monitored household demand. Export animation reflects the estimated physical flow regardless of the compensation setting.
 
+<figure class="app-screenshot" markdown>
+
+[![Current power summary with live solar, home and grid flow](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)](assets/screenshots/Screenshot_2026-12-28_16-57-00.png)
+
+<figcaption>The current-power section combines the live flow diagram, today's and previous days' energy totals, and configurable energy graphs.</figcaption>
+</figure>
+
 ## Daily energy graphs
 
 The Daily Energy section displays the last seven calendar days, including today's accumulated values. Expand it to see the table and graph previews for consumption and, when solar is configured, generation, grid import and the IN / OUT 100% stacked area chart. Hover over any graph preview or expanded graph to highlight the selected day and see its date and color-coded series values. Click a preview for a larger graph, daily values and Min, Average, Max and Last statistics. Use the up/down arrows to change the order of the value table, individual graphs and solar heatmap within this section. Hold either graph arrow for at least 600 ms to switch between half-width and full-width previews, without changing their order. The table and yearly heatmap always occupy their own rows; graphs can also be placed above the table. Order and width preferences are saved. Missing values are not zero; estimated imports are marked ≈ and lower bounds ≥. The IN / OUT chart shows generation and consumption as shares of their combined daily total, with statistics for the generation share. Missing days and days with two zero totals remain blank. The table retains the generation-to-consumption ratio. Neither measure is the fraction of consumption supplied by solar.
@@ -15,6 +22,13 @@ The Daily Energy section displays the last seven calendar days, including today'
 The Energy Flow graph shows daily self-consumed solar energy, grid import and export as stacked bars in Wh. It uses the same reconciled flow estimates as the daily summary and leaves days with unknown splits blank. Hover over a day for all three values; open the graph for per-flow statistics and daily values. The graph is sortable and appears when solar input is configured.
 
 Two compact percentage graphs complement Energy Flow: Self-Consumption is the share of solar generation used at home, and Energy Independence is the share of monitored household consumption supplied by solar. Both use reconciled flow estimates rather than the generation-to-consumption ratio. A zero denominator or unknown flow split leaves a gap. Both have a fixed 0–100% axis, hover values, detailed statistics and saved ordering.
+
+<figure class="app-screenshot" markdown>
+
+[![Daily energy dashboard with solar heatmap and multiple energy graphs](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
+
+<figcaption>The daily energy section combines the solar production calendar with energy-flow, solar input, home use, grid import, self-consumption and energy-independence graphs.</figcaption>
+</figure>
 
 ## Solar heatmap · Last 365 days
 
@@ -30,11 +44,25 @@ Groups containing Hue lights have a compact lightbulb button in a shared column 
 
 Expand a room to see its available seven-day consumption and solar generation graphs below its members. Click a preview for a detailed view. Use the arrows to reorder available graphs and hold either arrow to switch their width independently for each room or group. Historical energy uses current group assignments and meter relationships; unavailable metrics are omitted. Temperature history is shown when available; other environmental readings are live values.
 
+<figure class="app-screenshot" markdown>
+
+[![Room and group overview with environmental measurements](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)](assets/screenshots/Screenshot_2026-12-28_16-57-15.png)
+
+<figcaption>Room rows summarize available power, temperature, humidity, CO₂, illuminance and noise measurements.</figcaption>
+</figure>
+
 ## Configurable device graphs
 
 Use the + button beside a device header to add a graph. Choose a reported value and a line, bar, area, gauge or single-number visualization. Open any custom graph preview to edit its values, visualization and range, save changes, or delete the graph without deleting its measurement history. The arrows reorder previews; hold either arrow for at least 600 ms to switch between half and full width. Graph settings are saved per device.
 
 Compatible measurements with the same unit can be displayed together. Bar and area charts can stack the positive and negative magnitudes of measured power; unrelated measurements are not added together. Gauges use a scale derived from available values, and gauges and single-number cards show the latest available reading. Power charts display the raw meter reading rather than attributed consumption after child-meter subtraction. Daily energy uses the existing seven-day meter ledger and marks estimated data with ≈.
+
+<figure class="app-screenshot" markdown>
+
+[![Expanded energy graph with statistics and graph configuration](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)](assets/screenshots/Screenshot_2026-12-28_16-59-10.png)
+
+<figcaption>Expanded graph details show the time series, per-series minimum, average, maximum and last values, plus graph type and measurement selection.</figcaption>
+</figure>
 
 The graphical applet retains one available observation per five-minute interval for 72 hours using existing provider refreshes. Select 24h or 72h for time-series graphs. Missing samples remain gaps; older measurements cannot be reconstructed. Existing temperature and daily energy history can be reused immediately. The other histories start accumulating after the update. Built-in aggregate graphs remain separate from the configurable device graphs.
 

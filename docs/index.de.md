@@ -22,11 +22,11 @@ hide:
 </div>
 </div>
 
-<figure class="concept-preview hero-preview" markdown>
+<figure class="app-screenshot hero-preview" markdown>
 
-[![Illustratives Dashboard von COSMIC SmartEnergy Monitor](assets/concepts/overview.svg)](assets/concepts/overview.svg)
+[![COSMIC SmartEnergy Monitor mit Wetter, Live-Energiefluss und Dashboard-Diagrammen](assets/screenshots/Screenshot_2026-12-28_16-56-46.png)](assets/screenshots/Screenshot_2026-12-28_16-56-46.png)
 
-<figcaption>Oberflächenkonzept mit beispielhaften Werten – kein Screenshot der laufenden Anwendung.</figcaption>
+<figcaption>Die echte Anwendungsoberfläche vereint Wetter, Umgebungswerte, aktuellen Energiefluss und konfigurierbare Diagramme.</figcaption>
 </figure>
 
 <div class="product-facts" markdown>
@@ -138,11 +138,11 @@ Gemessene Werte, Schätzungen und nicht verfügbare Daten bleiben unterscheidbar
 
 </div>
 
-<figure class="concept-preview" markdown>
+<figure class="app-screenshot" markdown>
 
-[![Illustrative Geräte- und Raumübersicht](assets/concepts/devices.svg)](assets/concepts/devices.svg)
+[![COSMIC SmartEnergy Monitor mit Geräte- und Raumübersicht](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)
 
-<figcaption>Konzeptansicht für Geräte und Räume – illustrativ, kein echter Anwendungsscreenshot.</figcaption>
+<figcaption>Echte Geräteübersicht mit gemessener Leistung, Temperaturverlauf, Gerätevergleich und Raumgeräten.</figcaption>
 </figure>
 
 ## Open Source. Für COSMIC entwickelt.
