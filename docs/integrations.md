@@ -51,7 +51,7 @@ A generic read-only HTTP integration can poll one sensor or meter that exposes J
 
 1. Enable the integration and enter a device name and HTTP(S) endpoint URL.
 2. Enter a JSON Pointer path for each measurement the endpoint provides. For example, if the response is `{"sensor":{"watts":42.5,"temp":21.8,"rh":48}}`, use `/sensor/watts`, `/sensor/temp` and `/sensor/rh` for power, temperature and humidity.
-3. Leave unsupported fields empty. The device appears in the normal Devices list; select it there to include its readings.
+3. Leave unsupported fields empty. Choose **Test JSON mapping** to fetch the endpoint and preview the mapped values. The device appears in the normal Devices list; select it there to include its readings.
 
 Supported mappings are power in W, temperature in °C, relative humidity in %, CO₂ in ppm, pressure in hPa, noise in dB and illuminance in lx. A mapped power value participates in the normal live power and energy calculations; environmental values appear with the other sensor readings. The integration uses the normal device refresh interval and works in desktop and headless modes.
 
