@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 static CLIENT_URL: OnceLock<String> = OnceLock::new();
+static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
 pub fn set_client_url(url: String) {
     let _ = CLIENT_URL.set(url);
@@ -43,11 +44,8 @@ pub struct Snapshot {
 
 pub async fn fetch_snapshot(base_url: String) -> Result<Snapshot, String> {
     let url = format!("{}/snapshot", base_url.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .build()
-        .map_err(|error| format!("Cannot create headless client: {error}"))?;
-    let response = client.get(url).send().await
+    let client = HTTP_CLIENT.get_or_init(reqwest::Client::new);
+    let response = client.get(url).timeout(Duration::from_secs(5)).send().await
         .map_err(|error| format!("Cannot reach headless monitor: {error}"))?;
     if !response.status().is_success() {
         return Err(format!("Headless monitor returned HTTP {}", response.status()));
@@ -56,10 +54,15 @@ pub async fn fetch_snapshot(base_url: String) -> Result<Snapshot, String> {
     if response.content_length().is_some_and(|length| length > MAX_SNAPSHOT_BYTES as u64) {
         return Err("Headless snapshot exceeds the 4 MiB limit".into());
     }
-    let bytes = response.bytes().await
-        .map_err(|error| format!("Cannot read headless snapshot: {error}"))?;
-    if bytes.len() > MAX_SNAPSHOT_BYTES {
-        return Err("Headless snapshot exceeds the 4 MiB limit".into());
+    let mut response = response;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await
+        .map_err(|_| "Cannot read headless snapshot")?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_SNAPSHOT_BYTES {
+            return Err("Headless snapshot exceeds the 4 MiB limit".into());
+        }
+        bytes.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&bytes)
         .map_err(|_| "Headless monitor returned an invalid snapshot".into())
