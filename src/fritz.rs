@@ -113,7 +113,7 @@ pub use diagnostics::{collect_fritzbox_debug_dump, http_request_diagnostics};
 use diagnostics::record_http_response_with_method;
 use transport::{read_xml_response, authenticated_client};
 use soap::{fetch_box_info, FritzSoapClient};
-pub use settings::{FritzSettings, GenericHttpDevice, GraphItem, TemperatureAlertThresholds};
+pub use settings::{FritzSettings, GenericHttpDevice, GraphItem, TemperatureAlertThresholds, DASHBOARD_ITEM_IDS};
 
 fn validate_settings(settings: &FritzSettings, require_ain: bool) -> Result<(), String> {
     if !(settings.url.starts_with("http://") || settings.url.starts_with("https://")) {
