@@ -840,7 +840,8 @@ impl FritzSettings {
             ))
             .map(|address| address.to_string())
             .unwrap_or_else(|| crate::prometheus::DEFAULT_BIND_ADDRESS.into()),
-            client_mode_enabled: get("CLIENT_MODE_ENABLED").eq_ignore_ascii_case("true"),
+            client_mode_enabled: get("CLIENT_MODE_ENABLED").eq_ignore_ascii_case("true")
+                && crate::remote::normalize_client_url(&get("CLIENT_MODE_URL")).is_some(),
             client_mode_url: crate::remote::normalize_client_url(&get("CLIENT_MODE_URL")).unwrap_or_default(),
             weather_enabled: get("WEATHER_ENABLED").eq_ignore_ascii_case("true"),
             weather_netatmo_extra_metrics: get("WEATHER_NETATMO_EXTRA_METRICS")
