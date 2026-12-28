@@ -432,7 +432,7 @@ fn subscribe_packet(topics: &[String]) -> Result<Vec<u8>, String> {
     let mut body = vec![0x00, 0x01];
     for topic in topics {
         push_utf8(&mut body, topic)?;
-        body.push(0);
+        body.push(1);
     }
     let mut packet = vec![0x82];
     push_remaining_length(body.len(), &mut packet)?;
@@ -460,14 +460,21 @@ async fn read_packet<R: AsyncRead + Unpin + ?Sized>(stream: &mut R) -> Result<(u
     Ok((header[0], body))
 }
 
-fn publish_message(header: u8, body: &[u8]) -> Option<(String, &[u8])> {
+fn publish_message(header: u8, body: &[u8]) -> Option<(String, &[u8], Option<u16>)> {
     if body.len() < 2 { return None; }
     let topic_len = u16::from_be_bytes([body[0], body[1]]) as usize;
     let topic_end = 2_usize.checked_add(topic_len)?;
     let topic = std::str::from_utf8(body.get(2..topic_end)?).ok()?.to_owned();
     let qos = (header >> 1) & 0x03;
+    if qos == 3 { return None; }
+    let packet_id = if qos > 0 {
+        let bytes = body.get(topic_end..topic_end.checked_add(2)?)?;
+        Some(u16::from_be_bytes([bytes[0], bytes[1]]))
+    } else {
+        None
+    };
     let payload_start = topic_end.checked_add(if qos > 0 { 2 } else { 0 })?;
-    Some((topic, body.get(payload_start..)?))
+    Some((topic, body.get(payload_start..)?, packet_id))
 }
 
 async fn run(mut receiver: watch::Receiver<Option<Config>>) {
@@ -537,7 +544,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                     let Some(packet) = packet else { break };
                     match packet {
                         Ok((header, body)) if header >> 4 == 3 => {
-                            if let Some((topic, payload)) = publish_message(header, &body) {
+                            if let Some((topic, payload, packet_id)) = publish_message(header, &body) {
                                 let reading = if let Ok(mut cache) = cache().lock() {
                                     cache.update(&config, &topic, payload);
                                     let reading = cache.reading(&config);
@@ -549,6 +556,13 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                                     reading
                                 } else { None };
                                 publish_reading(reading);
+                                if let Some(packet_id) = packet_id {
+                                    let acknowledgement = [0x40, 0x02, (packet_id >> 8) as u8, packet_id as u8];
+                                    if writer.write_all(&acknowledgement).await.is_err() {
+                                        set_status("MQTT message acknowledgement failed");
+                                        break;
+                                    }
+                                }
                             }
                         }
                         Ok((header, _)) if header >> 4 == 14 => {}
