@@ -206,6 +206,13 @@ impl AppModel {
                             .push(widget::button::text(tr("Test JSON mapping")).on_press(Message::TestGenericHttpDevice(id.clone())))
                             .push(widget::button::text(tr("Remove device")).on_press(Message::GenericHttpDeviceRemoved(id)));
                     }
+                    if let Some(result) = &self.generic_http_test {
+                        let detail = match result {
+                            Ok(reading) => format!("{} · {}", reading.name, tr("Mapping test succeeded")),
+                            Err(error) => format!("{}: {error}", tr("Mapping test failed")),
+                        };
+                        content = content.push(widget::text::caption(detail));
+                    }
                 }
                 9 => {
                     content = content
@@ -227,6 +234,11 @@ impl AppModel {
                         content = content.push(self.home_assistant_entity_mapping(label, field, current));
                     }
                     content = content.push(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant));
+                    if let Some(Ok(reading)) = &self.home_assistant_test {
+                        content = content.push(widget::text::caption(format!("{} · {}", reading.name, tr("Connected"))));
+                    } else if let Some(Err(error)) = &self.home_assistant_test {
+                        content = content.push(error_notice(tr("Home Assistant"), error));
+                    }
                     if let Some(error) = &self.home_assistant_entities_error {
                         content = content.push(error_notice(tr("Home Assistant entity fetch failed"), error));
                     }
@@ -255,6 +267,13 @@ impl AppModel {
                         content = content.push(widget::text::body(label)).push(widget::text_input(placeholder, current).on_input(move |value| Message::MqttTopicChanged(field, value)));
                     }
                     content = content.push(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection));
+                    if let Some(result) = &self.mqtt_test {
+                        let detail = match result {
+                            Ok(host) => format!("{}: {host}", tr("Connected to MQTT broker")),
+                            Err(error) => format!("{}: {error}", tr("MQTT connection test failed")),
+                        };
+                        content = content.push(widget::text::caption(detail));
+                    }
                 }
                 11 => {
                     content = content
