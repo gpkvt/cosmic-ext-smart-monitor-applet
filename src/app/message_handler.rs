@@ -1600,7 +1600,7 @@ impl AppModel {
                 self.expanded_device_settings.clear();
                 self.settings.settings_section = section.into();
                 self.schedule_settings_save();
-                if section == "connection" && !self.hue_discovering {
+                if section == "connection" && self.settings.hue_enabled && !self.hue_discovering {
                     self.hue_discovering = true;
                     self.hue_discovery_note = None;
                     return Task::perform(crate::hue::discover_bridges(), |result| {
@@ -1955,6 +1955,7 @@ impl AppModel {
                 self.persist_settings();
             }
             Message::DiscoverHueBridges => {
+                if !self.settings.hue_enabled { return Task::none(); }
                 if self.hue_discovering || self.hue_pairing {
                     return Task::none();
                 }
