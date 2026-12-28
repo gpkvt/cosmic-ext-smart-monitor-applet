@@ -1,4 +1,4 @@
-use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, format_compact_decimal};
+use super::super::{AppModel, Message, format_uptime, format_link_rate, keep_value_unit_together, menu_card_needs_divider, menu_element_label, format_compact_decimal};
 use super::super::widgets::{popup_section_heading, graph_section_heading, graph_section_heading_with_action, weather_background, weather_image_info, weather_detail_metric_label, weather_detail_metric, device_detail_grid, device_sort_header, device_header, action_button};
 use super::super::energy_view::{menu_energy_values, daily_energy_history_section, energy_flow_overview, financial_period_summary, parse_energy_price, LivePowerSummaryData, live_power_summary, total_power_overview};
 use super::super::environment::{temperature_unit_label, format_temperature, netatmo_weather_extra_metrics, outdoor_air_pollution_metrics};
@@ -1120,149 +1120,84 @@ impl AppModel {
                     ),
                 ));
             }
-            menu_cards.retain(|(key, _)| {
-                let element = if key == "temperatures" {
-                    "temperatures"
-                } else if key == "0-summary" {
-                    "summary"
-                } else if key == "1-weather" {
-                    "weather"
-                } else if key == "bandwidth" {
-                    "internet-bandwidth"
-                } else if key.starts_with("2-") {
-                    "devices"
-                } else if key.starts_with("3-") {
-                    "total-power-output"
-                } else if key.starts_with("5-") {
-                    "history"
-                } else {
-                    "devices"
-                };
-                !self
-                    .settings
-                    .hidden_menu_elements
-                    .iter()
-                    .any(|hidden| hidden == element)
-            });
-            // Sort all device types in one list; numeric sorting keeps
-            // unsupported/missing measurements at the end in either direction.
+            let dashboard_item = |key: &str| -> &'static str {
+                if key == "temperatures" { "temperatures" }
+                else if key == "0-summary" { "summary" }
+                else if key == "1-weather" { "weather" }
+                else if key == "bandwidth" { "internet-bandwidth" }
+                else if key.starts_with("2-") { "devices" }
+                else if key.starts_with("3-") || key.starts_with("4-") { "total-power-output" }
+                else if key.starts_with("5-") { "history" }
+                else { "devices" }
+            };
+            menu_cards.retain(|(key, _)| visible(dashboard_item(key)));
+            // Keep each dashboard item contiguous, while preserving the configured
+            // device ordering within the Devices item.
             menu_cards.sort_by(|(left, _), (right, _)| {
-                let section = |key: &str| {
-                    if key == "temperatures" {
-                    "temperatures"
-                } else if key == "0-summary" {
-                        "summary"
-                    } else if key == "1-weather" {
-                        "weather"
-                    } else if key == "bandwidth" {
-                        "internet-bandwidth"
-                    } else if key.starts_with("2-") {
-                        "devices"
-                    } else if key.starts_with("3-") {
-                        "total-power-output"
-                    } else if key.starts_with("5-") {
-                        "history"
-                    } else {
-                        "devices"
+                let position = |key: &str| {
+                    let item = dashboard_item(key);
+                    self.settings.dashboard_rows.iter().enumerate().find_map(|(row, items)| {
+                        items.iter().position(|candidate| candidate == item).map(|item| (row, item))
+                    }).unwrap_or((usize::MAX, usize::MAX))
+                };
+                position(left).cmp(&position(right)).then_with(|| {
+                    if !left.starts_with("2-") || !right.starts_with("2-") {
+                        return std::cmp::Ordering::Equal;
                     }
-                };
-                let section_position = |key: &str| {
-                    self.settings
-                        .menu_order
-                        .iter()
-                        .position(|candidate| candidate == section(key))
-                        .unwrap_or(usize::MAX)
-                };
-                section_position(left)
-                    .cmp(&section_position(right))
-                    .then_with(|| {
-                        if !left.starts_with("2-") || !right.starts_with("2-") {
-                            return std::cmp::Ordering::Equal;
+                    let inactive = |key: &str| key.starts_with("2-inactive-");
+                    let inactive_cmp = inactive(left).cmp(&inactive(right));
+                    if inactive_cmp != std::cmp::Ordering::Equal { return inactive_cmp; }
+                    let (
+                        Some((left_name, left_power, left_temperature)),
+                        Some((right_name, right_power, right_temperature)),
+                    ) = (device_sort_metadata.get(left), device_sort_metadata.get(right)) else {
+                        return std::cmp::Ordering::Equal;
+                    };
+                    let descending = self.settings.device_sort_descending;
+                    match self.settings.device_sort.as_str() {
+                        "name" => {
+                            let cmp = left_name.cmp(right_name);
+                            if descending { cmp.reverse() } else { cmp }
                         }
-                        let inactive = |key: &str| key.starts_with("2-inactive-");
-                        let inactive_cmp = inactive(left).cmp(&inactive(right));
-                        if inactive_cmp != std::cmp::Ordering::Equal {
-                            return inactive_cmp;
-                        }
-                        let (
-                            Some((left_name, left_power, left_temperature)),
-                            Some((right_name, right_power, right_temperature)),
-                        ) = (
-                            device_sort_metadata.get(left),
-                            device_sort_metadata.get(right),
-                        )
-                        else {
-                            return std::cmp::Ordering::Equal;
-                        };
-                        let descending = self.settings.device_sort_descending;
-                        match self.settings.device_sort.as_str() {
-                            "name" => {
-                                let cmp = left_name.cmp(right_name);
-                                if descending { cmp.reverse() } else { cmp }
-                            }
-                            "power" => compare_optional_device_values(
-                                *left_power,
-                                *right_power,
-                                descending,
-                            )
+                        "power" => compare_optional_device_values(*left_power, *right_power, descending)
                             .then_with(|| left_name.cmp(right_name)),
-                            "temperature" => compare_optional_device_values(
-                                *left_temperature,
-                                *right_temperature,
-                                descending,
-                            )
+                        "temperature" => compare_optional_device_values(*left_temperature, *right_temperature, descending)
                             .then_with(|| left_name.cmp(right_name)),
-                            _ => device_order_position(
-                                &self.settings.device_order,
-                                left.strip_prefix("2-").unwrap_or(left),
-                            )
-                            .cmp(&device_order_position(
-                                &self.settings.device_order,
-                                right.strip_prefix("2-").unwrap_or(right),
-                            )),
-                        }
-                    })
+                        _ => device_order_position(&self.settings.device_order, left.strip_prefix("2-").unwrap_or(left))
+                            .cmp(&device_order_position(&self.settings.device_order, right.strip_prefix("2-").unwrap_or(right))),
+                    }
+                })
             });
-            let device_count = menu_cards
-                .iter()
-                .filter(|(key, _)| key.starts_with("2-") && key != "2-hue-bridge-placeholder")
-                .count();
-            let inactive_count = menu_cards
-                .iter()
-                .filter(|(key, _)| key.starts_with("2-inactive-"))
-                .count();
+
+            let device_count = menu_cards.iter()
+                .filter(|(key, _)| key.starts_with("2-") && key != "2-hue-bridge-placeholder").count();
+            let inactive_count = menu_cards.iter().filter(|(key, _)| key.starts_with("2-inactive-")).count();
+            let mut dashboard_cards: HashMap<String, cosmic::Element<'_, Message>> = HashMap::new();
+            let mut device_section_cards: Vec<cosmic::Element<'_, Message>> = Vec::new();
+            let mut power_section_cards: Vec<cosmic::Element<'_, Message>> = Vec::new();
+            let mut history_section_cards: Vec<cosmic::Element<'_, Message>> = Vec::new();
             let mut device_section_started = false;
             let mut inactive_section_started = false;
-            // Record the actual child index of each top-level section header.
-            let mut device_cards: Vec<cosmic::Element<'_, Message>> = Vec::new();
+            let mut device_rows = 0usize;
             let devices_collapsed = self.settings.collapsed_menu_sections.contains("devices");
-            for (index, (key, card)) in menu_cards.into_iter().enumerate() {
-                if menu_card_needs_divider(
-                    index,
-                    &key,
-                    device_section_started,
-                    devices_collapsed,
-                ) {
-                    device_cards.push(widget::divider::horizontal::default().into());
-                }
+
+            for (key, card) in menu_cards {
                 if key.starts_with("2-") {
                     if !device_section_started {
-                        let collapsed = self.settings.collapsed_menu_sections.contains("devices");
-                        device_cards.push(graph_section_heading(
+                        device_section_cards.push(graph_section_heading(
                             self.device_graph_add_button(crate::device_graph::DEVICES_KEY),
                             widget::Row::new()
-                                .push(widget::text::body(crate::i18n::tr(
-                                    &self.settings.language,
-                                    "DEVICES",
-                                )))
+                                .push(widget::text::body(crate::i18n::tr(&self.settings.language, "DEVICES")))
                                 .push(widget::Space::new().width(cosmic::iced::Length::Fill))
                                 .push(widget::text::caption(device_count.to_string())),
-                            collapsed,
+                            devices_collapsed,
                             Message::ToggleMenuSection("devices".into()),
                         ));
-                        if !collapsed {
-                            if let Some(graphs) = self.device_graph_previews(crate::device_graph::DEVICES_KEY) { device_cards.push(graphs); }
-                            device_cards.push(device_sort_header(
+                        if !devices_collapsed {
+                            if let Some(graphs) = self.device_graph_previews(crate::device_graph::DEVICES_KEY) {
+                                device_section_cards.push(graphs);
+                            }
+                            device_section_cards.push(device_sort_header(
                                 &self.settings.device_sort,
                                 self.settings.device_sort_descending,
                                 &self.settings.temperature_unit,
@@ -1271,62 +1206,45 @@ impl AppModel {
                         }
                         device_section_started = true;
                     }
-                    if !self.settings.collapsed_menu_sections.contains("devices") {
+                    if !devices_collapsed {
+                        if device_rows > 0 { device_section_cards.push(widget::divider::horizontal::default().into()); }
                         if key.starts_with("2-inactive-") && !inactive_section_started {
-                            device_cards.push(widget::divider::horizontal::default().into());
-                            device_cards.push(
-                                    widget::Row::new()
-                                        .spacing(spacing.space_xs)
-                                        .padding([spacing.space_xs, spacing.space_s])
-                                        .width(cosmic::iced::Length::Fill)
-                                        .push(
-                                            widget::icon::from_name("dialog-warning-symbolic")
-                                                .size(16),
-                                        )
-                                        .push(widget::text::caption(crate::i18n::tr(
-                                            &self.settings.language,
-                                            "INACTIVE DEVICES",
-                                        )))
-                                        .push(
-                                            widget::Space::new()
-                                                .width(cosmic::iced::Length::Fill),
-                                        )
-                                        .push(widget::text::caption(
-                                            inactive_count.to_string(),
-                                        )).into(),
-                                );
+                            if device_rows == 0 { device_section_cards.push(widget::divider::horizontal::default().into()); }
+                            device_section_cards.push(
+                                widget::Row::new()
+                                    .spacing(spacing.space_xs)
+                                    .padding([spacing.space_xs, spacing.space_s])
+                                    .width(cosmic::iced::Length::Fill)
+                                    .push(widget::icon::from_name("dialog-warning-symbolic").size(16))
+                                    .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "INACTIVE DEVICES")))
+                                    .push(widget::Space::new().width(cosmic::iced::Length::Fill))
+                                    .push(widget::text::caption(inactive_count.to_string()))
+                                    .into(),
+                            );
                             inactive_section_started = true;
                         }
-                        if key != "2-hue-bridge-placeholder" {
-                        }
-                        device_cards.push(card);
+                        device_section_cards.push(card);
+                        device_rows += 1;
                     }
                     continue;
                 }
-                if key.starts_with("3-") || key.starts_with("4-") || key.starts_with("5-") {
-                    // Daily energy contains independently ordered graph/table rows.
-                    if key == "5-history" && !self.settings.collapsed_menu_sections.contains("daily-energy-history") {
-                    }
-                    device_cards.push(card);
+                if key.starts_with("3-") || key.starts_with("4-") {
+                    power_section_cards.push(card);
                     continue;
                 }
-                // Weather owns its disclosure header and forecast controls.
+                if key.starts_with("5-") {
+                    history_section_cards.push(card);
+                    continue;
+                }
                 if key == "1-weather" {
-                    if self.weather.is_some() && !self.settings.collapsed_menu_sections.contains("weather-details") {
-                    }
-                    device_cards.push(card);
+                    dashboard_cards.insert("weather".into(), card);
                     continue;
                 }
+
                 let section = match key.as_str() {
                     "temperatures" => ("temperatures", crate::i18n::tr(&self.settings.language, "GROUPS / ROOMS")),
-                    "0-summary" => (
-                        "summary",
-                        crate::i18n::tr(&self.settings.language, "CURRENT POWER"),
-                    ),
-                    "bandwidth" => (
-                        "internet-bandwidth",
-                        crate::i18n::tr(&self.settings.language, "INTERNET BANDWIDTH"),
-                    ),
+                    "0-summary" => ("summary", crate::i18n::tr(&self.settings.language, "CURRENT POWER")),
+                    "bandwidth" => ("internet-bandwidth", crate::i18n::tr(&self.settings.language, "INTERNET BANDWIDTH")),
                     _ => continue,
                 };
                 let collapsed = self.settings.collapsed_menu_sections.contains(section.0);
@@ -1341,33 +1259,19 @@ impl AppModel {
                             self.live.temperature.map(|value| format_temperature(value, &self.settings.temperature_unit)),
                         )),
                         "internet-bandwidth" => Some((
-                            self.internet_bandwidth
-                                .as_ref()
-                                .map(|bandwidth| {
-                                    format!(
-                                        "↓{} ↑{}",
-                                        format_compact_decimal(
-                                            bandwidth.download_bits_per_second as f64
-                                                / 1_000_000.0,
-                                        ),
-                                        format_compact_decimal(
-                                            bandwidth.upload_bits_per_second as f64
-                                                / 1_000_000.0,
-                                        ),
-                                    )
-                                })
-                                .or_else(|| cached.and_then(|snapshot| snapshot.bandwidth).map(|(down, up)| format!(
-                                    "~↓{} ↑{}", format_compact_decimal(down as f64 / 1_000_000.0),
-                                    format_compact_decimal(up as f64 / 1_000_000.0),
-                                )))
-                                .unwrap_or_else(|| "…".to_string()),
+                            self.internet_bandwidth.as_ref().map(|bandwidth| format!(
+                                "↓{} ↑{}",
+                                format_compact_decimal(bandwidth.download_bits_per_second as f64 / 1_000_000.0),
+                                format_compact_decimal(bandwidth.upload_bits_per_second as f64 / 1_000_000.0),
+                            )).or_else(|| cached.and_then(|snapshot| snapshot.bandwidth).map(|(down, up)| format!(
+                                "~↓{} ↑{}", format_compact_decimal(down as f64 / 1_000_000.0),
+                                format_compact_decimal(up as f64 / 1_000_000.0),
+                            ))).unwrap_or_else(|| "…".to_string()),
                             None,
                         )),
                         _ => None,
                     }
-                } else {
-                    None
-                };
+                } else { None };
                 let heading_row = widget::Row::new()
                     .spacing(spacing.space_xs)
                     .align_y(cosmic::iced::Alignment::Center)
@@ -1375,14 +1279,9 @@ impl AppModel {
                     .push(widget::Space::new().width(cosmic::iced::Length::Fill));
                 let heading_row = if let Some((power, temperature)) = collapsed_value {
                     let heading_row = heading_row.push(widget::text::body(power));
-                    if let Some(temperature) = temperature {
-                        heading_row.push(widget::text::body(temperature))
-                    } else {
-                        heading_row
-                    }
-                } else {
-                    heading_row
-                };
+                    if let Some(temperature) = temperature { heading_row.push(widget::text::body(temperature)) }
+                    else { heading_row }
+                } else { heading_row };
                 let graph_key = match section.0 {
                     "summary" => crate::device_graph::CURRENT_POWER_KEY,
                     "temperatures" => crate::device_graph::ROOMS_KEY,
@@ -1399,18 +1298,82 @@ impl AppModel {
                 if !collapsed {
                     section_column = section_column.push(card);
                     if section.0 != "summary" {
-                        if let Some(graphs) = self.device_graph_previews(graph_key) { section_column = section_column.push(graphs); }
+                        if let Some(graphs) = self.device_graph_previews(graph_key) {
+                            section_column = section_column.push(graphs);
+                        }
                     }
                 }
-                if key == "temperatures" && !collapsed {
-                }
-                device_cards.push(section_column.into());
+                dashboard_cards.insert(section.0.to_owned(), section_column.into());
             }
+            if device_section_started {
+                dashboard_cards.insert("devices".into(), widget::Column::new()
+                    .spacing(0).width(cosmic::iced::Length::Fill)
+                    .extend(device_section_cards).into());
+            }
+            if !power_section_cards.is_empty() {
+                dashboard_cards.insert("total-power-output".into(), widget::Column::new()
+                    .spacing(0).width(cosmic::iced::Length::Fill)
+                    .extend(power_section_cards).into());
+            }
+            if !history_section_cards.is_empty() {
+                dashboard_cards.insert("history".into(), widget::Column::new()
+                    .spacing(0).width(cosmic::iced::Length::Fill)
+                    .extend(history_section_cards).into());
+            }
+
+            let full_width = |item: &str| !matches!(item, "summary" | "internet-bandwidth");
             let mut sections = SectionColumn::default();
-            for card in device_cards {
-                sections = sections.push(card);
+            for (row_index, row_items) in self.settings.dashboard_rows.iter().enumerate() {
+                let mut rendered_row = widget::Column::new()
+                    .spacing(spacing.space_xs)
+                    .width(cosmic::iced::Length::Fill);
+                let mut half_row = widget::Row::new()
+                    .spacing(spacing.space_s)
+                    .width(cosmic::iced::Length::Fill);
+                let mut half_count = 0usize;
+                for item in row_items {
+                    let Some(card) = dashboard_cards.remove(item) else { continue };
+                    if full_width(item) {
+                        if half_count > 0 {
+                            rendered_row = rendered_row.push(half_row);
+                            half_row = widget::Row::new().spacing(spacing.space_s).width(cosmic::iced::Length::Fill);
+                            half_count = 0;
+                        }
+                        rendered_row = rendered_row.push(card);
+                    } else {
+                        half_row = half_row.push(widget::container(card).width(cosmic::iced::Length::Fill));
+                        half_count += 1;
+                        if half_count == 2 {
+                            rendered_row = rendered_row.push(half_row);
+                            half_row = widget::Row::new().spacing(spacing.space_s).width(cosmic::iced::Length::Fill);
+                            half_count = 0;
+                        }
+                    }
+                }
+                if half_count > 0 { rendered_row = rendered_row.push(half_row); }
+                if !row_items.is_empty() {
+                    sections = sections.push(widget::text::caption(format!("{} {}", crate::i18n::tr(&self.settings.language, "ROW"), row_index + 1)));
+                }
+                sections = sections.push(rendered_row);
+
+                let available: Vec<&'static str> = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied()
+                    .filter(|id| !self.settings.dashboard_rows.iter().flatten().any(|existing| existing == id))
+                    .collect();
+                if !available.is_empty() {
+                    let options = available.iter().map(|id| crate::i18n::tr(&self.settings.language, menu_element_label(id, has_input_device)).to_owned()).collect();
+                    sections = sections.push(widget::Row::new()
+                        .spacing(spacing.space_xs)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(widget::text::caption(crate::i18n::tr(&self.settings.language, "ADD ITEM")))
+                        .push(widget::dropdown::dropdown(options, None, move |index| Message::AddDashboardItem(row_index, available[index]))));
+                }
             }
-            let device_list = widget::container(sections.finish().spacing(0)
+            sections = sections.push(action_button(
+                "list-add-symbolic",
+                crate::i18n::tr(&self.settings.language, "Add row"),
+                Message::AddDashboardRow,
+            ));
+            let device_list = widget::container(sections.finish().spacing(spacing.space_s)
                 .width(cosmic::iced::Length::Fill))
                 .width(cosmic::iced::Length::Fill)
                 .class(cosmic::theme::Container::List);
