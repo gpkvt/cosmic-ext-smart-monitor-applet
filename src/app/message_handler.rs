@@ -1148,6 +1148,53 @@ impl AppModel {
                 }
                 self.persist_settings();
             }
+            Message::AddDashboardRow => {
+                self.settings.dashboard_rows.push(Vec::new());
+                self.schedule_settings_save();
+            }
+            Message::RemoveDashboardRow(index) => {
+                if index < self.settings.dashboard_rows.len() {
+                    self.settings.dashboard_rows.remove(index);
+                    self.schedule_settings_save();
+                }
+            }
+            Message::MoveDashboardRow(index, move_up) => {
+                let target = if move_up { index.checked_sub(1) }
+                    else if index + 1 < self.settings.dashboard_rows.len() { Some(index + 1) }
+                    else { None };
+                if let Some(target) = target.filter(|_| index < self.settings.dashboard_rows.len()) {
+                    self.settings.dashboard_rows.swap(index, target);
+                    self.schedule_settings_save();
+                }
+            }
+            Message::AddDashboardItem(row, item) => {
+                if row < self.settings.dashboard_rows.len()
+                    && crate::fritz::DASHBOARD_ITEM_IDS.contains(&item)
+                    && !self.settings.dashboard_rows.iter().flatten().any(|existing| existing == item)
+                {
+                    self.settings.dashboard_rows[row].push(item.to_string());
+                    self.schedule_settings_save();
+                }
+            }
+            Message::RemoveDashboardItem(row, item) => {
+                if let Some(items) = self.settings.dashboard_rows.get_mut(row) {
+                    items.retain(|existing| existing != item);
+                    self.schedule_settings_save();
+                }
+            }
+            Message::MoveDashboardItem(row, item, move_up) => {
+                if let Some(items) = self.settings.dashboard_rows.get_mut(row) {
+                    if let Some(index) = items.iter().position(|existing| existing == item) {
+                        let target = if move_up { index.checked_sub(1) }
+                            else if index + 1 < items.len() { Some(index + 1) }
+                            else { None };
+                        if let Some(target) = target {
+                            items.swap(index, target);
+                            self.schedule_settings_save();
+                        }
+                    }
+                }
+            }
             Message::TogglePanelItemVisibility(item, visible) => {
                 set_panel_item_visibility(&mut self.settings.hidden_panel_items, item, visible);
                 if item == "internet-bandwidth" {
