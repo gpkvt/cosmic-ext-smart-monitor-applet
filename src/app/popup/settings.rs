@@ -677,6 +677,57 @@ impl AppModel {
                 };
                 content = content.push(widget::text::caption(detail));
             }
+
+            content = content.push(widget::settings::section().title(tr("MQTT sensor integration"))
+                .add(widget::settings::item::builder(tr("Enable MQTT sensor integration"))
+                    .description(tr("Subscribe to numeric sensor topics from an MQTT broker. Works in desktop and headless modes."))
+                    .toggler(self.settings.mqtt_enabled, Message::MqttEnabledChanged))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("MQTT broker URL")))
+                    .push(widget::text_input("mqtt://broker.local:1883 or mqtts://broker.local:8883", &self.settings.mqtt_broker_url).on_input(Message::MqttBrokerUrlChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("MQTT username")))
+                    .push(widget::text_input(tr("Optional username"), &self.settings.mqtt_username).on_input(Message::MqttUsernameChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("MQTT password")))
+                    .push(widget::secure_input(tr("Optional password"), &self.settings.mqtt_password, None, true).on_input(Message::MqttPasswordChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("MQTT client ID")))
+                    .push(widget::text_input("cosmic-smartenergy-monitor", &self.settings.mqtt_client_id).on_input(Message::MqttClientIdChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Device name")))
+                    .push(widget::text_input("MQTT sensors", &self.settings.mqtt_name).on_input(Message::MqttNameChanged)))
+                .add(widget::text::caption(tr("Enter one exact topic per measurement. Payloads must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.")))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Power topic (W)")))
+                    .push(widget::text_input("home/power", &self.settings.mqtt_power_topic).on_input(|value| Message::MqttTopicChanged("power", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Temperature topic (°C)")))
+                    .push(widget::text_input("home/temperature", &self.settings.mqtt_temperature_topic).on_input(|value| Message::MqttTopicChanged("temperature", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Humidity topic (%)")))
+                    .push(widget::text_input("home/humidity", &self.settings.mqtt_humidity_topic).on_input(|value| Message::MqttTopicChanged("humidity", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("CO₂ topic (ppm)")))
+                    .push(widget::text_input("home/co2", &self.settings.mqtt_co2_topic).on_input(|value| Message::MqttTopicChanged("co2", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Pressure topic (hPa)")))
+                    .push(widget::text_input("home/pressure", &self.settings.mqtt_pressure_topic).on_input(|value| Message::MqttTopicChanged("pressure", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Noise topic (dB)")))
+                    .push(widget::text_input("home/noise", &self.settings.mqtt_noise_topic).on_input(|value| Message::MqttTopicChanged("noise", value))))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Illuminance topic (lx)")))
+                    .push(widget::text_input("home/illuminance", &self.settings.mqtt_illuminance_topic).on_input(|value| Message::MqttTopicChanged("illuminance", value))))
+                .add(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection))
+                .add(widget::text::caption(tr("MQTT uses a persistent read-only subscription. mqtts:// verifies broker certificates; mqtt:// sends credentials without transport encryption."))));
+            if let Some(result) = &self.mqtt_test {
+                let detail = match result {
+                    Ok(message) => message.clone(),
+                    Err(error) => format!("{}: {error}", tr("MQTT connection test failed")),
+                };
+                content = content.push(widget::text::caption(detail));
+            }
             content = content.push(widget::settings::section().title(tr("Prometheus exporter"))
                 .add(widget::settings::item::builder(tr("Enable /metrics endpoint"))
                     .toggler(self.settings.prometheus_enabled, Message::PrometheusEnabledChanged))
@@ -940,7 +991,8 @@ impl AppModel {
                     .settings.known_devices
                     .iter()
                     .filter(|device| (!crate::device::is_generic_http(&device.ain) || self.settings.generic_http_enabled)
-                        && (!crate::device::is_home_assistant(&device.ain) || crate::home_assistant::configured(&self.settings)))
+                        && (!crate::device::is_home_assistant(&device.ain) || crate::home_assistant::configured(&self.settings))
+                        && (!crate::device::is_mqtt(&device.ain) || crate::mqtt::configured(&self.settings)))
                     .map(SettingsDeviceEntry::Metered)
                     .chain(self.hue_lights.iter().map(SettingsDeviceEntry::HueLight))
                     .chain(self.hue_sensors.iter().map(SettingsDeviceEntry::HueSensor))
@@ -1266,10 +1318,11 @@ impl AppModel {
                 tr("Live device data"), Message::ToggleDiagnosticReadings(provider));
             content = content
                 .push(action_button("view-refresh-symbolic", tr("Reload now"), Message::Refresh));
-            for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP", "Home Assistant"] {
+            for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP", "Home Assistant", "MQTT"] {
                 if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
                 if provider == "HTTP" && !self.settings.generic_http_enabled { continue; }
                 if provider == "Home Assistant" && !crate::home_assistant::configured(&self.settings) { continue; }
+                if provider == "MQTT" && !crate::mqtt::configured(&self.settings) { continue; }
                 content = content.push(widget::text::title3(provider));
                 let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
@@ -1281,6 +1334,15 @@ impl AppModel {
                 }
                 if provider == "Home Assistant" && selected > 0 {
                     let id = crate::fritz::normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY);
+                    let (detail, ok) = status(
+                        self.refresh_started_at.is_some(),
+                        self.device_diagnostics.get(&id).map(String::as_str),
+                        readings > 0,
+                    );
+                    content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
+                }
+                if provider == "MQTT" && selected > 0 {
+                    let id = crate::fritz::normalize_ain_for_selection(crate::mqtt::DEVICE_ID_KEY);
                     let (detail, ok) = status(
                         self.refresh_started_at.is_some(),
                         self.device_diagnostics.get(&id).map(String::as_str),
