@@ -710,4 +710,11 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Estimated value of solar energy consumed at home, using the configured grid electricity price as an avoided-cost estimate.", "estimated-solar-savings"),
     ("Estimated value of solar surplus not consumed at home. This is not necessarily lost revenue: surplus may be exported, curtailed or compensated.", "estimated-surplus-value"),
     ("Graph template", "graph-template"),
+    ("Dashboard layout", "dashboard-layout"),
+    ("Arrange dashboard items in rows. Add, remove and reorder items; changes are saved automatically.", "arrange-dashboard-items-in-rows-add-remove-and-reorder-items-changes-are-saved-automatically"),
+    ("Row", "row"),
+    ("Add item", "add-item"),
+    ("Add row", "add-row"),
+    ("Remove row", "remove-row"),
+    ("Remove item", "remove-item"),
 ];
