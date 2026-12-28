@@ -1,4 +1,5 @@
 mod panel_layout;
+mod graph_scale;
 mod widgets;
 mod environment;
 mod device_list;

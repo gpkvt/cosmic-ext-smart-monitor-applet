@@ -133,12 +133,8 @@ impl Data {
         if !min.is_finite() { return (0.0, 1.0); }
         if self.series.iter().all(|s| s.metric.unit().is_empty()) { return (0.0, 1.0); }
         if self.series.iter().all(|s| s.metric.unit() == "%") { return (0.0, 100.0); }
-        if matches!(config.kind, Kind::Area | Kind::Bar | Kind::Gauge) { min = min.min(0.0); max = max.max(0.0); }
-        let step = ((max - min) / 4.0).max(if max.abs() < 5.0 { 0.1 } else { 1.0 });
-        let magnitude = 10.0_f64.powf(step.log10().floor());
-        let step = (step / magnitude).ceil() * magnitude;
-        let low = (min / step).floor() * step;
-        (low, low + (4.0 * step).max(((max - low) / step).ceil() * step))
+        let include_zero = matches!(config.kind, Kind::Area | Kind::Bar | Kind::Gauge);
+        super::graph_scale::bounds(min, max, include_zero, 0.1)
     }
 }
 
@@ -387,7 +383,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
         }
         return row.into();
     }
-    let mut ticks = widget::Column::new().width(Length::Fixed(44.0)).height(height);
+    let mut ticks = widget::Column::new().width(Length::Fixed(38.0)).height(height);
     for i in (0..=4).rev() {
         if i != 4 { ticks = ticks.push(widget::Space::new().height(Length::Fill)); }
         let value = low + (high - low) * f64::from(i) / 4.0;
@@ -400,7 +396,7 @@ fn chart(data: &Data, config: &DeviceGraph, language: &str, unit: &str, large: b
         let index = tick * data.count().saturating_sub(1) / if large { 4 } else { 2 };
         times = times.push(widget::text::caption(data.timestamp(index, !large, true)).width(Length::Fill).align_x(Alignment::Center));
     }
-    widget::Row::new().spacing(4).width(Length::Fill).push(ticks)
+    widget::Row::new().spacing(2).width(Length::Fill).push(ticks)
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(image).push(times)).into()
 }
 
