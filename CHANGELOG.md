@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enabled stacked area and bar graphs for combined solar generation and grid-import energy, alongside existing complementary power-flow combinations.
+
 - Added a configurable histogram graph that displays the frequency distribution of recent measurement samples.
 
 
