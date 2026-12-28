@@ -21,7 +21,7 @@ COSMIC SmartEnergy Monitor vereint Stromzähler, Umweltsensoren, Smart-Home-Ger�
 
 <figure class="app-screenshot" markdown>
 
-[![Tagesenergie, Solarproduktions-Heatmap und Energieflussdiagramme](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)](assets/screenshots/Screenshot_2026-12-28_16-57-29.png)
+[![Tagesenergie, Solarproduktions-Heatmap und Energieflussdiagramme](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
 
 <figcaption>Echte Tagesenergieansicht mit 365-Tage-Solar-Heatmap, gestapeltem Energiefluss, Solar-Eingang, Haushaltsverbrauch und Energiequoten.</figcaption>
 </figure>
@@ -50,7 +50,7 @@ Die Steuerungsmöglichkeiten hängen von Gerät, Firmware und Integration ab. Hu
 
 <figure class="app-screenshot" markdown>
 
-[![Gerätediagramme und gemessene Leistungsvergleiche](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)
+[![Gerätediagramme und gemessene Leistungsvergleiche](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 
 <figcaption>Echtes Geräte-Dashboard mit Temperaturverlauf, Leistungsvergleich, Einzelmesswerten und Raumzuordnung.</figcaption>
 </figure>
@@ -61,7 +61,7 @@ Die FRITZ!Box-Integration stellt bei Verfügbarkeit auch Router- und WAN-Informa
 
 <figure class="app-screenshot" markdown>
 
-[![Internetbandbreite und FRITZ!Box-WAN-Details](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)](assets/screenshots/Screenshot_2026-12-28_16-58-00.png)
+[![Internetbandbreite und FRITZ!Box-WAN-Details](assets/screenshots/internet-bandwidth.png)](assets/screenshots/internet-bandwidth.png)
 
 <figcaption>Routerdetails, aktuelle Download- und Upload-Raten sowie historische Bandbreitendiagramme.</figcaption>
 </figure>
@@ -72,14 +72,14 @@ Die Einstellungen sind in Oberfläche, Anzeige, Datenquellen, Layout und Support
 
 <figure class="app-screenshot" markdown>
 
-[![Übersicht der Anwendungseinstellungen](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)](assets/screenshots/Screenshot_2026-12-28_16-58-23.png)
+[![Übersicht der Anwendungseinstellungen](assets/screenshots/settings-overview.png)](assets/screenshots/settings-overview.png)
 
 <figcaption>Die Einstellungsnavigation gruppiert Oberfläche, Aktualisierung, Benachrichtigungen, Integrationen, Layout und Diagnose.</figcaption>
 </figure>
 
 <figure class="app-screenshot" markdown>
 
-[![Verbindungseinstellungen mit Integrationsschaltern](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)](assets/screenshots/Screenshot_2026-12-28_16-58-45.png)
+[![Verbindungseinstellungen mit Integrationsschaltern](assets/screenshots/connection-settings.png)](assets/screenshots/connection-settings.png)
 
 <figcaption>Nur benötigte Integrationen aktivieren und einzelne Verbindungen zur Konfiguration öffnen.</figcaption>
 </figure>

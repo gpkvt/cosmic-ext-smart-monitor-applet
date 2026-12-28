@@ -24,7 +24,7 @@ hide:
 
 <figure class="app-screenshot hero-preview" markdown>
 
-[![COSMIC SmartEnergy Monitor mit Wetter, Live-Energiefluss und Dashboard-Diagrammen](assets/screenshots/Screenshot_2026-12-28_16-56-46.png)](assets/screenshots/Screenshot_2026-12-28_16-56-46.png)
+[![COSMIC SmartEnergy Monitor mit Wetter, Live-Energiefluss und Dashboard-Diagrammen](assets/screenshots/dashboard-overview.png)](assets/screenshots/dashboard-overview.png)
 
 <figcaption>Die echte Anwendungsoberfläche vereint Wetter, Umgebungswerte, aktuellen Energiefluss und konfigurierbare Diagramme.</figcaption>
 </figure>
@@ -140,7 +140,7 @@ Gemessene Werte, Schätzungen und nicht verfügbare Daten bleiben unterscheidbar
 
 <figure class="app-screenshot" markdown>
 
-[![COSMIC SmartEnergy Monitor mit Geräte- und Raumübersicht](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)](assets/screenshots/Screenshot_2026-12-28_16-57-48.png)
+[![COSMIC SmartEnergy Monitor mit Geräte- und Raumübersicht](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 
 <figcaption>Echte Geräteübersicht mit gemessener Leistung, Temperaturverlauf, Gerätevergleich und Raumgeräten.</figcaption>
 </figure>

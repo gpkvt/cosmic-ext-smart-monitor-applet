@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Renamed documentation screenshots to descriptive filenames and updated all English and German references.
+
 - Replaced illustrative website artwork with nine real application screenshots and documented energy history, device monitoring, rooms, router bandwidth, graph details, settings and connection management in English and German.
 
 
