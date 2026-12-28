@@ -420,6 +420,8 @@ pub fn run() -> Result<(), String> {
                 settings.ains.push(id.into());
             }
         }
+    } else {
+        settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
     }
 
     settings.blink_enabled = confirm("Enable Blink (after running packaging/blink-login.py)?", settings.blink_enabled)?;
