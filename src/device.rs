@@ -10,6 +10,7 @@ pub(crate) enum Provider {
     Blink,
     GenericHttp,
     HomeAssistant,
+    Mqtt,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -21,7 +22,9 @@ pub(crate) struct DeviceId {
 impl DeviceId {
     pub(crate) fn parse(value: &str) -> Self {
         let key = selection_key(value).to_ascii_uppercase();
-        let provider = if key.starts_with("HOMEASSISTANT") {
+        let provider = if key.starts_with("MQTT") {
+            Provider::Mqtt
+        } else if key.starts_with("HOMEASSISTANT") {
             Provider::HomeAssistant
         } else if key.starts_with("GENERIC") {
             Provider::GenericHttp
@@ -69,13 +72,14 @@ pub(crate) fn is_fritz(value: &str) -> bool { DeviceId::parse(value).provider ==
 pub(crate) fn is_kasa(value: &str) -> bool { DeviceId::parse(value).provider == Provider::Kasa }
 pub(crate) fn is_generic_http(value: &str) -> bool { DeviceId::parse(value).provider == Provider::GenericHttp }
 pub(crate) fn is_home_assistant(value: &str) -> bool { DeviceId::parse(value).provider == Provider::HomeAssistant }
+pub(crate) fn is_mqtt(value: &str) -> bool { DeviceId::parse(value).provider == Provider::Mqtt }
 pub(crate) fn power_provider_name(value: &str) -> &'static str {
     match DeviceId::parse(value).provider {
-        Provider::Tasmota => "Tasmota", Provider::Kasa => "Kasa", Provider::GenericHttp => "HTTP", Provider::HomeAssistant => "Home Assistant", _ => "FRITZ!Box",
+        Provider::Tasmota => "Tasmota", Provider::Kasa => "Kasa", Provider::GenericHttp => "HTTP", Provider::HomeAssistant => "Home Assistant", Provider::Mqtt => "MQTT", _ => "FRITZ!Box",
     }
 }
 pub(crate) fn power_provider_label(value: &str) -> &'static str {
     match DeviceId::parse(value).provider {
-        Provider::Tasmota => "Tasmota device", Provider::Kasa => "Kasa device", Provider::GenericHttp => "HTTP device", Provider::HomeAssistant => "Home Assistant entity", _ => "FRITZ!Box device",
+        Provider::Tasmota => "Tasmota device", Provider::Kasa => "Kasa device", Provider::GenericHttp => "HTTP device", Provider::HomeAssistant => "Home Assistant entity", Provider::Mqtt => "MQTT sensor", _ => "FRITZ!Box device",
     }
 }
