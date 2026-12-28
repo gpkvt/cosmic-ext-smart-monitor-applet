@@ -512,6 +512,27 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
     notes.into()
 }
 
+fn add_graph_template(
+    templates: &mut Vec<(String, DeviceGraph)>,
+    available: &[Metric],
+    selected: &[Metric],
+    kind: Kind,
+    language: &str,
+) {
+    if selected.len() < 2 || !selected.iter().all(|metric| available.contains(metric) && metric.compatible(selected[0])) {
+        return;
+    }
+    let mut config = DeviceGraph::new(selected[0]);
+    config.metrics = selected.to_vec();
+    config.kind = kind;
+    config.normalize();
+    let label = selected.iter().map(|metric| crate::i18n::tr(language, metric.label()))
+        .collect::<Vec<_>>().join(" / ");
+    if !templates.iter().any(|(_, existing)| existing == &config) {
+        templates.push((label, config));
+    }
+}
+
 fn graph_templates(id: &str, metrics: &[Metric], language: &str) -> Vec<(String, DeviceGraph)> {
     let mut templates = Vec::new();
     for &metric in metrics {
@@ -519,20 +540,6 @@ fn graph_templates(id: &str, metrics: &[Metric], language: &str) -> Vec<(String,
         config.kind = if metric.daily() { Kind::Bar } else { Kind::Line };
         templates.push((crate::i18n::tr(language, metric.label()).to_owned(), config));
     }
-
-    let mut add_combination = |selected: &[Metric], kind: Kind| {
-        if selected.len() > 1 && selected.iter().all(|metric| metrics.contains(metric) && metric.compatible(selected[0])) {
-            let mut config = DeviceGraph::new(selected[0]);
-            config.metrics = selected.to_vec();
-            config.kind = kind;
-            config.normalize();
-            let label = selected.iter().map(|metric| crate::i18n::tr(language, metric.label()))
-                .collect::<Vec<_>>().join(" / ");
-            if !templates.iter().any(|(_, existing)| existing == &config) {
-                templates.push((label, config));
-            }
-        }
-    };
 
     if matches!(id, device_graph::DEVICES_KEY | device_graph::ROOMS_KEY) {
         for &metric in metrics.iter().filter(|metric| ranking_metrics().contains(metric)) {
@@ -544,12 +551,12 @@ fn graph_templates(id: &str, metrics: &[Metric], language: &str) -> Vec<(String,
     }
 
     match id {
-        device_graph::BANDWIDTH_KEY => add_combination(&[Metric::Download, Metric::Upload], Kind::Area),
-        device_graph::WEATHER_KEY => add_combination(&[Metric::Temperature, Metric::FeelsLike], Kind::Line),
-        device_graph::DAILY_KEY => add_combination(&[Metric::SolarEnergy, Metric::HomeEnergy], Kind::Bar),
+        device_graph::BANDWIDTH_KEY => add_graph_template(&mut templates, metrics, &[Metric::Download, Metric::Upload], Kind::Area, language),
+        device_graph::WEATHER_KEY => add_graph_template(&mut templates, metrics, &[Metric::Temperature, Metric::FeelsLike], Kind::Line, language),
+        device_graph::DAILY_KEY => add_graph_template(&mut templates, metrics, &[Metric::SolarEnergy, Metric::HomeEnergy], Kind::Bar, language),
         _ if device_graph::power_section(id) => {
-            add_combination(&[Metric::HomePower, Metric::SolarPower], Kind::Line);
-            add_combination(&[Metric::SelfConsumedPower, Metric::GridImportPower], Kind::Area);
+            add_graph_template(&mut templates, metrics, &[Metric::HomePower, Metric::SolarPower], Kind::Line, language);
+            add_graph_template(&mut templates, metrics, &[Metric::SelfConsumedPower, Metric::GridImportPower], Kind::Area, language);
         }
         _ => {}
     }
