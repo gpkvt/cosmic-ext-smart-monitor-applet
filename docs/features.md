@@ -92,6 +92,7 @@ Connect the devices and services you already use. Each integration can be config
 - Optionally install a user-level systemd service for unattended operation.
 - Export cached readings through a Prometheus `/metrics` endpoint for external dashboards and monitoring.
 - Use the same integrations and saved configuration in desktop and headless modes.
+- Connect multiple desktop applets to one headless instance in read-only client mode, sharing its cached measurements instead of polling the same devices repeatedly.
 
 The exporter reads cached measurements; a scrape does not trigger fresh device requests. It is disabled by default and binds to localhost unless explicitly configured otherwise.
 
