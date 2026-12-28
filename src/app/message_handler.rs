@@ -82,6 +82,40 @@ async fn copy_summary_with_wayland_tools(text: &str) -> bool {
 }
 
 impl AppModel {
+    fn sync_generic_http_device(&mut self) {
+        let id = crate::generic_http::DEVICE_ID_KEY;
+        let configured = self.settings.generic_http_enabled && !self.settings.generic_http_url.trim().is_empty();
+        if configured {
+            let name = if self.settings.generic_http_name.trim().is_empty() {
+                "Generic HTTP device"
+            } else {
+                self.settings.generic_http_name.trim()
+            };
+            let capability = Some(!self.settings.generic_http_power_path.trim().is_empty());
+            if let Some(device) = self.settings.known_devices.iter_mut().find(|device| {
+                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
+            }) {
+                device.name = name.to_owned();
+                device.power_meter_capability = capability;
+            } else {
+                self.settings.known_devices.push(FritzDevice {
+                    name: name.to_owned(),
+                    ain: id.to_owned(),
+                    power_meter_capability: capability,
+                });
+            }
+            if !self.settings.ains.iter().any(|ain| crate::fritz::canonical_device_key(ain) == crate::fritz::canonical_device_key(id)) {
+                self.settings.ains.push(id.to_owned());
+            }
+            self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+        } else {
+            self.settings.ains.retain(|ain| !crate::device::is_generic_http(ain));
+            self.readings.retain(|reading| !crate::device::is_generic_http(&reading.ain));
+            self.missing_device_ains.retain(|ain| !crate::device::is_generic_http(ain));
+            self.next_refresh_at = None;
+        }
+    }
+
     fn finish_daily_summary_copy(&mut self, started: Instant, matches: bool) -> Task<cosmic::Action<Message>> {
         if self.daily_summary_copy != Some((started, None)) {
             return Task::none();
@@ -2163,6 +2197,35 @@ impl AppModel {
             Message::KasaEnabledChanged(value) => {
                 self.settings.kasa_enabled = value;
                 self.persist_settings();
+            }
+            Message::GenericHttpEnabledChanged(value) => {
+                self.settings.generic_http_enabled = value;
+                self.sync_generic_http_device();
+                self.schedule_settings_save();
+            }
+            Message::GenericHttpNameChanged(value) => {
+                self.settings.generic_http_name = value;
+                self.sync_generic_http_device();
+                self.schedule_settings_save();
+            }
+            Message::GenericHttpUrlChanged(value) => {
+                self.settings.generic_http_url = value;
+                self.sync_generic_http_device();
+                self.schedule_settings_save();
+            }
+            Message::GenericHttpMappingChanged(field, value) => {
+                match field {
+                    "power" => self.settings.generic_http_power_path = value,
+                    "temperature" => self.settings.generic_http_temperature_path = value,
+                    "humidity" => self.settings.generic_http_humidity_path = value,
+                    "co2" => self.settings.generic_http_co2_path = value,
+                    "pressure" => self.settings.generic_http_pressure_path = value,
+                    "noise" => self.settings.generic_http_noise_path = value,
+                    "illuminance" => self.settings.generic_http_illuminance_path = value,
+                    _ => return Task::none(),
+                }
+                self.sync_generic_http_device();
+                self.schedule_settings_save();
             }
             Message::TasmotaSubnetScanChanged(value) => {
                 self.settings.tasmota_subnet_scan = value;
