@@ -1,6 +1,20 @@
 // Compatibility mapping for existing English-source tr() calls.
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
+    ("Generic HTTP(S) JSON device", "generic-http-json-device"),
+    ("Enable generic HTTP device", "enable-generic-http-device"),
+    ("Read one local sensor or meter from an HTTP(S) JSON endpoint. The device is added to the normal device list when enabled.", "generic-http-device-description"),
+    ("Device name", "generic-http-device-name"),
+    ("JSON endpoint URL", "generic-http-endpoint-url"),
+    ("Map JSON fields to applet measurements using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty. Values are interpreted in the units shown.", "generic-http-json-mapping-help"),
+    ("Power (W)", "generic-http-power"),
+    ("Temperature (°C)", "generic-http-temperature"),
+    ("Humidity (%)", "generic-http-humidity"),
+    ("CO₂ (ppm)", "generic-http-co2"),
+    ("Pressure (hPa)", "generic-http-pressure"),
+    ("Noise (dB)", "generic-http-noise"),
+    ("Illuminance (lx)", "generic-http-illuminance"),
+    ("HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally.", "generic-http-security-note"),
     ("Hue", "hue-device-type"),
     ("Netatmo", "netatmo-device-type"),
     ("Blink", "blink-device-type"),
