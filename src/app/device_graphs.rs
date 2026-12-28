@@ -887,7 +887,7 @@ impl AppModel {
         }
         if matches!(config.kind, Kind::Bar | Kind::Area)
             && primary.stacking_partner().is_some_and(|partner| metrics.contains(&partner)) {
-            controls = controls.push(widget::checkbox(config.stacked).label(tr("Stack values"))
+            controls = controls.push(widget::checkbox(config.stacked).label(tr("device-graph-stack"))
                 .on_toggle(|checked| Message::EditDeviceGraph(Edit::Stacked(checked))));
         }
         if !data.daily && !matches!(config.kind, Kind::Pie | Kind::Donut) {
