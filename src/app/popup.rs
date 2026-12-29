@@ -301,6 +301,10 @@ impl AppModel {
                 let (imports, exports) = self.menu_energy_cache.flows.read("all").unwrap_or_default();
                 super::daily_graphs::detail(&self.settings.language, graph, &history, has_solar.then_some(&imports), has_solar.then_some(&exports), has_solar)
             }
+        } else if self.daily_heatmap {
+            let history = self.menu_energy_cache.daily.read("all").unwrap_or_default();
+            let older = self.menu_energy_cache.older_solar.read("all").unwrap_or_default();
+            super::solar_heatmap::detail(&self.settings.language, chrono::Local::now().date_naive(), &history, &older)
         } else {
             self.overview_content()
         };
@@ -315,13 +319,15 @@ impl AppModel {
             format!("device-graph:{}:{:?}", editor.id, editor.index)
         } else if let Some(graph) = &self.daily_graph {
             format!("graph:{graph:?}")
+        } else if self.daily_heatmap {
+            "graph:solar-heatmap".to_owned()
         } else if self.scroll_to_new_graph {
             "overview:new-graph".to_owned()
         } else {
             "overview".to_owned()
         };
         let scrollable_content = scroll::smooth_wheel(widget::scrollable(content)
-            .id(cosmic::iced::widget::Id::new(if self.daily_graph.is_some() || self.device_graph_editor.is_some() {
+            .id(cosmic::iced::widget::Id::new(if self.daily_graph.is_some() || self.device_graph_editor.is_some() || self.daily_heatmap {
                 "daily-energy-graph-scroll"
             } else {
                 "popup-overview-scroll"
@@ -390,6 +396,15 @@ impl AppModel {
                             "The graph covers seven calendar days including today. Today's value is the total or ratio so far, not a forecast. A dash means missing data, not zero. Min and Max are the smallest and largest available daily values, Average is their arithmetic mean, and Last is today's value. Missing values and lower bounds are excluded from Min, Average and Max. If estimates are included, these statistics are marked ≈.",
                         )))),
                 )
+        } else if self.daily_heatmap {
+            let spacing = cosmic::theme::spacing();
+            let header = widget::Row::new().spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
+                .push(icon_action_button("go-previous-symbolic", crate::i18n::tr(&self.settings.language, "Back"), Message::ShowDailyHeatmap(false)))
+                .push(widget::text::title3(crate::i18n::tr(&self.settings.language, "Solar production · Last 365 days")));
+            widget::Column::new().width(cosmic::iced::Length::Fill).height(cosmic::iced::Length::Fill)
+                .push(widget::container(header).padding([spacing.space_xs, spacing.space_s]))
+                .push(widget::divider::horizontal::default())
+                .push(scrollable_content)
         } else {
             let title_bar = widget::container(
                 widget::Row::new()
@@ -473,7 +488,7 @@ impl AppModel {
         // A fixed preferred height is clamped to the incoming viewport by
         // disabling vertical autosizing; short pages cannot shrink the popup.
         let popup_height = self.popup_max_height.unwrap_or(2160.0);
-        let popup_width = if self.device_graph_editor.is_some() || self.daily_graph.is_some() { 1440.0 } else { 720.0 };
+        let popup_width = if self.device_graph_editor.is_some() || self.daily_graph.is_some() || self.daily_heatmap { 1440.0 } else { 720.0 };
         // Keep the same widget tree and first child even when the overlay is closed.
         let mut stack = cosmic::iced::widget::Stack::new().push(popup_content);
         if let Some(overlay) = light_overlay {
