@@ -147,7 +147,7 @@ fn chart(language: &str, forecast: &WeatherForecast, temperature_unit: &str, met
     widget::lazy((forecast.days.clone(), language.to_owned(), temperature_unit.to_owned(), metric),
         |(days, language, unit, metric)| {
             let (title, suffix) = match metric {
-                Metric::Temperature => (crate::i18n::tr(&language, "Temperature forecast"), if unit == "fahrenheit" { "°F" } else { "°C" }),
+                Metric::Temperature => (crate::i18n::tr(&language, "Temperature forecast"), if unit.eq_ignore_ascii_case("F") { "°F" } else { "°C" }),
                 Metric::Wind => (crate::i18n::tr(&language, "Wind speed forecast"), "km/h"),
                 Metric::Rain => (crate::i18n::tr(&language, "Rainfall forecast"), "mm"),
                 Metric::Snow => (crate::i18n::tr(&language, "Snowfall forecast"), "cm"),
