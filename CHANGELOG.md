@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add seven- and fourteen-day forecast charts for temperature ranges, wind speed, rainfall and snowfall using the existing Open-Meteo forecast request.
+
 - Translate screenshot descriptions and accessibility text in the Klingon handbook, and include the full screenshot set across its feature and energy pages.
 
 

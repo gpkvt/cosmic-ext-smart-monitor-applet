@@ -276,6 +276,13 @@ impl AppModel {
                             );
                         forecast_content = forecast_content.push(day_row);
                     }
+                    forecast_content = forecast_content.push(
+                        super::super::weather_forecast_graph::charts(
+                            &self.settings.language,
+                            forecast,
+                            &self.settings.temperature_unit,
+                        ),
+                    );
                 }
                 weather_section = weather_section.push(forecast_content);
             }
