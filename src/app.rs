@@ -7,6 +7,7 @@ mod device_graphs;
 mod energy_view;
 mod daily_graphs;
 mod temperature_graph;
+mod weather_forecast_graph;
 mod solar_heatmap;
 mod message_handler;
 mod popup;

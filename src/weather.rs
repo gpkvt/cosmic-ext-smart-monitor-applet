@@ -154,8 +154,12 @@ pub struct WeatherForecastDay {
     pub description: String,
     pub min_temperature_c: f64,
     pub max_temperature_c: f64,
-    pub precipitation_probability_percent: u8,
-    pub wind_speed_kmh: f64,
+    pub precipitation_probability_percent: Option<u8>,
+    pub wind_speed_kmh: Option<f64>,
+    /// Daily liquid precipitation in millimeters, when supplied by Open-Meteo.
+    pub rain_mm: Option<f64>,
+    /// Daily snowfall depth in centimeters, when supplied by Open-Meteo.
+    pub snowfall_cm: Option<f64>,
 }
 
 impl WeatherForecastDay {
@@ -266,7 +270,7 @@ pub async fn fetch_weather_forecast(
             ("longitude", longitude.to_string()),
             (
                 "daily",
-                "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max".to_string(),
+                "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,rain_sum,snowfall_sum".to_string(),
             ),
             ("forecast_days", forecast_days.to_string()),
             ("timezone", "auto".to_string()),
@@ -292,6 +296,8 @@ pub async fn fetch_weather_forecast(
         .ok_or("Forecast has no maximum temperatures")?;
     let precipitation = daily["precipitation_probability_max"].as_array();
     let wind = daily["wind_speed_10m_max"].as_array();
+    let rain = daily["rain_sum"].as_array();
+    let snow = daily["snowfall_sum"].as_array();
     let mut days = Vec::with_capacity(usize::from(forecast_days));
     for index in 0..dates.len().min(usize::from(forecast_days)) {
         let date = dates[index].as_str().ok_or("Invalid forecast date")?;
@@ -312,12 +318,17 @@ pub async fn fetch_weather_forecast(
             precipitation_probability_percent: precipitation
                 .and_then(|values| values.get(index))
                 .and_then(serde_json::Value::as_u64)
-                .unwrap_or(0)
-                .min(100) as u8,
+                .map(|value| value.min(100) as u8),
             wind_speed_kmh: wind
                 .and_then(|values| values.get(index))
                 .and_then(serde_json::Value::as_f64)
-                .unwrap_or(0.0),
+                .filter(|value| value.is_finite() && *value >= 0.0),
+            rain_mm: rain.and_then(|values| values.get(index))
+                .and_then(serde_json::Value::as_f64)
+                .filter(|value| value.is_finite() && *value >= 0.0),
+            snowfall_cm: snow.and_then(|values| values.get(index))
+                .and_then(serde_json::Value::as_f64)
+                .filter(|value| value.is_finite() && *value >= 0.0),
         });
     }
     if days.is_empty() {
