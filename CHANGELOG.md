@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix the documentation build for Klingon by using an i18n plugin revision that accepts ISO 639-2/3 language codes.
+
 - Add a Klingon (tlhIngan Hol) translation for all 14 handbook pages, localized navigation and cross-page links. Technical identifiers, commands, product names and protocol terms remain unchanged.
 
 - Remove the redundant weather-section bottom divider; the dashboard row separator now provides the single line between weather and the following section.
