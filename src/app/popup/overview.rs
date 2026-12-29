@@ -265,13 +265,17 @@ impl AppModel {
                                     .spacing(spacing.space_xxxs)
                                     .align_x(cosmic::iced::Alignment::End)
                                     .push(widget::text::caption(format!(
-                                        "{}% {}",
-                                        day.precipitation_probability_percent,
+                                        "{} {}",
+                                        day.precipitation_probability_percent
+                                            .map(|value| format!("{value}%"))
+                                            .unwrap_or_else(|| "—".into()),
                                         crate::i18n::tr(&self.settings.language, "rain")
                                     )))
                                     .push(widget::text::caption(format!(
-                                        "{:.0} km/h",
+                                        "{} km/h",
                                         day.wind_speed_kmh
+                                            .map(|value| format!("{value:.0}"))
+                                            .unwrap_or_else(|| "—".into())
                                     ))),
                             );
                         forecast_content = forecast_content.push(day_row);
