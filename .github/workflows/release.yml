@@ -76,7 +76,7 @@ jobs:
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Cargo.toml Cargo.lock
+          git add Cargo.toml Cargo.lock CHANGELOG.md
           git diff --cached --quiet && { echo "::error::Version was not changed"; exit 1; }
           # Only application changes, without auto-generated commit history.
           python3 - "$TAG" > "$RUNNER_TEMP/release-notes.md" <<'PY'
@@ -85,19 +85,30 @@ jobs:
 
           tag = sys.argv[1]
           path = Path("CHANGELOG.md")
-          lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
-          heading = f"## {tag}"
-          notes = []
-          if heading in lines:
-              for line in lines[lines.index(heading) + 1:]:
-                  if line.startswith("## "):
-                      break
-                  notes.append(line)
+          lines = path.read_text(encoding="utf-8").splitlines()
+          heading = "## Unreleased"
+          if heading not in lines:
+              raise SystemExit("CHANGELOG.md must contain an ## Unreleased section")
+          start = lines.index(heading) + 1
+          end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+          notes = lines[start:end]
           body = "\n".join(notes).strip()
-          if not body:
-              print(f"::warning::No release notes for {tag}; publishing without a changelog entry", file=sys.stderr)
-              body = f"Release {tag}. No version-specific changelog entry is available."
+          if not body or not any(line.lstrip().startswith("- ") for line in notes):
+              raise SystemExit(f"No version-specific changelog entries are available for {tag}")
           print(body)
+
+          # Archive exactly these notes under the version being released and
+          # leave a clean Unreleased section for subsequent changes.
+          archived = [
+              *lines[:start],
+              "",
+              f"## {tag}",
+              "",
+              *body.splitlines(),
+              "",
+              *lines[end:],
+          ]
+          path.write_text("\n".join(archived).rstrip() + "\n", encoding="utf-8")
           PY
           git commit -m "chore(release): $TAG"
           git tag -a "$TAG" -m "COSMIC SmartEnergy Monitor $TAG"
