@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix Klingon documentation publishing by providing a Material theme language fallback and correcting a broken German cross-page link.
+
+
 - Fix the documentation build for Klingon by using an i18n plugin revision that accepts ISO 639-2/3 language codes.
 
 - Add a Klingon (tlhIngan Hol) translation for all 14 handbook pages, localized navigation and cross-page links. Technical identifiers, commands, product names and protocol terms remain unchanged.
