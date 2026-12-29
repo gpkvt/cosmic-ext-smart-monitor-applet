@@ -2,6 +2,7 @@
 // New entries must have a matching message ID in en.ftl.
 pub(super) const KEYS: &[(&str, &str)] = &[
     ("Histogram", "histogram"),
+    ("Open large view", "open-large-view"),
     ("Skip", "skip"),
     ("Use Hue Bridge", "use-hue-bridge"),
     ("Home Assistant", "home-assistant"),
