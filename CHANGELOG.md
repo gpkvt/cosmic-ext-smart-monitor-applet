@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix large graph popup sizing by matching the requested content width to the popup's explicit width limits.
+
 - Fix a duplicate German Fluent message ID that caused the applet to panic during startup.
 
 - Generate each GitHub release description from its own Unreleased entries, archive those entries under the released version, and fail releases that have no changelog notes.
