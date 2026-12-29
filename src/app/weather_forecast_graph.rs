@@ -20,7 +20,7 @@ impl Plot {
     fn values(&self) -> Vec<Option<f64>> {
         self.days.iter().map(|day| match self.metric {
             Metric::Temperature => Some(day.max_temperature_c),
-            Metric::Wind => Some(day.wind_speed_kmh),
+            Metric::Wind => day.wind_speed_kmh,
             Metric::Rain => day.rain_mm,
             Metric::Snow => day.snowfall_cm,
         }).collect()
