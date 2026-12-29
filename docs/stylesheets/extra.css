@@ -315,3 +315,19 @@
 .md-typeset .app-screenshot--connections { --screenshot-position: 10%; }
 .md-typeset .app-screenshot--energy-flow { --screenshot-position: 10%; }
 .md-typeset .app-screenshot--rooms { --screenshot-position: 72%; }
+
+
+/* Klingon pIqaD font and romanization rendering (font: WTFPL). */
+@font-face {
+  font-family: "DIn pIqaD";
+  src: url("../assets/fonts/DIn-pIqaD.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+F8D0-F8E9, U+F8F0-F8F9, U+F8FD-F8FF;
+}
+
+.piqad-text {
+  font-family: "DIn pIqaD", sans-serif;
+  font-weight: inherit;
+}
