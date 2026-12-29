@@ -4,6 +4,35 @@ Popup scrolling smooth continuous 'oH; section snap point Hutlh.
 
 ## Measurements
 
+<figure class="app-screenshot app-screenshot--crop app-screenshot--energy-flow" markdown>
+
+[![Current power summary with live solar, home, je grid flow](assets/screenshots/current-energy-flow.png)](assets/screenshots/current-energy-flow.png)
+
+<figcaption>Current Power: live energy flow, today's je previous energy value, configurable energy graph.</figcaption>
+</figure>
+
+<figure class="app-screenshot app-screenshot--crop app-screenshot--daily-energy" markdown>
+
+[![Daily energy dashboard with solar heatmap je energy graphs](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
+
+<figcaption>Daily Energy: solar calendar, energy flow, solar input, home consumption, grid import, self-consumption, je energy independence.</figcaption>
+</figure>
+
+<figure class="app-screenshot app-screenshot--crop app-screenshot--rooms" markdown>
+
+[![Room je group overview with environmental measurements](assets/screenshots/room-monitoring.png)](assets/screenshots/room-monitoring.png)
+
+<figcaption>Room row: available power, temperature, humidity, CO₂, illuminance, je noise.</figcaption>
+</figure>
+
+<figure class="app-screenshot" markdown>
+
+[![Detailed energy graph with statistics je configuration](assets/screenshots/graph-details.png)](assets/screenshots/graph-details.png)
+
+<figcaption>Graph detail: time series, minimum, average, maximum, last value, graph type, je measurement selection.</figcaption>
+</figure>
+
+
 Power (W) instantaneous; energy (Wh) poH Hoch accumulated. Settings → Devices Daq production meter input device yIngu'. Consumption je solar generation pIm. FRITZ!Box, Tasmota, Kasa meter electricity measurement nob; Hue je Netatmo energy total Daq chelbe'. Expanded room/group Daq recorded reading tu'lu'chugh sortable rolling temperature graph yIlegh. Graph detail header Daq 24h (default) pagh 72h yIwIv; rangevam current applet session preview Daq je lo'lu'. Qav 72 hours sample retain; unavailable old data blank. Five-minute interval each reporting sensor wa' observation average; current room assignment lo'lu'. Missing interval gap 'oH. Existing provider refresh Daq history collect; applet restart survive; daily energy setting pIm retain. Preview click: minimum, average, maximum, last interval interactive chart. Netatmo battery module recent data tu'lu'chugh battery percent yIshow. Module charge 10% pagh bIngDaq pawDI' low-battery notification yInob; each module running session wa'logh, charge 10% DungDaq yIcheghchoHpa'. Global notification mute apply. Missing/stale battery value alert triggerbe'.
 
 Live energy-flow diagram solar home (green), grid import (orange), solar surplus grid export (purple) yIanimate. Inactive connection dim. Percentage current monitored household demand 'oH. Export animation estimated physical flow yIrepresent; compensation setting pIm.

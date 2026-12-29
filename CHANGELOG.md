@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Translate screenshot descriptions and accessibility text in the Klingon handbook, and include the full screenshot set across its feature and energy pages.
+
+
 - Fix Klingon documentation publishing by providing a Material theme language fallback and correcting a broken German cross-page link.
 
 
