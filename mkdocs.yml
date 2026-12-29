@@ -40,6 +40,8 @@ theme:
     - content.tabs.link
 extra_css:
   - stylesheets/extra.css
+extra_javascript:
+  - javascripts/klingon-piqad.js
 markdown_extensions:
   - attr_list
   - md_in_html
