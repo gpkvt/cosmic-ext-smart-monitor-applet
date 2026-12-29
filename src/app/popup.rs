@@ -519,7 +519,7 @@ impl AppModel {
             .applet
             .popup_container(
                 widget::container(popup_content)
-                    .width(cosmic::iced::Length::Fixed(popup_width - 40.0))
+                    .width(cosmic::iced::Length::Fixed(popup_width))
                     .height(cosmic::iced::Length::Fixed(popup_height)),
             )
             // libcosmic's popup_container applies a hard-coded 360 px width
