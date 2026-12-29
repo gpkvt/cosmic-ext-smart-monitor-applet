@@ -830,3 +830,4 @@ add-item = Element hinzufügen
 add-row = Zeile hinzufügen
 remove-row = Zeile entfernen
 remove-item = Element entfernen
+Open large view = Große Ansicht öffnen
