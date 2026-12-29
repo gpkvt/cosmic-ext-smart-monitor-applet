@@ -142,28 +142,47 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Plot {
     }
 }
 
-fn chart(language: &str, forecast: &WeatherForecast, temperature_unit: &str, metric: Metric)
-    -> cosmic::Element<'static, Message> {
-    widget::lazy((forecast.days.clone(), language.to_owned(), temperature_unit.to_owned(), metric),
-        |(days, language, unit, metric)| {
-            let (title, suffix) = match metric {
-                Metric::Temperature => (crate::i18n::tr(&language, "Temperature forecast"), if unit.eq_ignore_ascii_case("F") { "°F" } else { "°C" }),
-                Metric::Wind => (crate::i18n::tr(&language, "Wind speed forecast"), "km/h"),
-                Metric::Rain => (crate::i18n::tr(&language, "Rainfall forecast"), "mm"),
-                Metric::Snow => (crate::i18n::tr(&language, "Snowfall forecast"), "cm"),
-            };
-            let plot = widget::Canvas::new(Plot { days: days.clone(), metric, temperature_unit: unit,
-                cache: canvas::Cache::new() }).width(Length::Fill).height(104);
-            let mut labels = widget::Row::new().width(Length::Fill);
-            for day in &days {
-                let label = chrono::NaiveDate::parse_from_str(&day.date, "%Y-%m-%d")
-                    .map(crate::i18n::system_weekday).unwrap_or_else(|_| day.date.clone());
-                labels = labels.push(widget::text::caption(label).width(Length::Fill).align_x(Alignment::Center));
-            }
-            widget::Column::new().spacing(4).width(Length::Fill)
-                .push(widget::text::caption(format!("{title} · {suffix}")))
-                .push(plot).push(labels).into()
-        }).into()
+fn chart(
+    language: &str,
+    forecast: &WeatherForecast,
+    temperature_unit: &str,
+    metric: Metric,
+) -> cosmic::Element<'static, Message> {
+    let (title, suffix) = match metric {
+        Metric::Temperature => (
+            crate::i18n::tr(language, "Temperature forecast"),
+            super::environment::temperature_unit_label(temperature_unit),
+        ),
+        Metric::Wind => (crate::i18n::tr(language, "Wind speed forecast"), "km/h"),
+        Metric::Rain => (crate::i18n::tr(language, "Rainfall forecast"), "mm"),
+        Metric::Snow => (crate::i18n::tr(language, "Snowfall forecast"), "cm"),
+    };
+    let plot = widget::Canvas::new(Plot {
+        days: forecast.days.clone(),
+        metric,
+        temperature_unit: temperature_unit.to_owned(),
+        cache: canvas::Cache::new(),
+    })
+    .width(Length::Fill)
+    .height(104);
+    let mut labels = widget::Row::new().width(Length::Fill);
+    for day in &forecast.days {
+        let label = chrono::NaiveDate::parse_from_str(&day.date, "%Y-%m-%d")
+            .map(crate::i18n::system_weekday)
+            .unwrap_or_else(|_| day.date.clone());
+        labels = labels.push(
+            widget::text::caption(label)
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+        );
+    }
+    widget::Column::new()
+        .spacing(4)
+        .width(Length::Fill)
+        .push(widget::text::caption(format!("{title} · {suffix}")))
+        .push(plot)
+        .push(labels)
+        .into()
 }
 
 pub(super) fn charts(language: &str, forecast: &WeatherForecast, temperature_unit: &str)
