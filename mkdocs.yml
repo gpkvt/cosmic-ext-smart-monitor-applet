@@ -77,6 +77,29 @@ plugins:
             Help: Hilfe
             Privacy and security: Datenschutz und Sicherheit
             Troubleshooting: Fehlerbehebung
+        - locale: tlh
+          name: tlhIngan Hol
+          build: true
+          nav_translations:
+            Home: juH
+            Features: Qapmey
+            Compatibility: ngo'be'ghach
+            Documentation: De' nav
+            Getting started: tagh
+            Installation: cher
+            First launch: wa'DIch launch
+            Integrations: rarwI'
+            Using the applet: applet yIlo'
+            Panel and popup: panel je popup
+            Energy and groups: energy je group
+            Weather and sensors: weather je sensor
+            Refresh intervals: chu'choH poH
+            Monitoring: monitoring
+            Prometheus exporter: Prometheus exporter
+            Headless mode: headless mIw
+            Help: QaH
+            Privacy and security: privacy je security
+            Troubleshooting: Qapbe'ghach
 nav:
   - Home: index.md
   - Features: features.md
