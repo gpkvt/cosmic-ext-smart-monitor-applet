@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix a duplicate German Fluent message ID that caused the applet to panic during startup.
+
 - Generate each GitHub release description from its own Unreleased entries, archive those entries under the released version, and fail releases that have no changelog notes.
 
 - Add seven- and fourteen-day forecast charts for temperature ranges, wind speed, rainfall and snowfall using the existing Open-Meteo forecast request.
