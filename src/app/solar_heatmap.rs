@@ -158,20 +158,48 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
     let spacing = cosmic::theme::spacing();
     widget::container(widget::lazy(
         (language.to_owned(), today, values, position, spacing.space_xxs, spacing.space_xs, spacing.space_s),
-        |(language, today, values, position, _, _, _)| build_calendar(language, *today, values.map(|value| value.map(f64::from_bits)), *position),
+        |(language, today, values, position, _, _, _)| build_calendar(language, *today, values.map(|value| value.map(f64::from_bits)), *position, false),
     )).width(Length::Fill).into()
 }
 
-fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize], position: (bool, bool))
+
+pub(super) fn detail(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals)
+    -> cosmic::Element<'static, Message> {
+    let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
+    let mut values = [None; SOLAR_HEATMAP_DAYS as usize];
+    let mut insert = |date: NaiveDate, wh: Option<f64>| {
+        let offset = date.signed_duration_since(first).num_days();
+        if (0..SOLAR_HEATMAP_DAYS).contains(&offset) {
+            values[offset as usize] = wh.filter(|wh| wh.is_finite() && *wh >= 0.0);
+        }
+    };
+    for (&date, &wh) in older { insert(date, Some(wh)); }
+    for &(date, solar, _) in history { insert(date, solar); }
+    widget::container(widget::lazy(
+        (language.to_owned(), today, values.map(|value| value.map(f64::to_bits))),
+        |(language, today, values)| build_calendar(language, *today,
+            values.map(|value| value.map(f64::from_bits)), (false, false), true),
+    )).width(Length::Fill).into()
+}
+
+fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize], position: (bool, bool), large: bool)
     -> cosmic::Element<'static, Message> {
     let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
     let maximum = values.iter().flatten().copied().fold(0.0, f64::max);
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
-    let heading = widget::Row::new().width(Length::Fill).align_y(Alignment::Center)
-        .push(widget::text::body(tr("Solar production · Last 365 days")).width(Length::Fill))
-        .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, true, position.0))
-        .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, false, position.1));
+    let mut heading = widget::Row::new().width(Length::Fill).align_y(Alignment::Center)
+        .push(widget::text::body(tr("Solar production · Last 365 days")).width(Length::Fill));
+    if large {
+        heading = heading.push(widget::Space::new().width(Length::Fill));
+    } else {
+        heading = heading
+            .push(widget::button::icon(widget::icon::from_name("view-fullscreen-symbolic").size(16))
+                .name(tr("Open large view")).tooltip(tr("Open large view"))
+                .on_press(Message::ShowDailyHeatmap(true)))
+            .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, true, position.0))
+            .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, false, position.1));
+    }
     let mut calendar = widget::Column::new().width(Length::Fill).spacing(spacing.space_xxs)
         .push(heading)
         .push(widget::text::caption(format!("{} – {}", crate::i18n::system_date(first), crate::i18n::system_date(today))));
@@ -207,8 +235,9 @@ fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_
     let image = widget::Canvas::new(Heatmap {
         leading, weeks, colors, first, values, no_data: tr("No data").to_owned(),
         cache: canvas::Cache::new(),
-    }).width(Length::Fill).height(84);
-    let weekdays = widget::Column::new().width(40).height(84)
+    }).width(Length::Fill).height(if large { 420 } else { 84 });
+    let calendar_height = if large { 420 } else { 84 };
+    let weekdays = widget::Column::new().width(40).height(calendar_height)
         .push(widget::text::caption(crate::i18n::system_weekday(monday)))
         .push(widget::Space::new().height(Length::Fill))
         .push(widget::text::caption(crate::i18n::system_weekday(monday + chrono::Duration::days(3))))
