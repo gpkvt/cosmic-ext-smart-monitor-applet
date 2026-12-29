@@ -24,9 +24,9 @@ COSMIC Desktop applet Daq power, solar generation, smart-home De' yIghom. Local 
 
 <figure class="app-screenshot hero-preview app-screenshot--crop app-screenshot--dashboard" markdown>
 
-[![COSMIC SmartEnergy Monitor dashboard](assets/screenshots/dashboard-overview.png)](assets/screenshots/dashboard-overview.png)
+[![COSMIC SmartEnergy Monitor: dashboard pagh weather, sensor De', live energy flow, je configurable graph](assets/screenshots/dashboard-overview.png)](assets/screenshots/dashboard-overview.png)
 
-<figcaption>Dashboard: weather, sensor De', live energy flow, configurable graph.</figcaption>
+<figcaption>Dashboard: weather, environmental reading, current energy flow, je configurable graph Hoch.</figcaption>
 </figure>
 
 <div class="product-facts" markdown>
@@ -136,9 +136,9 @@ Measured, estimated, unavailable reading pIm. Meter relationship yIchenmoHchugh 
 
 <figure class="app-screenshot app-screenshot--crop app-screenshot--devices" markdown>
 
-[![Device and room overview](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
+[![Device je room overview: measured power, temperature history, comparison, room assignment](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
 
-<figcaption>Actual device monitoring: power, temperature history, comparison, room assignment.</figcaption>
+<figcaption>Device monitoring: measured power, temperature history, device comparison, je room assignment.</figcaption>
 </figure>
 
 ## Open source. COSMICvaD.
