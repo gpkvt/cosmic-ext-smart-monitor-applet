@@ -20,8 +20,45 @@ COSMIC SmartEnergy Monitor electricity meter, environmental sensor, smart-home d
 [Energy calculation, graph, solar heatmap](energy.tlh.md)
 
 <figure class="app-screenshot app-screenshot--crop app-screenshot--daily-energy" markdown>
-[![Daily energy history](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
-<figcaption>365-day solar heatmap, energy-flow bar, solar input, home use, grid import, energy ratios.</figcaption>
+
+[![Daily energy history, solar production heatmap, je energy-flow graph](assets/screenshots/daily-energy-history.png)](assets/screenshots/daily-energy-history.png)
+
+<figcaption>Daily Energy: 365-jaj solar heatmap, energy-flow bar, solar input, juH consumption, grid import, je energy ratio.</figcaption>
+</figure>
+
+<figure class="app-screenshot" markdown>
+
+[![Graph detail: time series, statistics, measurement selection, je display settings](assets/screenshots/graph-details.png)](assets/screenshots/graph-details.png)
+
+<figcaption>Graph detail: time series, measurement Hoch statistics, measurement selection, je graph configuration.</figcaption>
+</figure>
+
+<figure class="app-screenshot app-screenshot--crop app-screenshot--devices" markdown>
+
+[![Device monitoring: temperature history, measured power comparison, je room assignment](assets/screenshots/device-monitoring.png)](assets/screenshots/device-monitoring.png)
+
+<figcaption>Device dashboard: temperature history, measured power comparison, individual reading, je room assignment.</figcaption>
+</figure>
+
+<figure class="app-screenshot app-screenshot--crop app-screenshot--internet" markdown>
+
+[![Internet bandwidth je FRITZ!Box WAN information](assets/screenshots/internet-bandwidth.png)](assets/screenshots/internet-bandwidth.png)
+
+<figcaption>Router detail, current download/upload rate, je historical bandwidth graph.</figcaption>
+</figure>
+
+<figure class="app-screenshot app-screenshot--crop app-screenshot--settings" markdown>
+
+[![Application settings overview](assets/screenshots/settings-overview.png)](assets/screenshots/settings-overview.png)
+
+<figcaption>Settings navigation: interface, refresh, notification, integration, layout, je diagnostics.</figcaption>
+</figure>
+
+<figure class="app-screenshot app-screenshot--crop app-screenshot--connections" markdown>
+
+[![Connection settings with integration switches](assets/screenshots/connection-settings.png)](assets/screenshots/connection-settings.png)
+
+<figcaption>Integration yIenable; connection pIm yIconfigure.</figcaption>
 </figure>
 
 ## Configurable panel je dashboard
