@@ -289,6 +289,7 @@ show-available-co2-air-quality-ppm-noise-db-and-rainfall-mm-below-the-weather-ca
 show-one-net-power-value-total-consumption-minus-solar-generation = Einen Nettoleistungswert anzeigen: Gesamtverbrauch minus Solarerzeugung.
 show-panel-refresh-button = Aktualisierungsschaltfläche im Panel anzeigen
 show-forecast-temperature = Temperaturvorhersage
+forecast-temperature = Temperaturvorhersage
 forecast-wind-speed = Windgeschwindigkeit
 forecast-rainfall = Regenmenge
 forecast-snowfall = Schneefall
