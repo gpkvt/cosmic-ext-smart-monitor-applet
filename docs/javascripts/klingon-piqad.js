@@ -9,11 +9,13 @@
     m: 0xf8da, n: 0xf8db, ng: 0xf8dc, o: 0xf8dd, p: 0xf8de,
     q: 0xf8df, Q: 0xf8e0, r: 0xf8e1, S: 0xf8e2, t: 0xf8e3,
     tlh: 0xf8e4, u: 0xf8e5, v: 0xf8e6, w: 0xf8e7, y: 0xf8e8,
-    "'": 0xf8e9
+    "'": 0xf8e9, ",": 0xf8fd, ".": 0xf8fe,
+    "0": 0xf8f0, "1": 0xf8f1, "2": 0xf8f2, "3": 0xf8f3, "4": 0xf8f4,
+    "5": 0xf8f5, "6": 0xf8f6, "7": 0xf8f7, "8": 0xf8f8, "9": 0xf8f9
   };
 
   function transliterate(text) {
-    return text.replace(/tlh|ch|gh|ng|[a-zA-Z']/gi, (letter) => {
+    return text.replace(/tlh|ch|gh|ng|[a-zA-Z0-9',.]/gi, (letter) => {
       const key = letter.length === 1 && "DHIQS".includes(letter)
         ? letter
         : letter.toLowerCase();
