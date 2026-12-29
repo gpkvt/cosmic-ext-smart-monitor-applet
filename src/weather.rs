@@ -154,8 +154,8 @@ pub struct WeatherForecastDay {
     pub description: String,
     pub min_temperature_c: f64,
     pub max_temperature_c: f64,
-    pub precipitation_probability_percent: u8,
-    pub wind_speed_kmh: f64,
+    pub precipitation_probability_percent: Option<u8>,
+    pub wind_speed_kmh: Option<f64>,
     /// Daily liquid precipitation in millimeters, when supplied by Open-Meteo.
     pub rain_mm: Option<f64>,
     /// Daily snowfall depth in centimeters, when supplied by Open-Meteo.
@@ -318,12 +318,11 @@ pub async fn fetch_weather_forecast(
             precipitation_probability_percent: precipitation
                 .and_then(|values| values.get(index))
                 .and_then(serde_json::Value::as_u64)
-                .unwrap_or(0)
-                .min(100) as u8,
+                .map(|value| value.min(100) as u8),
             wind_speed_kmh: wind
                 .and_then(|values| values.get(index))
                 .and_then(serde_json::Value::as_f64)
-                .unwrap_or(0.0),
+                .filter(|value| value.is_finite() && *value >= 0.0),
             rain_mm: rain.and_then(|values| values.get(index))
                 .and_then(serde_json::Value::as_f64)
                 .filter(|value| value.is_finite() && *value >= 0.0),
