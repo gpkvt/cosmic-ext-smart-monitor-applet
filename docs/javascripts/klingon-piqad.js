@@ -14,7 +14,7 @@
 
   function transliterate(text) {
     return text.replace(/tlh|ch|gh|ng|[a-zA-Z']/gi, (letter) => {
-      const key = letter.length === 1 && "DH IQS".includes(letter)
+      const key = letter.length === 1 && "DHIQS".includes(letter)
         ? letter
         : letter.toLowerCase();
       const codePoint = glyphs[key];
@@ -30,7 +30,6 @@
     span.className = "piqad-text";
     span.setAttribute("role", "img");
     span.setAttribute("aria-label", source);
-    span.dataset.piqadSource = source;
     span.textContent = transliterate(source);
     node.parentNode.replaceChild(span, node);
   }
@@ -56,15 +55,17 @@
     nodes.forEach(convertTextNode);
   }
 
+  const romanization = new Map(Object.entries(glyphs).map(([letter, codePoint]) => [codePoint, letter]));
+
   function restoreCopiedText(event) {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || !event.clipboardData) return;
 
     const fragment = selection.getRangeAt(0).cloneContents();
-    fragment.querySelectorAll(".piqad-text").forEach((span) => {
-      span.replaceWith(document.createTextNode(span.dataset.piqadSource || span.getAttribute("aria-label") || ""));
-    });
-    event.clipboardData.setData("text/plain", fragment.textContent);
+    const copiedText = Array.from(fragment.textContent, (character) =>
+      romanization.get(character.codePointAt(0)) || character
+    ).join("");
+    event.clipboardData.setData("text/plain", copiedText);
     event.preventDefault();
   }
 
