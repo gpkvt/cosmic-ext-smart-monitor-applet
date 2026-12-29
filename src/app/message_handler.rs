@@ -204,7 +204,7 @@ impl AppModel {
     }
 
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
-        let was_wide = self.device_graph_editor.is_some() || self.daily_graph.is_some();
+        let was_wide = self.device_graph_editor.is_some() || self.daily_graph.is_some() || self.daily_heatmap;
         let previous_popup = self.popup;
         let task = self.handle_message_inner(message);
         let now = Instant::now();
@@ -228,7 +228,7 @@ impl AppModel {
                 });
             }
         }
-        let wide = self.device_graph_editor.is_some() || self.daily_graph.is_some();
+        let wide = self.device_graph_editor.is_some() || self.daily_graph.is_some() || self.daily_heatmap;
         if was_wide != wide && previous_popup == self.popup {
             if let (Some(old), Some(main)) = (self.popup, self.core.main_window_id()) {
                 let id = Id::unique();
@@ -1426,12 +1426,26 @@ impl AppModel {
                     self.schedule_settings_save();
                 }
             }
+            Message::ShowDailyHeatmap(open) => {
+                self.daily_heatmap = open;
+                if open {
+                    self.daily_graph = None;
+                    return Task::batch([
+                        cosmic::iced::widget::scrollable::snap_to(
+                            cosmic::iced::widget::Id::new("daily-energy-graph-scroll"),
+                            cosmic::iced::widget::scrollable::RelativeOffset { x: Some(0.0), y: Some(0.0) },
+                        ),
+                        self.refresh_menu_energy(),
+                    ]);
+                }
+            }
             Message::TemperatureGraphRangeChanged(long_range) => {
                 self.temperature_graph_72h = long_range;
                 return Task::none();
             }
             Message::ShowDailyGraph(metric) => {
                 let opening = metric.is_some();
+                self.daily_heatmap = false;
                 self.daily_graph = metric;
                 if opening {
                     return Task::batch([
@@ -1595,6 +1609,7 @@ impl AppModel {
             Message::ToggleSettings => {
                 self.device_graph_editor = None;
                 self.daily_graph = None;
+                self.daily_heatmap = false;
                 self.expanded_device_settings.clear();
                 self.settings_open = !self.settings_open;
                 self.settings_status = None;
@@ -3223,6 +3238,7 @@ impl AppModel {
                 self.hue_room_press = None;
                 self.hue_controls = None;
                 self.daily_graph = None;
+                self.daily_heatmap = false;
                 return if let Some(id) = self.popup.take() {
                     destroy_popup(id)
                 } else {
@@ -3299,6 +3315,7 @@ impl AppModel {
                     self.device_graph_editor = None;
                     self.device_graph_press = None;
                     self.daily_graph = None;
+                    self.daily_heatmap = false;
                     self.expanded_device_settings.clear();
                     self.popup = None;
                 }

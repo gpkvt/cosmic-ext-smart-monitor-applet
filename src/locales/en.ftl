@@ -829,3 +829,4 @@ add-item = Add item
 add-row = Add row
 remove-row = Remove row
 remove-item = Remove item
+open-large-view = Open large view
