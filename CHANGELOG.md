@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove the redundant weather-section bottom divider; the dashboard row separator now provides the single line between weather and the following section.
+
 - Fix dashboard layout settings compilation by explicitly typing the collected option list.
 
 - Standardize popup dashboard content insets and theme-based spacing through a shared widget helper; align the financial summary with its neighboring summary content.

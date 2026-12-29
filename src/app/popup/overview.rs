@@ -279,9 +279,6 @@ impl AppModel {
                 }
                 weather_section = weather_section.push(forecast_content);
             }
-            if !weather_collapsed {
-                weather_section = weather_section.push(widget::divider::horizontal::default());
-            }
             weather_menu_card = Some(weather_section.into());
         } else if show_weather && self.settings.weather_enabled {
             let collapsed = self.settings.collapsed_menu_sections.contains("weather-details");
