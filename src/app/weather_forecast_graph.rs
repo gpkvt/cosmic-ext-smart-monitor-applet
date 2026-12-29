@@ -39,7 +39,7 @@ impl Plot {
         if !minimum.is_finite() || !maximum.is_finite() { return (0.0, 1.0); }
         if (maximum - minimum).abs() < f64::EPSILON {
             maximum += 1.0;
-            minimum = (minimum - 1.0).max(0.0);
+            minimum = if self.metric == Metric::Temperature { minimum - 1.0 } else { (minimum - 1.0).max(0.0) };
         } else if self.metric != Metric::Temperature {
             minimum = 0.0;
         } else {
@@ -169,10 +169,14 @@ fn chart(language: &str, forecast: &WeatherForecast, temperature_unit: &str, met
 pub(super) fn charts(language: &str, forecast: &WeatherForecast, temperature_unit: &str)
     -> cosmic::Element<'static, Message> {
     let spacing = cosmic::theme::spacing();
-    widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
+    let mut graphs = widget::Column::new().spacing(spacing.space_s).width(Length::Fill)
         .push(chart(language, forecast, temperature_unit, Metric::Temperature))
-        .push(chart(language, forecast, temperature_unit, Metric::Wind))
-        .push(chart(language, forecast, temperature_unit, Metric::Rain))
-        .push(chart(language, forecast, temperature_unit, Metric::Snow))
-        .into()
+        .push(chart(language, forecast, temperature_unit, Metric::Wind));
+    if forecast.days.iter().any(|day| day.rain_mm.is_some()) {
+        graphs = graphs.push(chart(language, forecast, temperature_unit, Metric::Rain));
+    }
+    if forecast.days.iter().any(|day| day.snowfall_cm.is_some()) {
+        graphs = graphs.push(chart(language, forecast, temperature_unit, Metric::Snow));
+    }
+    graphs.into()
 }
