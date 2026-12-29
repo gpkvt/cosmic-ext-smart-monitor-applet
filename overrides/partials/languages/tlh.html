@@ -1,0 +1,74 @@
+<!--
+  Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+-->
+
+<!-- Klingon theme labels; search remains English because Lunr has no Klingon stemmer. -->
+{% macro t(key) %}{{ {
+  "language": "tlh",
+  "direction": "ltr",
+  "action.edit": "Qorwagh yIchoH",
+  "action.skip": "De' Daq yIjaH",
+  "action.view": "Qorwagh mI' yIlegh",
+  "announce.dismiss": "qa' yI'uchQo'",
+  "blog.archive": "ngo' De'",
+  "blog.authors": "ghItlhwI'pu'",
+  "blog.categories": "Seghmey",
+  "blog.categories.in": "Daq",
+  "blog.continue": "laH yIlaD",
+  "blog.draft": "Qul",
+  "blog.index": "ghItlhmey Daq yIchegh",
+  "blog.meta": "De' chu'",
+  "blog.references": "De' latlh",
+  "clipboard.copy": "yIghItlh",
+  "clipboard.copied": "ghItlhlu'",
+  "consent.accept": "lu'",
+  "consent.manage": "SeH",
+  "consent.reject": "Qo'",
+  "footer": "bIng",
+  "footer.next": "tlhIn",
+  "footer.previous": "ret",
+  "header": "Dung",
+  "meta.comments": "QInmey",
+  "meta.source": "Hal",
+  "nav": "He",
+  "readtime.one": "wa' tup laD",
+  "readtime.other": "# tup laD",
+  "rss.created": "RSS De'",
+  "rss.updated": "RSS De' chu'",
+  "search": "nej",
+  "search.config.lang": "en",
+  "search.config.pipeline": "stopWordFilter",
+  "search.config.separator": "[\\s\\-]+",
+  "search.placeholder": "nej",
+  "search.share": "yInob",
+  "search.reset": "清",
+  "search.result.initializer": "nejwI' chu'",
+  "search.result.placeholder": "nejmeH yIghItlh",
+  "search.result.none": "De' vItu'be'",
+  "search.result.one": "wa' De' vItu'",
+  "search.result.other": "# De' vItu'",
+  "search.result.more.one": "wa' latlh De'vam",
+  "search.result.more.other": "# latlh De'vam",
+  "search.result.term.missing": "tu'be'",
+  "select.language": "Hol yIwIv",
+  "select.version": "mI' yIwIv",
+  "source": "repo yIjaH",
+  "source.file.contributors": "ghItlhwI'pu'",
+  "source.file.date.created": "chenmoHlu'",
+  "source.file.date.updated": "chu'lu'",
+  "tabs": "De' chu'",
+  "toc": "De' tetlh",
+  "top": "Dung yIjaH"
+}[key] }}{% endmacro %}
