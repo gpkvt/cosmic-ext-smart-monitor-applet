@@ -8,6 +8,7 @@ site_dir: site
 use_directory_urls: false
 theme:
   name: material
+  custom_dir: overrides
   font: false
   icon:
     logo: material/lightning-bolt
