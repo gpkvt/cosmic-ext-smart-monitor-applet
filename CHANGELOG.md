@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix debug report serialization after moving the energy ledger into shared synchronized state.
+
 - Keep historical energy-ledger cloning off the UI thread so opening the popup remains responsive with large retained histories.
 
 - Fix large graph popup sizing by matching the requested content width to the popup's explicit width limits.
