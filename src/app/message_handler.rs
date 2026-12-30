@@ -3235,8 +3235,12 @@ impl AppModel {
                 thresholds.low_c = low_c.clamp(-10, 30).min(thresholds.high_c - 1);
                 self.schedule_settings_save();
             }
-            Message::TogglePopup => {
-                crate::diagnostics::info(if self.popup.is_some() { "popup close requested" } else { "popup open requested" });
+            Message::OpenPopup => {
+                // A compositor-dismissed XDG popup may already be gone even if
+                // its close notification was not delivered to the applet.
+                // Treat a panel press as an unconditional open request and
+                // replace the tracked ID so a stale ID cannot block reopening.
+                crate::diagnostics::info("popup open requested");
                 self.device_graph_editor = None;
                 self.device_graph_press = None;
                 self.graph_position_press = None;
@@ -3244,22 +3248,17 @@ impl AppModel {
                 self.hue_controls = None;
                 self.daily_graph = None;
                 self.daily_heatmap = false;
-                return if let Some(id) = self.popup.take() {
-                    crate::diagnostics::debug("destroying popup surface");
-                    destroy_popup(id)
-                } else {
-                    let id = Id::unique();
-                    self.popup = Some(id);
-                    let Some(main_window_id) = self.core.main_window_id() else {
-                        crate::diagnostics::error("popup open aborted: applet main window is unavailable");
-                        self.popup = None;
-                        return Task::none();
-                    };
-                    crate::diagnostics::debug("popup requested; querying source monitor size");
-                    cosmic::iced::window::monitor_size(main_window_id).map(move |size| {
-                        cosmic::Action::App(Message::PopupMonitorSize(id, size.map(|size| size.height)))
-                    })
+                let id = Id::unique();
+                self.popup = Some(id);
+                let Some(main_window_id) = self.core.main_window_id() else {
+                    crate::diagnostics::error("popup open aborted: applet main window is unavailable");
+                    self.popup = None;
+                    return Task::none();
                 };
+                crate::diagnostics::debug("popup requested; querying source monitor size");
+                return cosmic::iced::window::monitor_size(main_window_id).map(move |size| {
+                    cosmic::Action::App(Message::PopupMonitorSize(id, size.map(|size| size.height)))
+                });
             }
             Message::PopupMonitorSize(id, monitor_height) => {
                 if self.popup != Some(id) {
