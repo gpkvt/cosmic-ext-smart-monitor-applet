@@ -778,6 +778,8 @@ impl AppModel {
             && cache.groups.due(name, interval);
         let groups: Vec<String> = if let Some(graph) = &self.daily_graph {
             graph.group.iter().filter(|name| group_due(name)).cloned().collect()
+        } else if history_visible && self.device_graph_editor.is_none() {
+            self.settings.device_groups.iter().filter(|name| group_due(name)).cloned().collect()
         } else if visible("temperatures") && !self.settings.collapsed_menu_sections.contains("temperatures") {
             self.live.groups.iter()
                 .filter(|group| self.settings.expanded_groups.contains(&group.name) && group_due(&group.name))
