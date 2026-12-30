@@ -36,6 +36,7 @@ use cosmic::prelude::*;
 use futures::SinkExt;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 static APPLET_UPDATE_COUNT: AtomicU64 = AtomicU64::new(0);
@@ -133,7 +134,7 @@ pub struct AppModel {
     mqtt_test: Option<Result<String, String>>,
     settings_save_at: Option<Instant>,
 
-    energy_ledger: crate::energy_ledger::EnergyLedger,
+    energy_ledger: Arc<RwLock<crate::energy_ledger::EnergyLedger>>,
     temperature_history_dirty: bool,
     temperature_alert_state: HashMap<DeviceId, bool>,
     notification_times: HashMap<String, Instant>,
@@ -640,19 +641,22 @@ impl AppModel {
         let first = now.div_euclid(300) - buckets as i64 + 1;
         temperature_graph::History {
             first,
-            samples: self.energy_ledger.room_series(name, &self.settings, crate::device_graph::Metric::Temperature, first, buckets),
+            samples: self.energy_ledger.read().unwrap_or_else(|error| error.into_inner())
+                .room_series(name, &self.settings, crate::device_graph::Metric::Temperature, first, buckets),
         }
     }
 
     /// Evaluate one provider-independent temperature observation.
     fn observe_device_graph_values(&mut self, id: &str, values: crate::device_graph::Values) {
-        self.temperature_history_dirty |= self.energy_ledger.observe_device_values(id, values, chrono::Utc::now().timestamp());
+        self.temperature_history_dirty |= self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
+            .observe_device_values(id, values, chrono::Utc::now().timestamp());
     }
 
     fn observe_temperature(&mut self, raw_id: &str, name: &str, temperature: Option<f64>) {
         let id = DeviceId::parse(raw_id);
         if let Some(value) = temperature.filter(|value| value.is_finite()) {
-            self.temperature_history_dirty |= self.energy_ledger.observe_temperature(&id, value, chrono::Utc::now().timestamp());
+            self.temperature_history_dirty |= self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
+                .observe_temperature(&id, value, chrono::Utc::now().timestamp());
         }
         let Some(thresholds) = self.settings.temperature_alerts.get(&id).copied() else {
             self.temperature_alert_state.remove(&id);
@@ -682,7 +686,7 @@ impl AppModel {
         self.settings.device_order.retain(|id| !same_device(id));
         self.settings.device_group_assignments.retain(|id, _| !same_device(id));
         self.settings.device_parents.retain(|child, parent| !same_device(child) && !same_device(parent));
-        self.energy_ledger.clear_observation();
+        self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).clear_observation();
         self.settings.temperature_order.retain(|id| !same_device(id));
         self.settings.outdoor_temperature_devices.retain(|id| !same_device(id));
         self.settings.input_ains.retain(|id| !same_device(id.as_str()));
@@ -809,11 +813,14 @@ impl AppModel {
                 .collect();
             (name, members)
         }).collect();
-        let ledger = self.energy_ledger.clone();
+        // Cloning the ledger copies all retained historical samples. Do that on
+        // the blocking worker, not before the popup-creation task is returned.
+        let ledger = Arc::clone(&self.energy_ledger);
         let generation = self.energy_cache_generation;
         self.energy_cache_running = true;
         Task::perform(async move {
             tokio::task::spawn_blocking(move || {
+                let ledger = ledger.read().unwrap_or_else(|error| error.into_inner()).clone();
                 let today = chrono::Local::now().date_naive();
                 if daily {
                     cache.daily.get("all", interval, || ledger.daily(&inputs, &parents, None, today));
@@ -1168,7 +1175,7 @@ impl cosmic::Application for AppModel {
                 settings,
                 settings_open: setup_assistant,
                 setup_step: 0,
-                energy_ledger,
+                energy_ledger: Arc::new(RwLock::new(energy_ledger)),
 
 
                 daily_energy_retention_preview,
@@ -1336,8 +1343,9 @@ impl cosmic::Application for AppModel {
             }
         }
         if std::mem::take(&mut self.temperature_history_dirty) {
-            self.energy_ledger.prune_device_samples(chrono::Utc::now().timestamp());
-            self.energy_ledger.queue_save();
+            let mut ledger = self.energy_ledger.write().unwrap_or_else(|error| error.into_inner());
+            ledger.prune_device_samples(chrono::Utc::now().timestamp());
+            ledger.queue_save();
         }
         if publish_metrics && !self.startup_power_pending { self.publish_metrics(); }
         let sources_pending = self.refresh_started_at.is_some() || self.hue_loading
