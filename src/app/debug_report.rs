@@ -138,7 +138,9 @@ pub(super) fn build_debug_report(app: &AppModel, fritzbox_dump: &str) -> String 
     let cpu_temperature = cpu_temperature_c()
         .map(|temperature| format_temperature(temperature, &settings.temperature_unit))
         .unwrap_or_else(|| "Not available".into());
-    let daily_energy_diagnostics = serde_json::to_string_pretty(&app.energy_ledger)
+    let daily_energy_diagnostics = serde_json::to_string_pretty(
+        &*app.energy_ledger.read().unwrap_or_else(|error| error.into_inner()),
+    )
         .unwrap_or_else(|error| format!("Could not serialize daily energy diagnostics: {error}"));
     let fritzbox_system_info = serde_json::from_str::<serde_json::Value>(fritzbox_dump)
         .ok()
