@@ -196,7 +196,7 @@ pub enum LightTarget { Room(String), Light(String) }
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    TogglePopup,
+    OpenPopup,
     SelectDailyEnergyDate(chrono::NaiveDate),
     OpenWeatherImageSource(u8),
     WeatherImageSourceOpened(Result<(), String>),
@@ -1297,7 +1297,7 @@ impl cosmic::Application for AppModel {
         let weather_only = matches!(&message, Message::WeatherUpdated(_) | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_) | Message::WeatherLocationChanged(_));
         let mut retention_task = None;
         // Do not retain a hovered control after its settings page is replaced.
-        if matches!(&message, Message::TogglePopup | Message::PopupClosed(_) | Message::ToggleSettings
+        if matches!(&message, Message::OpenPopup | Message::PopupClosed(_) | Message::ToggleSettings
             | Message::ToggleSettingsSection(_) | Message::BackToSettingsCategories
             | Message::DeviceSearchChanged(_) | Message::ToggleDeviceSettings(_) | Message::ToggleTemperatureAlert(..) | Message::ToggleNetatmoCo2Alert(..))
         {
