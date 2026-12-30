@@ -695,7 +695,7 @@ impl AppModel {
             for metric in [Metric::Temperature, Metric::Humidity, Metric::Co2, Metric::Illuminance, Metric::Noise, Metric::Pressure] {
                 if values.iter().any(|(m, v)| *m == metric && v.is_some())
                     || self.live.groups.iter().find(|group| group.name == name).is_some_and(|group| {
-                        group.members.iter().any(|&index| self.energy_ledger.device_metrics(&self.live.entries[index].id).contains(&metric))
+                        group.members.iter().any(|&index| self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).device_metrics(&self.live.entries[index].id).contains(&metric))
                     }) {
                     metrics.push(metric);
                 }
@@ -715,7 +715,7 @@ impl AppModel {
             return metrics;
         }
         let (_, values) = self.graph_device(id);
-        let mut metrics = self.energy_ledger.device_metrics(id);
+        let mut metrics = self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).device_metrics(id);
         for (metric, value) in values {
             if value.is_some_and(f64::is_finite) && !metrics.contains(&metric) { metrics.push(metric); }
         }
@@ -803,10 +803,10 @@ impl AppModel {
                 return Series { metric, samples: samples.to_vec(), current, estimated };
             }
             let raw = if let Some(name) = group {
-                self.energy_ledger.room_series(name, &self.settings, metric, first, count)
+                self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).room_series(name, &self.settings, metric, first, count)
             } else {
                 let history_id = if device_graph::power_section(id) { device_graph::CURRENT_POWER_KEY } else { id };
-                self.energy_ledger.device_series(history_id, metric, first, count)
+                self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).device_series(history_id, metric, first, count)
             };
             let samples = raw.into_iter().map(|value| value.map(|v| convert(metric, v))).collect();
             let current = live.iter().find(|(m, _)| *m == metric).and_then(|(_, value)| *value).filter(|v| v.is_finite()).map(|v| convert(metric, v));
