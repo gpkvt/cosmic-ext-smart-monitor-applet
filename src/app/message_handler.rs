@@ -3236,6 +3236,7 @@ impl AppModel {
                 self.schedule_settings_save();
             }
             Message::TogglePopup => {
+                crate::diagnostics::info(if self.popup.is_some() { "popup close requested" } else { "popup open requested" });
                 self.device_graph_editor = None;
                 self.device_graph_press = None;
                 self.graph_position_press = None;
@@ -3244,27 +3245,29 @@ impl AppModel {
                 self.daily_graph = None;
                 self.daily_heatmap = false;
                 return if let Some(id) = self.popup.take() {
+                    crate::diagnostics::debug("destroying popup surface");
                     destroy_popup(id)
                 } else {
                     let id = Id::unique();
                     self.popup = Some(id);
                     let Some(main_window_id) = self.core.main_window_id() else {
+                        crate::diagnostics::error("popup open aborted: applet main window is unavailable");
                         self.popup = None;
                         return Task::none();
                     };
+                    crate::diagnostics::debug("popup requested; querying source monitor size");
                     cosmic::iced::window::monitor_size(main_window_id).map(move |size| {
-                        cosmic::Action::App(Message::PopupMonitorSize(
-                            id,
-                            size.map(|size| size.height),
-                        ))
+                        cosmic::Action::App(Message::PopupMonitorSize(id, size.map(|size| size.height)))
                     })
                 };
             }
             Message::PopupMonitorSize(id, monitor_height) => {
                 if self.popup != Some(id) {
+                    crate::diagnostics::debug("ignoring stale popup monitor-size response");
                     return Task::none();
                 }
                 let Some(main_window_id) = self.core.main_window_id() else {
+                    crate::diagnostics::error("popup creation aborted: applet main window disappeared");
                     self.popup = None;
                     return Task::none();
                 };
@@ -3284,6 +3287,13 @@ impl AppModel {
                 let max_height = popup_available_height(monitor_height, source_panel_height);
                 self.popup_max_height = Some(max_height);
                 let width = if self.device_graph_editor.is_some() || self.daily_graph.is_some() { 1440 } else { 720 };
+                crate::diagnostics::info(format!(
+                    "creating popup: monitor_height={monitor_height:?}, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
+                    self.core.applet.is_horizontal(),
+                    settings.positioner.anchor_rect.x, settings.positioner.anchor_rect.y,
+                    settings.positioner.anchor_rect.width, settings.positioner.anchor_rect.height,
+                    settings.positioner.offset.0, settings.positioner.offset.1, width, max_height
+                ));
                 settings.positioner.size =
                     Some((width, max_height.ceil().clamp(1.0, u32::MAX as f32) as u32));
                 settings.positioner.size_limits = Limits::NONE
@@ -3300,6 +3310,7 @@ impl AppModel {
                 // an actual pointer click outside its surface. Panel hover
                 // is deliberately not an opening/closing event.
                 settings.grab = true;
+                crate::diagnostics::debug("dispatching native popup creation");
                 let popup = get_popup(settings);
                 #[cfg(wayland_platform)]
                 let popup = if self.popup_blur_enabled() {
@@ -3313,6 +3324,7 @@ impl AppModel {
                 return Task::batch([popup, self.refresh_menu_energy()]);
             }
             Message::PopupClosed(id) => {
+                crate::diagnostics::info(format!("popup close notification (active={})", self.popup == Some(id)));
                 self.graph_position_press = None;
                 self.hue_room_press = None;
                 if self.popup == Some(id) {
