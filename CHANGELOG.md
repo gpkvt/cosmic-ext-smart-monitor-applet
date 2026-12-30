@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in popup diagnostics for open/close lifecycle, monitor geometry and slow popup rendering or applet updates.
+
 - Fix debug report serialization after moving the energy ledger into shared synchronized state.
 
 - Keep historical energy-ledger cloning off the UI thread so opening the popup remains responsive with large retained histories.
