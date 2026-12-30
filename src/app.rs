@@ -1274,6 +1274,7 @@ impl cosmic::Application for AppModel {
     }
 
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
+        let _timing = crate::diagnostics::Timing::new("applet update");
         let refresh_live = matches!(&message,
             Message::StartupReadings(_) | Message::RemoteSnapshotLoaded(_) | Message::Updated(_) | Message::PowerCommandFinished(..) | Message::WeatherUpdated(_)
             | Message::HueSnapshotLoaded(_) | Message::HueGroupSwitchFinished(..) | Message::HueSceneCycleFinished(..) | Message::NetatmoLoaded(..)
