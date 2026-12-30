@@ -463,7 +463,7 @@ impl AppModel {
         // configured panel item can use its natural width. button_from_element
         // is intended for single applet icons and constrains the row to icon size.
         let button = widget::button::custom(content)
-            .on_press(Message::TogglePopup)
+            .on_press_down(Message::TogglePopup)
             .padding(0)
             .class(cosmic::theme::Button::AppletIcon);
 
