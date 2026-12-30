@@ -83,3 +83,25 @@ pub fn warn(message: impl AsRef<str>) {
 pub fn error(message: impl AsRef<str>) {
     log(ERROR, message.as_ref());
 }
+
+
+/// Logs unusually slow synchronous work while detailed diagnostics are enabled.
+pub struct Timing {
+    label: &'static str,
+    started: std::time::Instant,
+}
+
+impl Timing {
+    pub fn new(label: &'static str) -> Self {
+        Self { label, started: std::time::Instant::now() }
+    }
+}
+
+impl Drop for Timing {
+    fn drop(&mut self) {
+        let elapsed = self.started.elapsed();
+        if elapsed >= std::time::Duration::from_millis(16) {
+            debug(format!("slow {}: {:.1} ms", self.label, elapsed.as_secs_f64() * 1000.0));
+        }
+    }
+}

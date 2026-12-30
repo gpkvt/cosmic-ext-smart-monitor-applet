@@ -224,6 +224,7 @@ impl AppModel {
         if self.popup != Some(id) {
             return widget::text("").into();
         }
+        let _timing = crate::diagnostics::Timing::new("popup view construction");
 
         let light_overlay: Option<Element<'_, Message>> = if let Some((target, brightness)) = &self.hue_controls {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
