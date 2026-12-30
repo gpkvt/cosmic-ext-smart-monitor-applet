@@ -1111,17 +1111,10 @@ impl AppModel {
                             cache.older_solar.read("all").unwrap_or_default()
                         } else { Default::default() },
                         self.device_graph_add_button(crate::device_graph::DAILY_KEY),
-                        self.energy_ledger.daily_groups(
-                            &self.settings.input_ains, &self.settings.device_parents,
-                            &self.settings.device_groups.iter().map(|name| (
-                                name.clone(),
-                                self.settings.device_group_assignments.iter()
-                                    .filter(|(_, group)| *group == name)
-                                    .map(|(id, _)| crate::device::DeviceId::parse(id))
-                                    .collect(),
-                            )).collect::<Vec<_>>(),
-                            chrono::Local::now().date_naive(),
-                        ),
+                        self.settings.device_groups.iter()
+                            .filter_map(|name| self.menu_energy_cache.groups.read(name)
+                                .map(|history| (name.clone(), history)))
+                            .collect(),
                         self.selected_daily_energy_date,
                         if self.settings.collapsed_menu_sections.contains("daily-energy-history") { None }
                         else { self.device_graph_previews(crate::device_graph::DAILY_KEY) },

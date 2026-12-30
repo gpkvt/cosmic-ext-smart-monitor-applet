@@ -770,7 +770,7 @@ impl AppModel {
                             &readings,
                         );
                         if readings.is_empty() {
-                            self.energy_ledger.clear_observation();
+                            self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).clear_observation();
                             // No usable readings: never present old values as live data.
                             // Address-resolution failures do not establish device reachability.
                             self.readings.clear();
@@ -788,9 +788,11 @@ impl AppModel {
                         } else {
                             let observed_at = chrono::Local::now();
                             if missing_devices.is_empty() && self.tasmota_diagnostic_error.is_none() {
-                                self.energy_ledger.recover_flow_history(&readings, &router_history, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
+                                self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
+                                    .recover_flow_history(&readings, &router_history, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             }
-                            self.energy_ledger.observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
+                            self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
+                                .observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             for reading in &readings {
                                 self.observe_temperature(&reading.ain, &reading.name, Some(reading.temperature_c));
                                 self.observe_device_graph_values(&reading.ain, crate::device_graph::meter(reading));
@@ -804,11 +806,12 @@ impl AppModel {
                                     continue;
                                 }
                                 for (date, wh) in &source.daily_wh {
-                                    self.energy_ledger.native_day(&key, *date, *wh);
+                                    self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).native_day(&key, *date, *wh);
                                 }
                             }
                             self.readings = readings;
-                            self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes, &self.settings.input_ains);
+                            self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
+                                .prune_to_retention(chrono::Local::now().date_naive(), self.settings.daily_energy_retention_minutes, &self.settings.input_ains);
                             // Persist once after the derived power sample has been recorded.
                             self.temperature_history_dirty = true;
                             // Recalculate from this new ledger snapshot, not from
@@ -832,7 +835,7 @@ impl AppModel {
                         self.device_diagnostics.clear();
                         self.fritz_diagnostic_error = None;
                         self.tasmota_diagnostic_error = None;
-                        self.energy_ledger.clear_observation();
+                        self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).clear_observation();
                         self.internet_bandwidth = None;
                         self.fritzbox_system_info = None;
                         // A failed global refresh must not leave old measurements
@@ -1272,7 +1275,7 @@ impl AppModel {
                 } else {
                     return Task::none();
                 }
-                self.energy_ledger.clear_observation();
+                self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).clear_observation();
                 self.invalidate_energy_cache_if_needed();
                 self.schedule_settings_save();
             }
@@ -2732,8 +2735,9 @@ impl AppModel {
                 let minutes = crate::energy_ledger::clamp_retention_minutes(self.daily_energy_retention_preview);
                 if self.settings.daily_energy_retention_minutes != minutes {
                     self.settings.daily_energy_retention_minutes = minutes;
-                    self.energy_ledger.prune_to_retention(chrono::Local::now().date_naive(), minutes, &self.settings.input_ains);
-                    self.energy_ledger.queue_save();
+                    self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
+                        .prune_to_retention(chrono::Local::now().date_naive(), minutes, &self.settings.input_ains);
+                    self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).queue_save();
                     self.persist_settings();
                 }
             }
@@ -3207,7 +3211,7 @@ impl AppModel {
                 }
                 self.settings.input_defaults_initialized = true;
                 self.persist_settings();
-                self.energy_ledger.clear_observation();
+                self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).clear_observation();
             }
             Message::ToggleTemperatureAlert(ain, enabled) => {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
