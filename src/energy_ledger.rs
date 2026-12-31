@@ -439,6 +439,7 @@ impl EnergyLedger {
         let input_total = current.iter().filter(|(id, _)| inputs.contains(*id)).map(|(_, value)| value).sum::<f64>();
         let output_total = current.iter().filter(|(id, _)| !inputs.contains(*id)).map(|(_, value)| value).sum::<f64>();
         let mut battery_power_w = 0.0;
+        let mut battery_sample = None;
         if let Some(capacity) = battery_capacity_kwh {
             // Positive net power is solar surplus; negative is household deficit.
             if inputs.iter().all(|id| watts.contains_key(id)) && watts.keys().any(|id| !inputs.contains(id)) {
@@ -446,13 +447,7 @@ impl EnergyLedger {
                 battery_max_charge_percent, battery_max_discharge_percent,
                 battery_cycle_life, at);
             battery_power_w = step.power_w;
-            self.observe_device_values(crate::device_graph::CURRENT_POWER_KEY, vec![
-                (Metric::BatteryLevel, Some(step.level_percent)),
-                (Metric::BatteryPower, Some(step.power_w)),
-                (Metric::BatteryHealth, Some(step.health_percent)),
-                (Metric::BatteryCycles, Some(step.equivalent_cycles)),
-                (Metric::BatteryStatus, Some(step.status)),
-            ], at.timestamp());
+            battery_sample = Some(step);
             } else {
                 self.battery.pause();
             }
@@ -506,6 +501,17 @@ impl EnergyLedger {
             }
         }
         self.previous = Some(Observation { at, watts, inputs: inputs.clone(), parents: parents.clone(), battery_power_w });
+        // Write history only after the power-attribution closures have released
+        // their immutable borrows of the ledger.
+        if let Some(step) = battery_sample {
+            self.observe_device_values(crate::device_graph::CURRENT_POWER_KEY, vec![
+                (Metric::BatteryLevel, Some(step.level_percent)),
+                (Metric::BatteryPower, Some(step.power_w)),
+                (Metric::BatteryHealth, Some(step.health_percent)),
+                (Metric::BatteryCycles, Some(step.equivalent_cycles)),
+                (Metric::BatteryStatus, Some(step.status)),
+            ], at.timestamp());
+        }
         self.prune(at.date_naive(), i64::from(MAX_RETENTION_MINUTES / 1440), inputs);
     }
 
