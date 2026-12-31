@@ -3257,24 +3257,12 @@ impl AppModel {
                     self.popup = None;
                     return Task::none();
                 };
-                crate::diagnostics::debug("popup requested; querying source monitor size");
-                return cosmic::iced::window::monitor_size(main_window_id).map(move |size| {
-                    cosmic::Action::App(Message::PopupMonitorSize(id, size.map(|size| size.height)))
-                });
-            }
-            Message::PopupMonitorSize(id, monitor_height) => {
-                if self.popup != Some(id) {
-                    crate::diagnostics::debug("ignoring stale popup monitor-size response");
-                    return Task::none();
-                }
-                let Some(main_window_id) = self.core.main_window_id() else {
-                    crate::diagnostics::error("popup creation aborted: applet main window disappeared");
-                    self.popup = None;
-                    return Task::none();
-                };
-                // The monitor query reports the entire display, not its
-                // usable work area. Build the popup positioner first to get
-                // the real anchor rectangle of the source panel.
+                // Applet windows use libcosmic's reserved parent ID. Querying
+                // that window's monitor works only for one output in a
+                // multi-monitor panel setup and can leave other applets
+                // waiting forever without ever creating their popup.
+                // Let the Wayland popup positioner constrain the surface to
+                // the source output instead of querying the parent window.
                 let mut settings =
                     self.core
                         .applet
@@ -3285,11 +3273,12 @@ impl AppModel {
                 } else {
                     0.0
                 };
-                let max_height = popup_available_height(monitor_height, source_panel_height);
+                let max_height = popup_available_height(None, source_panel_height);
                 self.popup_max_height = Some(max_height);
                 let width = 720;
                 crate::diagnostics::info(format!(
-                    "creating popup: monitor_height={monitor_height:?}, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
+                    "creating popup on output {:?}: monitor_height=unknown, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
+                    self.core.applet.output_name,
                     self.core.applet.is_horizontal(),
                     settings.positioner.anchor_rect.x, settings.positioner.anchor_rect.y,
                     settings.positioner.anchor_rect.width, settings.positioner.anchor_rect.height,
