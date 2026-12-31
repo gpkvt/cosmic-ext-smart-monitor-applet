@@ -29,6 +29,13 @@ pub(crate) struct BatteryStep {
 }
 
 impl BatterySimulation {
+    pub(crate) fn pause(&mut self) {
+        self.last_at = None;
+        self.last_net_w = None;
+        self.last_step.power_w = 0.0;
+        self.last_step.status = 0.0;
+    }
+
     /// net_w is solar generation minus monitored household consumption.
     /// Charging and discharging each use 95% efficiency (90.25% round trip).
     pub(crate) fn observe(
