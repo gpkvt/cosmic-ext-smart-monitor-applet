@@ -3242,7 +3242,7 @@ impl AppModel {
                 // its close notification was not delivered to the applet.
                 // Treat a panel press as an unconditional open request and
                 // replace the tracked ID so a stale ID cannot block reopening.
-                crate::diagnostics::info("popup open requested");
+                crate::diagnostics::popup("popup open requested");
                 self.device_graph_editor = None;
                 self.device_graph_press = None;
                 self.graph_position_press = None;
@@ -3253,7 +3253,7 @@ impl AppModel {
                 let id = Id::unique();
                 self.popup = Some(id);
                 let Some(main_window_id) = self.core.main_window_id() else {
-                    crate::diagnostics::error("popup open aborted: applet main window is unavailable");
+                    crate::diagnostics::popup("popup open aborted: applet main window is unavailable");
                     self.popup = None;
                     return Task::none();
                 };
@@ -3276,7 +3276,7 @@ impl AppModel {
                 let max_height = popup_available_height(None, source_panel_height);
                 self.popup_max_height = Some(max_height);
                 let width = 720;
-                crate::diagnostics::info(format!(
+                crate::diagnostics::popup(format!(
                     "creating popup on output {:?}: monitor_height=unknown, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
                     self.core.applet.output_name,
                     self.core.applet.is_horizontal(),
@@ -3300,7 +3300,7 @@ impl AppModel {
                 // an actual pointer click outside its surface. Panel hover
                 // is deliberately not an opening/closing event.
                 settings.grab = true;
-                crate::diagnostics::debug("dispatching native popup creation");
+                crate::diagnostics::popup("dispatching native popup creation");
                 let popup = get_popup(settings);
                 #[cfg(wayland_platform)]
                 let popup = if self.popup_blur_enabled() {
@@ -3314,7 +3314,7 @@ impl AppModel {
                 return Task::batch([popup, self.refresh_menu_energy()]);
             }
             Message::PopupClosed(id) => {
-                crate::diagnostics::info(format!("popup close notification (active={})", self.popup == Some(id)));
+                crate::diagnostics::popup(format!("popup close notification (active={})", self.popup == Some(id)));
                 self.graph_position_press = None;
                 self.hue_room_press = None;
                 if self.popup == Some(id) {
