@@ -19,10 +19,7 @@ pub(super) fn netatmo_co2_alert_state(
     threshold: u16,
 ) -> Option<bool> {
     let ppm = ppm.filter(|value| value.is_finite() && *value >= 0.0)?;
-    let threshold = f64::from(threshold);
-    let reset_threshold = f64::from(
-        (threshold as u16).saturating_sub(((threshold as u16) / 5).max(100)),
-    );
+    let reset_threshold = f64::from(threshold.saturating_sub((threshold / 5).max(100)));
     Some(if previously_above == Some(true) {
         ppm > reset_threshold
     } else {
