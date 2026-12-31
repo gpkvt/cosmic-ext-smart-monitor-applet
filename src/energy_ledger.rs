@@ -46,6 +46,7 @@ struct Observation {
     watts: HashMap<DeviceId, Watts>,
     inputs: HashSet<DeviceId>,
     parents: BTreeMap<String, String>,
+    battery_power_w: f64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -437,12 +438,14 @@ impl EnergyLedger {
         let current = attributed(&watts);
         let input_total = current.iter().filter(|(id, _)| inputs.contains(*id)).map(|(_, value)| value).sum::<f64>();
         let output_total = current.iter().filter(|(id, _)| !inputs.contains(*id)).map(|(_, value)| value).sum::<f64>();
+        let mut battery_power_w = 0.0;
         if let Some(capacity) = battery_capacity_kwh {
             // Positive net power is solar surplus; negative is household deficit.
             if inputs.iter().all(|id| watts.contains_key(id)) && watts.keys().any(|id| !inputs.contains(id)) {
             let step = self.battery.observe(input_total - output_total, capacity,
                 battery_max_charge_percent, battery_max_discharge_percent,
                 battery_cycle_life, at);
+            battery_power_w = step.power_w;
             self.observe_device_values(crate::device_graph::CURRENT_POWER_KEY, vec![
                 (Metric::BatteryLevel, Some(step.level_percent)),
                 (Metric::BatteryPower, Some(step.power_w)),
@@ -484,8 +487,8 @@ impl EnergyLedger {
                     let net = |samples: &HashMap<DeviceId, f64>| samples.iter().map(|(id, value)| {
                         if inputs.contains(id) { -*value } else { *value }
                     }).sum::<f64>();
-                    let start = net(&attributed(&previous.watts));
-                    let end = net(&current);
+                    let start = net(&attributed(&previous.watts)) - previous.battery_power_w;
+                    let end = net(&current) - battery_power_w;
                     for segment in &segments {
                         let (positive_wh, negative_wh) = segment.directional_wh(start, end);
                         let flow = self.flows.entry(segment.key.clone()).or_default();
@@ -498,7 +501,7 @@ impl EnergyLedger {
                 }
             }
         }
-        self.previous = Some(Observation { at, watts, inputs: inputs.clone(), parents: parents.clone() });
+        self.previous = Some(Observation { at, watts, inputs: inputs.clone(), parents: parents.clone(), battery_power_w });
         self.prune(at.date_naive(), i64::from(MAX_RETENTION_MINUTES / 1440), inputs);
     }
 
