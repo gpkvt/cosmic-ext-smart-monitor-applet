@@ -433,8 +433,8 @@ router-info-refresh = Router information refresh
 forecast-refresh = Forecast refresh
 appearance = Appearance
 
-day-before-y-day = 2 DAYS AGO
-day-before-y-day-grid-import = GRID IMPORT 2 DAYS AGO
+seven-day-average = 7-DAY AVG.
+seven-day-average-grid-import = GRID IMPORT · 7-DAY AVG.
 solar-grid-ratio = SOLAR / GRID
 device-relationships = Device relationships
 no-parent = No parent

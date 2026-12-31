@@ -435,8 +435,8 @@ router-info-refresh = Routerinformationen aktualisieren
 forecast-refresh = Wettervorhersage aktualisieren
 appearance = Erscheinungsbild
 
-day-before-y-day = VORGESTERN
-day-before-y-day-grid-import = NETZBEZUG VORGESTERN
+seven-day-average = 7-TAGE-DURCHSCHNITT
+seven-day-average-grid-import = NETZBEZUG · 7-TAGE-DURCHSCHNITT
 solar-grid-ratio = SOLAR / NETZ
 device-relationships = Gerätebeziehungen
 no-parent = Kein übergeordnetes Gerät
