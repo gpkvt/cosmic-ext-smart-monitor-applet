@@ -931,7 +931,9 @@ impl AppModel {
                 |(id, index, config, data, language, unit, currency)| -> cosmic::Element<'static, Message> {
                     let card = widget::button::custom(widget::Column::new().spacing(4).width(Length::Fill)
                         .push(widget::Row::new().align_y(Alignment::Center)
-                            .push(widget::text::caption(title(config, language)).width(Length::Fill))
+                            .push(widget::Column::new().spacing(0).width(Length::Fill)
+                                .push(widget::text::caption(title(config, language)))
+                                .push(widget::Space::new().height(Length::Fixed(16.0))))
                             .push(widget::icon::from_name("view-fullscreen-symbolic").size(16)))
                         .push(chart(data, config, language, unit, currency, false)))
                         .padding(cosmic::theme::spacing().space_xs).width(Length::Fill).class(cosmic::theme::Button::Text)
