@@ -361,15 +361,22 @@ impl AppModel {
                 let today = chrono::Local::now().date_naive();
                 let (yesterday_input_wh, today_input_wh) = energy_for_calendar_days(&days, today, true);
                 let (yesterday_output_wh, today_output_wh) = energy_for_calendar_days(&days, today, false);
-                let previous_date = today - chrono::Duration::days(2);
-                let (previous_input_wh, previous_output_wh) = days.iter()
-                    .find(|(date, _, _)| *date == previous_date)
-                    .map(|(_, input, output)| (*input, *output))
-                    .unwrap_or_default();
+                let average_energy = |input: bool| {
+                    let known: Vec<_> = days.iter()
+                        .filter(|(date, _, _)| (0..7).any(|offset| *date == today - chrono::Duration::days(offset)))
+                        .filter_map(|(_, input_wh, output_wh)| if input { *input_wh } else { *output_wh })
+                        .filter(|value| value.is_finite())
+                        .collect();
+                    (!known.is_empty()).then(|| known.iter().sum::<f64>() / known.len() as f64)
+                };
+                let average_input_wh = average_energy(true);
+                let average_output_wh = average_energy(false);
                 let solar_surplus = has_input_device.then(|| surplus.clone());
-                let grid_import_wh = grid_import.map(|values| [0, 1, 2].map(|offset| {
-                    values.get(&(today - chrono::Duration::days(offset))).copied()
-                }));
+                let grid_import_wh = grid_import.map(|values| [
+                    values.get(&today).copied(),
+                    values.get(&(today - chrono::Duration::days(1))).copied(),
+                    super::super::energy_view::seven_day_average(values, today),
+                ]);
                 let mut solar_history = cache.older_solar.read("all").unwrap_or_default();
                 for (date, input, _) in &days {
                     if let Some(input) = input { solar_history.insert(*date, *input); }
@@ -391,8 +398,8 @@ impl AppModel {
                         today_output_wh,
                         yesterday_input_wh,
                         yesterday_output_wh,
-                        previous_input_wh,
-                        previous_output_wh,
+                        average_input_wh,
+                        average_output_wh,
                         has_input_device,
                         solar_surplus,
                         grid_import_wh,

@@ -21,14 +21,24 @@ fn format_energy_cost(value: Option<f64>, currency: &str) -> String {
         .unwrap_or_else(|| "—".into())
 }
 
+pub(super) fn seven_day_average(values: &BTreeMap<chrono::NaiveDate, f64>, today: chrono::NaiveDate) -> Option<f64> {
+    let known: Vec<_> = (0..7)
+        .filter_map(|offset| values.get(&(today - chrono::Duration::days(offset))))
+        .copied()
+        .filter(|value| value.is_finite())
+        .collect();
+    (!known.is_empty()).then(|| known.iter().sum::<f64>() / known.len() as f64)
+}
+
 pub(super) fn grid_import_summary(language: &str, values: &BTreeMap<chrono::NaiveDate, f64>) -> cosmic::Element<'static, Message> {
     let today = chrono::Local::now().date_naive();
     let display = |date| values.get(&date).map(|wh| format!("{wh:.0} Wh")).unwrap_or_else(|| "—".into());
+    let average = seven_day_average(values, today).map(|wh| format!("{wh:.0} Wh")).unwrap_or_else(|| "—".into());
     widget::Column::new().spacing(4).width(cosmic::iced::Length::Fill)
         .push(widget::Row::new().spacing(10).width(cosmic::iced::Length::Fill)
             .push(aligned_daily_power_metric(language, "TODAY GRID IMPORT", display(today), Alignment::Start))
             .push(aligned_daily_power_metric(language, "Y'DAY GRID IMPORT", display(today - chrono::Duration::days(1)), Alignment::Center))
-            .push(aligned_daily_power_metric(language, "DAY BEFORE Y'DAY GRID IMPORT", display(today - chrono::Duration::days(2)), Alignment::End)))
+            .push(aligned_daily_power_metric(language, "7-DAY AVERAGE GRID IMPORT", average, Alignment::End)))
         .into()
 }
 
@@ -117,10 +127,14 @@ fn menu_power_flow_summary(
         content = content.push(daily_power_metric(language, "CURRENT", current));
     }
     let today = chrono::Local::now().date_naive();
-    let surplus = data.has_input_device.then(|| [0, 1, 2].map(|offset| {
-        data.solar_surplus.as_ref()
-            .and_then(|values| values.get(&(today - chrono::Duration::days(offset))).copied())
-    }));
+    let surplus = data.has_input_device.then(|| {
+        let values = data.solar_surplus.as_ref();
+        [
+            values.and_then(|values| values.get(&today).copied()),
+            values.and_then(|values| values.get(&(today - chrono::Duration::days(1))).copied()),
+            values.and_then(|values| seven_day_average(values, today)),
+        ]
+    });
     let grid_cost = data.energy_price_per_kwh.and_then(|price| data.grid_import_wh.map(|imports| {
         imports.map(|wh| wh.map(|wh| wh / 1000.0 * price))
     }));
@@ -129,7 +143,7 @@ fn menu_power_flow_summary(
         [
             (data.today_input_wh, data.today_output_wh),
             (data.yesterday_input_wh, data.yesterday_output_wh),
-            (data.previous_input_wh, data.previous_output_wh),
+            (data.average_input_wh, data.average_output_wh),
         ],
         data.has_input_device,
         surplus,
@@ -146,7 +160,7 @@ fn daily_power_metrics_grid(
     grid_cost: Option<[Option<f64>; 3]>,
     currency: &str,
 ) -> cosmic::Element<'static, Message> {
-    let columns = ["TODAY", "Y'DAY", "DAY BEFORE Y'DAY"];
+    let columns = ["TODAY", "Y'DAY", "7-DAY AVERAGE"];
     let display = |value: Option<f64>| {
         value.filter(|v| v.is_finite())
             .map(|v| format!("{v:.0} Wh"))
@@ -555,8 +569,8 @@ pub(super) struct LivePowerSummaryData {
     pub(super) today_output_wh: Option<f64>,
     pub(super) yesterday_input_wh: Option<f64>,
     pub(super) yesterday_output_wh: Option<f64>,
-    pub(super) previous_input_wh: Option<f64>,
-    pub(super) previous_output_wh: Option<f64>,
+    pub(super) average_input_wh: Option<f64>,
+    pub(super) average_output_wh: Option<f64>,
     pub(super) has_input_device: bool,
     pub(super) solar_surplus: Option<BTreeMap<chrono::NaiveDate, f64>>,
     pub(super) grid_import_wh: Option<[Option<f64>; 3]>,
