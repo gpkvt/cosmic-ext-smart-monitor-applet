@@ -10,11 +10,21 @@ pub(super) fn device_matches_search(device: &FritzDevice, query: &str) -> bool {
         || device.ain.to_lowercase().contains(&query.to_lowercase())
 }
 
-/// Alert only after a measured safe -> high transition, never for first samples
-/// or measurements missing because a station is offline.
-pub(super) fn netatmo_co2_above_limit(ppm: Option<f64>, threshold: u16) -> Option<bool> {
-    ppm.filter(|value| value.is_finite() && *value >= 0.0)
-        .map(|value| value > f64::from(threshold))
+/// Keep a CO₂ alert active until the reading has fallen well below its trigger.
+/// This hysteresis prevents repeated ventilation alerts when readings fluctuate
+/// around the configured threshold. Missing/offline measurements preserve state.
+pub(super) fn netatmo_co2_alert_state(
+    previously_above: Option<bool>,
+    ppm: Option<f64>,
+    threshold: u16,
+) -> Option<bool> {
+    let ppm = ppm.filter(|value| value.is_finite() && *value >= 0.0)?;
+    let reset_threshold = f64::from(threshold.saturating_sub((threshold / 5).max(100)));
+    Some(if previously_above == Some(true) {
+        ppm > reset_threshold
+    } else {
+        ppm > threshold
+    })
 }
 
 pub(super) fn notify_netatmo_co2_alert(name: &str, ppm: f64, threshold: u16) {
