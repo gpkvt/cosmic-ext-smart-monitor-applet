@@ -48,9 +48,18 @@ fn format_record(severity: u8, cleaned: &str, pid: u32) -> String {
 }
 
 fn log(severity: u8, message: &str) {
-    if !enabled() {
-        return;
+    if enabled() {
+        write_log(severity, message);
     }
+}
+
+// Popup lifecycle events are needed to diagnose failures in ordinary panel
+// launches, where the optional --debug flag is not passed by COSMIC.
+pub fn popup(message: impl AsRef<str>) {
+    write_log(INFO, message.as_ref());
+}
+
+fn write_log(severity: u8, message: &str) {
     let cleaned = clean_message(message);
     let record = format_record(severity, &cleaned, std::process::id());
     // On Pop!_OS / COSMIC, /dev/log forwards to the systemd journal and often
