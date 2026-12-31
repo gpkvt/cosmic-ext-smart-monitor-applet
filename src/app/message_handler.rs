@@ -7,7 +7,7 @@ use crate::device::DeviceId;
 use crate::fritz::{FritzDevice, collect_fritzbox_debug_dump, discover_devices, fetch_fritz_data};
 use std::collections::HashSet;
 use crate::weather::{fetch_weather, fetch_weather_forecast};
-use cosmic::iced::{Limits, window::Id, platform_specific::shell::wayland::commands::popup::{destroy_popup, get_popup}};
+use cosmic::iced::{Limits, window::Id, platform_specific::shell::wayland::commands::popup::get_popup};
 use cosmic::prelude::*;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -204,8 +204,6 @@ impl AppModel {
     }
 
     pub(super) fn handle_message(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
-        let was_wide = self.device_graph_editor.is_some() || self.daily_graph.is_some() || self.daily_heatmap;
-        let previous_popup = self.popup;
         let task = self.handle_message_inner(message);
         let now = Instant::now();
         let errors = [("FRITZ!Box / Tasmota", self.error.is_some()), ("OpenWeatherMap", self.weather_error.is_some()), ("Open-Meteo", self.weather_forecast_error.is_some()), ("Philips Hue", self.hue_error.is_some()), ("Philips Hue sensors", self.hue_sensor_warning.is_some()), ("Netatmo", self.netatmo_error.is_some()), ("Blink", self.blink_error.is_some())];
@@ -226,18 +224,6 @@ impl AppModel {
                 tokio::task::spawn_blocking(move || {
                     let _ = notify_rust::Notification::new().summary(source).body(&body).show();
                 });
-            }
-        }
-        let wide = self.device_graph_editor.is_some() || self.daily_graph.is_some() || self.daily_heatmap;
-        if was_wide != wide && previous_popup == self.popup {
-            if let (Some(old), Some(main)) = (self.popup, self.core.main_window_id()) {
-                let id = Id::unique();
-                self.popup = Some(id);
-                return Task::batch([task, destroy_popup(old).chain(
-                    cosmic::iced::window::monitor_size(main).map(move |size| {
-                        cosmic::Action::App(Message::PopupMonitorSize(id, size.map(|size| size.height)))
-                    })
-                )]);
             }
         }
         task
@@ -3301,7 +3287,7 @@ impl AppModel {
                 };
                 let max_height = popup_available_height(monitor_height, source_panel_height);
                 self.popup_max_height = Some(max_height);
-                let width = if self.device_graph_editor.is_some() || self.daily_graph.is_some() { 1440 } else { 720 };
+                let width = 720;
                 crate::diagnostics::info(format!(
                     "creating popup: monitor_height={monitor_height:?}, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
                     self.core.applet.is_horizontal(),
