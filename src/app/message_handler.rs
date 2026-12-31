@@ -1851,25 +1851,19 @@ impl AppModel {
                                     if let Some(threshold) =
                                         self.settings.netatmo_co2_alerts.get(&sensor.id).copied()
                                     {
-                                        if let Some(above) = netatmo_co2_above_limit(
+                                        let previous = self.netatmo_co2_alert_state.get(&sensor.id).copied();
+                                        if let Some(above) = netatmo_co2_alert_state(
+                                            previous,
                                             sensor.reachable.then_some(sensor.co2_ppm).flatten(),
                                             threshold,
                                         ) {
-                                            if should_notify_temperature_alert(
-                                                self.netatmo_co2_alert_state
-                                                    .get(&sensor.id)
-                                                    .copied(),
-                                                above,
-                                             ) && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("co2:{}", sensor.id), Instant::now()) && let Some(ppm) = sensor.co2_ppm
+                                            if should_notify_temperature_alert(previous, above)
+                                                && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("co2:{}", sensor.id), Instant::now())
+                                                && let Some(ppm) = sensor.co2_ppm
                                             {
-                                                notify_netatmo_co2_alert(
-                                                    &sensor.name,
-                                                    ppm,
-                                                    threshold,
-                                                );
+                                                notify_netatmo_co2_alert(&sensor.name, ppm, threshold);
                                             }
-                                            self.netatmo_co2_alert_state
-                                                .insert(sensor.id.clone(), above);
+                                            self.netatmo_co2_alert_state.insert(sensor.id.clone(), above);
                                         }
                                     } else {
                                         self.netatmo_co2_alert_state.remove(&sensor.id);

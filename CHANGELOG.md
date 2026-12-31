@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reduce repeated CO₂ ventilation alerts with 20% hysteresis (at least 100 ppm), re-arming only after readings return clearly below the configured limit.
+
 - Restore the original graph-preview section layout: body-style headings, top-aligned reorder controls and no extra expanded-preview container padding.
 
 - Fix popup reopening after compositor dismissal by treating panel presses as open requests and replacing stale popup IDs.
