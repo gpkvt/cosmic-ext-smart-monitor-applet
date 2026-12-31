@@ -834,3 +834,10 @@ add-row = Add row
 remove-row = Remove row
 remove-item = Remove item
 open-large-view = Open large view
+
+simulated-battery = Simulated battery
+battery-capacity-kwh = Battery capacity (kWh)
+maximum-charge-level-percent = Maximum charge level (%)
+maximum-discharge-depth-percent = Maximum discharge depth (%)
+estimated-cycle-life = Estimated cycle life
+battery-simulation-help = Leave capacity empty to disable simulation. Surplus charges the battery; it supplies deficits before grid import. A 70% discharge depth keeps a 30% reserve. Charge and discharge efficiency are each assumed to be 95%; health is estimated from throughput and cycle life.
