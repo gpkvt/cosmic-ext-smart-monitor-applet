@@ -489,7 +489,7 @@ impl AppModel {
         // A fixed preferred height is clamped to the incoming viewport by
         // disabling vertical autosizing; short pages cannot shrink the popup.
         let popup_height = self.popup_max_height.unwrap_or(2160.0);
-        let popup_width = if self.device_graph_editor.is_some() || self.daily_graph.is_some() || self.daily_heatmap { 1440.0 } else { 720.0 };
+        let popup_width = if self.device_graph_editor.is_some() || self.daily_graph.is_some() || self.daily_heatmap { 1800.0 } else { 720.0 };
         // Keep the same widget tree and first child even when the overlay is closed.
         let mut stack = cosmic::iced::widget::Stack::new().push(popup_content);
         if let Some(overlay) = light_overlay {
