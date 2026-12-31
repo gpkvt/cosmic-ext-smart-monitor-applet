@@ -453,7 +453,11 @@ impl EnergyLedger {
                 (Metric::BatteryCycles, Some(step.equivalent_cycles)),
                 (Metric::BatteryStatus, Some(step.status)),
             ], at.timestamp());
+            } else {
+                self.battery.pause();
             }
+        } else {
+            self.battery.pause();
         }
         let flow = self.flows.entry(at.date_naive().to_string()).or_default();
         if flow.parents != *parents { *flow = FlowDay { parents: parents.clone(), ..Default::default() }; }
