@@ -528,6 +528,10 @@ impl EnergyLedger {
         ]
     }
 
+    pub(crate) fn battery_step(&self) -> Option<crate::battery::BatteryStep> {
+        self.battery.initialized.then_some(self.battery.last_step)
+    }
+
     pub(crate) fn native_day(&mut self, id: &str, date: NaiveDate, wh: f64) {
         if wh.is_finite() && wh >= 0.0 {
             self.meters.entry(DeviceId::parse(id).into_key()).or_default()
