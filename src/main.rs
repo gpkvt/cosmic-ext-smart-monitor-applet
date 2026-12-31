@@ -1,5 +1,6 @@
 mod app;
 mod blink;
+mod battery;
 mod diagnostics;
 mod device;
 mod device_graph;
