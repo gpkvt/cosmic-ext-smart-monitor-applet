@@ -23,7 +23,7 @@ pub(super) fn netatmo_co2_alert_state(
     Some(if previously_above == Some(true) {
         ppm > reset_threshold
     } else {
-        ppm > threshold
+        ppm > f64::from(threshold)
     })
 }
 
