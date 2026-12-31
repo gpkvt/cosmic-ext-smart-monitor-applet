@@ -909,16 +909,14 @@ fn refresh_spinner_frame(started_at: Instant) -> String {
     format!("refresh-rotating-{angle}")
 }
 
-/// Use the full available vertical extent instead of an arbitrary 85%
-/// monitor-height cap. The source panel occupies its own edge; an opposite
-/// dock or panel is constrained by the Wayland popup compositor via RESIZE_Y.
+/// Keep the popup within libcosmic's native 1080 px maximum when monitor
+/// geometry is unavailable. A larger guessed surface can be rejected by
+/// compositors before their resize constraint is applied.
 fn popup_available_height(monitor_height: Option<f32>, source_panel_height: f32) -> f32 {
     let monitor_height = monitor_height
         .filter(|height| height.is_finite() && *height > 0.0)
-        // Wayland will constrain this fallback when monitor geometry is not
-        // reported. Do not silently revert to a fixed 800-pixel popup.
-        .unwrap_or(2160.0);
-    (monitor_height - source_panel_height.max(0.0)).max(1.0)
+        .unwrap_or(1080.0);
+    (monitor_height.min(1080.0) - source_panel_height.max(0.0)).max(1.0)
 }
 
 fn clock_ticks(interval_duration: Duration) -> impl futures::Stream<Item = Message> {
