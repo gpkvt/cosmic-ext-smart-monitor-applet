@@ -705,11 +705,24 @@ impl AppModel {
         if let Some(name) = device_graph::group_name(id) {
             let mut metrics = Vec::new();
             let (_, values) = self.graph_device(id);
+            // Group membership is derived from the current live device list.
+            // A refresh can replace that list before all derived group indices
+            // are rebuilt, so never index it without checking the current bounds.
+            // Read the ledger once rather than reacquiring its lock for every
+            // metric/device pair while constructing the graph editor.
+            let group_metrics: std::collections::HashSet<_> = self.live.groups.iter()
+                .find(|group| group.name == name)
+                .map(|group| {
+                    let ledger = self.energy_ledger.read().unwrap_or_else(|error| error.into_inner());
+                    group.members.iter()
+                        .filter_map(|&index| self.live.entries.get(index))
+                        .flat_map(|entry| ledger.device_metrics(&entry.id))
+                        .collect()
+                })
+                .unwrap_or_default();
             for metric in [Metric::Temperature, Metric::Humidity, Metric::Co2, Metric::Illuminance, Metric::Noise, Metric::Pressure] {
                 if values.iter().any(|(m, v)| *m == metric && v.is_some())
-                    || self.live.groups.iter().find(|group| group.name == name).is_some_and(|group| {
-                        group.members.iter().any(|&index| self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).device_metrics(&self.live.entries[index].id).contains(&metric))
-                    }) {
+                    || group_metrics.contains(&metric) {
                     metrics.push(metric);
                 }
             }
