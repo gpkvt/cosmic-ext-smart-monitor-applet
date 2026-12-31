@@ -792,7 +792,7 @@ impl AppModel {
                                     .recover_flow_history(&readings, &router_history, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             }
                             self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
-                                .observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
+                                .observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at, self.settings.battery_capacity_kwh.trim().parse::<f64>().ok().filter(|value| value.is_finite() && *value > 0.0), self.settings.battery_max_charge_percent, self.settings.battery_max_discharge_percent, self.settings.battery_cycle_life);
                             for reading in &readings {
                                 self.observe_temperature(&reading.ain, &reading.name, Some(reading.temperature_c));
                                 self.observe_device_graph_values(&reading.ain, crate::device_graph::meter(reading));
