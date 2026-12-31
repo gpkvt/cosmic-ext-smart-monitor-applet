@@ -1084,6 +1084,7 @@ impl FritzSettings {
             &self.client_mode_url,
             &self.energy_price_per_kwh,
             &self.energy_currency,
+            &self.battery_capacity_kwh,
         ] {
             if value.contains('\n') || value.contains('\r') {
                 return Err("Configuration values must not contain newlines".into());
