@@ -1,7 +1,7 @@
 use super::{AppModel, Message, APPLET_UPDATE_COUNT, solar_input_ains, popup_available_height, fetch_latest_release_version};
 use super::device_list::{device_order_position, toggle_collapsible_state, hue_device_id};
 use super::panel_layout::{move_panel_order, set_panel_item_visibility};
-use super::lifecycle::{netatmo_co2_above_limit, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, update_missing_device_state, expire_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, notify_recovered_devices, refresh_interval_with_inactive_devices, OFFLINE_GRACE_PERIOD};
+use super::lifecycle::{netatmo_co2_alert_state, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, update_missing_device_state, expire_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, notify_recovered_devices, refresh_interval_with_inactive_devices, OFFLINE_GRACE_PERIOD};
 use super::debug_report::{record_diagnostic_event, build_debug_report};
 use crate::device::DeviceId;
 use crate::fritz::{FritzDevice, collect_fritzbox_debug_dump, discover_devices, fetch_fritz_data};

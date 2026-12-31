@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix CO₂ notification build errors by importing the hysteresis state function and comparing ppm values using matching numeric types.
+
 - Reduce repeated CO₂ ventilation alerts with 20% hysteresis (at least 100 ppm), re-arming only after readings return clearly below the configured limit.
 
 - Restore the original graph-preview section layout: body-style headings, top-aligned reorder controls and no extra expanded-preview container padding.
