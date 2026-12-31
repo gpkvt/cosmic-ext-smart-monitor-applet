@@ -1229,14 +1229,20 @@ impl cosmic::Application for AppModel {
 
         // Animate only while the live summary is actually visible and power
         // is flowing. Closed popups and settings never receive animation ticks.
+        let battery_flow_active = self.settings.battery_capacity_kwh.trim()
+            .parse::<f64>()
+            .is_ok_and(|capacity| capacity.is_finite() && capacity > 0.0)
+            && self.energy_ledger.read().unwrap_or_else(|error| error.into_inner())
+                .battery_step().is_some_and(|step| step.power_w.is_finite() && step.power_w.abs() > 1.0);
         let animate_flow = self.popup.is_some()
             && !self.settings_open
             && self.daily_graph.is_none()
             && self.error.is_none()
             && !self.settings.collapsed_menu_sections.contains("summary")
             && self.settings.dashboard_rows.iter().flatten().any(|item| item == "summary")
-            && self.live.flow.is_some_and(|flow| flow.solar_to_home_w > 0 || flow.grid_import_w > 0
-                || flow.grid_export_w > 0);
+            && (battery_flow_active || self.live.flow.is_some_and(|flow| {
+                flow.solar_to_home_w > 0 || flow.grid_import_w > 0 || flow.grid_export_w > 0
+            }));
         let mut subscriptions = vec![clock];
         if animate_flow {
             subscriptions.push(Subscription::run(flow_animation_ticks));
