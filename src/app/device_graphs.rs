@@ -635,8 +635,11 @@ impl AppModel {
             let title = if id == device_graph::CURRENT_POWER_KEY { "CURRENT POWER" }
                 else if crate::energy::has_input_device(&self.settings) { "HOUSEHOLD CONSUMPTION & SOLAR" }
                 else { "HOUSEHOLD CONSUMPTION" };
-            return (crate::i18n::tr(&self.settings.language, title).to_owned(),
-                device_graph::power_values(self.live.power));
+            let mut values = device_graph::power_values(self.live.power);
+            if self.settings.battery_capacity_kwh.trim().parse::<f64>().is_ok_and(|value| value.is_finite() && value > 0.0) {
+                values.extend(self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).battery_values());
+            }
+            return (crate::i18n::tr(&self.settings.language, title).to_owned(), values);
         }
         if let Some(name) = device_graph::group_name(id) {
             let totals = self.live.groups.iter().find(|group| group.name == name).map(|group| &group.totals);
@@ -679,6 +682,10 @@ impl AppModel {
                 metrics.extend([Metric::SolarPower, Metric::GridImportPower, Metric::GridExportPower,
                     Metric::SelfConsumedPower, Metric::SolarEnergy, Metric::GridEnergy,
                     Metric::SelfConsumption, Metric::Independence]);
+            }
+            if self.settings.battery_capacity_kwh.trim().parse::<f64>().is_ok_and(|value| value.is_finite() && value > 0.0) {
+                metrics.extend([Metric::BatteryLevel, Metric::BatteryPower, Metric::BatteryHealth,
+                    Metric::BatteryCycles, Metric::BatteryStatus]);
             }
             return metrics;
         }
