@@ -433,6 +433,7 @@ pub(super) fn power_metrics_row(
 const SOLAR_FLOW: Color = Color { r: 115.0 / 255.0, g: 191.0 / 255.0, b: 105.0 / 255.0, a: 1.0 };
 const IMPORT_FLOW: Color = Color { r: 1.0, g: 152.0 / 255.0, b: 48.0 / 255.0, a: 1.0 };
 const EXPORT_FLOW: Color = Color { r: 184.0 / 255.0, g: 119.0 / 255.0, b: 217.0 / 255.0, a: 1.0 };
+const BATTERY_FLOW: Color = Color { r: 78.0 / 255.0, g: 154.0 / 255.0, b: 210.0 / 255.0, a: 1.0 };
 
 pub(super) const FLOW_ANIMATION_FRAMES: u8 = 8;
 
@@ -504,9 +505,26 @@ pub(super) fn energy_flow_overview(
     animation_frame: u8,
     language: &str,
     waiting_status: Option<String>,
+    battery_enabled: bool,
+    battery_step: Option<crate::battery::BatteryStep>,
 ) -> Option<cosmic::Element<'static, Message>> {
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
+    // Battery charge/discharge is simulated from the previous measurement
+    // interval. Reflect that power in the remaining grid flow so the diagram
+    // does not show energy being exported/imported and stored/used twice.
+    let flow = flow.map(|mut flow| {
+        if let Some(power_w) = battery_step.map(|step| step.power_w).filter(|power| power.is_finite()) {
+            if power_w < -1.0 {
+                flow.grid_export_w = flow.grid_export_w
+                    .saturating_sub((-power_w).round() as i64).max(0);
+            } else if power_w > 1.0 {
+                flow.grid_import_w = flow.grid_import_w
+                    .saturating_sub(power_w.round() as i64).max(0);
+            }
+        }
+        flow
+    });
     let import_active = flow.as_ref().is_some_and(|f| f.grid_import_w > 0);
     let export_active = flow.as_ref().is_some_and(|f| f.grid_export_w > 0);
     let grid_value = flow.as_ref().map(|f| if import_active { f.grid_import_w } else { f.grid_export_w });
@@ -544,6 +562,62 @@ pub(super) fn energy_flow_overview(
             .push(flow_path(flow.as_ref().map(|f| f.grid_import_w), true, IMPORT_FLOW, "Grid import"))
             .push(node(widget::icon::from_name("power-plug-symbolic")
                 .fallback(Some(widget::icon::IconFallback::Names(vec!["network-server-symbolic".into()]))), "Grid", grid_value)));
+    // Show the simulated battery as a real branch in the live flow:
+    // solar surplus enters it while charging; stored energy leaves for the
+    // household while discharging. An enabled but not-yet-initialized battery
+    // remains visible without inventing a level or power reading.
+    if battery_enabled {
+        let power_w = battery_step.map(|step| step.power_w)
+            .filter(|power| power.is_finite());
+        let charging = power_w.is_some_and(|power| power < -1.0);
+        let discharging = power_w.is_some_and(|power| power > 1.0);
+        let status = if charging {
+            crate::i18n::tr(language, "Charging")
+        } else if discharging {
+            crate::i18n::tr(language, "Discharging")
+        } else {
+            crate::i18n::tr(language, "Idle")
+        };
+        let level = battery_step
+            .map(|step| step.level_percent)
+            .filter(|level| level.is_finite())
+            .map(|level| format!("{level:.0}%"))
+            .unwrap_or_else(|| "—".into());
+        let power = power_w.map(|power| format!("{:.0} W", power.abs()))
+            .unwrap_or_else(|| "— W".into());
+        let battery_node = || widget::Column::new()
+            .spacing(3)
+            .width(Length::Fill)
+            .align_x(Alignment::Center)
+            .push(widget::icon::from_name("battery-symbolic").size(28))
+            .push(widget::text::caption(tr("Simulated battery")))
+            .push(widget::text::body(level.clone()))
+            .push(widget::text::caption(format!("{status} · {power}")));
+
+        if charging {
+            content = content.push(widget::Row::new()
+                .spacing(spacing.space_xs)
+                .width(Length::Fill)
+                .align_y(Alignment::Center)
+                .push(node(widget::icon::from_name("weather-clear-symbolic"), "Solar", None))
+                .push(flow_connector(animation_frame, true, false, BATTERY_FLOW))
+                .push(battery_node()));
+        } else if discharging {
+            content = content.push(widget::Row::new()
+                .spacing(spacing.space_xs)
+                .width(Length::Fill)
+                .align_y(Alignment::Center)
+                .push(battery_node())
+                .push(flow_connector(animation_frame, true, false, BATTERY_FLOW))
+                .push(node(widget::icon::from_name("go-home-symbolic"), "Home", None)));
+        } else {
+            content = content.push(widget::Row::new()
+                .width(Length::Fill)
+                .align_y(Alignment::Center)
+                .push(battery_node()));
+        }
+    }
+
     // Surplus comes from solar, not the home. The compensation setting
     // affects energy accounting, not the physical direction of live flow.
     if let Some(status) = waiting_status {

@@ -351,11 +351,21 @@ impl AppModel {
                         crate::i18n::tr(&self.settings.language, "Waiting for first reading…").to_owned()
                     }
                 });
+                let battery_enabled = self.settings.battery_capacity_kwh.trim()
+                    .parse::<f64>()
+                    .is_ok_and(|capacity| capacity.is_finite() && capacity > 0.0);
+                let battery_step = if battery_enabled {
+                    self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).battery_step()
+                } else {
+                    None
+                };
                 let energy_flow = energy_flow_overview(
                     self.live.flow,
                     self.flow_animation_frame,
                     &self.settings.language,
                     waiting_status,
+                    battery_enabled,
+                    battery_step,
                 );
                 let days = daily();
                 let today = chrono::Local::now().date_naive();
