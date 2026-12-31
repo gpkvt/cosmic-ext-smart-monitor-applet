@@ -439,6 +439,7 @@ impl EnergyLedger {
         let output_total = current.iter().filter(|(id, _)| !inputs.contains(*id)).map(|(_, value)| value).sum::<f64>();
         if let Some(capacity) = battery_capacity_kwh {
             // Positive net power is solar surplus; negative is household deficit.
+            if inputs.iter().all(|id| watts.contains_key(id)) && watts.keys().any(|id| !inputs.contains(id)) {
             let step = self.battery.observe(input_total - output_total, capacity,
                 battery_max_charge_percent, battery_max_discharge_percent,
                 battery_cycle_life, at);
@@ -449,6 +450,7 @@ impl EnergyLedger {
                 (Metric::BatteryCycles, Some(step.equivalent_cycles)),
                 (Metric::BatteryStatus, Some(step.status)),
             ], at.timestamp());
+            }
         }
         let flow = self.flows.entry(at.date_naive().to_string()).or_default();
         if flow.parents != *parents { *flow = FlowDay { parents: parents.clone(), ..Default::default() }; }
@@ -502,6 +504,7 @@ impl EnergyLedger {
 
 
     pub(crate) fn battery_values(&self) -> crate::device_graph::Values {
+        if !self.battery.initialized { return Vec::new(); }
         let step = self.battery.last_step;
         vec![
             (Metric::BatteryLevel, Some(step.level_percent)),
