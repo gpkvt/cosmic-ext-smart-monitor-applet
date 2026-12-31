@@ -847,3 +847,7 @@ simulated-battery-power = Simulated battery power
 estimated-battery-health = Estimated battery health
 equivalent-full-cycles = Equivalent full cycles
 simulated-battery-status = Simulated battery status
+
+battery-idle = Idle
+battery-charging = Charging
+battery-discharging = Discharging
