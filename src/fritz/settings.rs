@@ -171,6 +171,11 @@ pub struct FritzSettings {
     pub energy_price_per_kwh: String,
     /// Currency symbol used for estimated energy costs.
     pub energy_currency: String,
+    /// Empty capacity disables the simulated battery.
+    pub battery_capacity_kwh: String,
+    pub battery_max_charge_percent: u8,
+    pub battery_max_discharge_percent: u8,
+    pub battery_cycle_life: u32,
     /// Retention period for locally stored daily energy totals.
     pub daily_energy_retention_minutes: u32,
     pub temperature_unit: String,
@@ -295,6 +300,10 @@ impl Default for FritzSettings {
             solar_uncompensated_export: false,
             energy_price_per_kwh: String::new(),
             energy_currency: "€".into(),
+            battery_capacity_kwh: String::new(),
+            battery_max_charge_percent: 100,
+            battery_max_discharge_percent: 70,
+            battery_cycle_life: 6000,
             daily_energy_retention_minutes: crate::energy_ledger::MAX_RETENTION_MINUTES,
             temperature_unit: "C".into(),
             refresh_interval_seconds: 60,
@@ -866,6 +875,10 @@ impl FritzSettings {
             daily_energy_retention_minutes: parse_daily_energy_retention_minutes(&get("DAILY_ENERGY_RETENTION_MINUTES")),
             energy_price_per_kwh: get("ENERGY_PRICE_PER_KWH"),
             energy_currency: { let value = get("ENERGY_CURRENCY"); if value.trim().is_empty() { "€".into() } else { value } },
+            battery_capacity_kwh: get("BATTERY_CAPACITY_KWH"),
+            battery_max_charge_percent: parse_clamped(&get("BATTERY_MAX_CHARGE_PERCENT"), 100, 0, 100) as u8,
+            battery_max_discharge_percent: parse_clamped(&get("BATTERY_MAX_DISCHARGE_PERCENT"), 70, 0, 100) as u8,
+            battery_cycle_life: parse_clamped(&get("BATTERY_CYCLE_LIFE"), 6000, 100, 100000),
             notifications_muted: get("NOTIFICATIONS_MUTED").eq_ignore_ascii_case("true"),
             temperature_unit: parse_temperature_unit(&get("TEMPERATURE_UNIT")),
             refresh_interval_seconds: parse_refresh_interval_seconds(&get(
