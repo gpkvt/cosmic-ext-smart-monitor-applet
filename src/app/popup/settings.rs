@@ -328,7 +328,7 @@ impl AppModel {
                 ("Interface", vec![("Language", "language")]),
                 ("Display & updates", vec![("Panel", "panel"), ("Automatic refresh", "refresh"), ("Notifications", "notifications")]),
                 ("Data sources", vec![("Connection", "connection"), ("Devices", "device"), ("Device relationships", "relationships"), ("Weather", "weather")]),
-                ("Financial", vec![("Energy costs", "energy-costs")]),
+                ("Financial", vec![("Energy costs", "energy-costs"), ("Simulated battery", "battery")]),
                 ("Layout", vec![("Dashboard layout", "menu-order"), ("Groups / Rooms", "temperatures")]),
                 ("Support", vec![("Diagnostics", "diagnostics")]),
             ] {
@@ -375,6 +375,28 @@ impl AppModel {
                 .add(widget::text::caption(tr("Set a flat price per kWh to estimate the cost of imported grid energy. Leave the price empty to disable calculations.")))
                 .add(widget::text::caption(tr("Costs use measured grid import only; taxes, fixed fees and export compensation are not included."))));
         }
+        if self.settings.settings_section == "battery" {
+            let tr = |key| crate::i18n::tr(&self.settings.language, key);
+            content = content.push(widget::settings::section().title(tr("Simulated battery"))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Battery capacity (kWh)")))
+                    .push(widget::text_input("10", &self.settings.battery_capacity_kwh)
+                        .on_input(Message::BatteryCapacityChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Maximum charge level (%)")))
+                    .push(widget::text_input("100", self.settings.battery_max_charge_percent.to_string())
+                        .on_input(Message::BatteryMaxChargeChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Maximum discharge depth (%)")))
+                    .push(widget::text_input("70", self.settings.battery_max_discharge_percent.to_string())
+                        .on_input(Message::BatteryMaxDischargeChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Estimated cycle life")))
+                    .push(widget::text_input("6000", self.settings.battery_cycle_life.to_string())
+                        .on_input(Message::BatteryCycleLifeChanged)))
+                .add(widget::text::caption(tr("Leave capacity empty to disable simulation. Surplus charges the battery; it supplies deficits before grid import. A 70% discharge depth keeps a 30% reserve. Charge and discharge efficiency are each assumed to be 95%; health is estimated from throughput and cycle life."))));
+        }
+
         if self.settings.settings_section == "panel" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
             content = content.push(widget::settings::section()

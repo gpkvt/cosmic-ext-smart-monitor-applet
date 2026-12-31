@@ -792,7 +792,7 @@ impl AppModel {
                                     .recover_flow_history(&readings, &router_history, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
                             }
                             self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
-                                .observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at);
+                                .observe(&readings, &self.settings.input_ains, &self.settings.device_parents, self.settings.refresh_interval_seconds, observed_at, self.settings.battery_capacity_kwh.trim().parse::<f64>().ok().filter(|value| value.is_finite() && *value > 0.0), self.settings.battery_max_charge_percent, self.settings.battery_max_discharge_percent, self.settings.battery_cycle_life);
                             for reading in &readings {
                                 self.observe_temperature(&reading.ain, &reading.name, Some(reading.temperature_c));
                                 self.observe_device_graph_values(&reading.ain, crate::device_graph::meter(reading));
@@ -1608,6 +1608,28 @@ impl AppModel {
             Message::EnergyCurrencyChanged(value) => {
                 self.settings.energy_currency = value.chars().take(8).collect();
                 self.schedule_settings_save();
+            }
+            Message::BatteryCapacityChanged(value) => {
+                self.settings.battery_capacity_kwh = value.chars().take(16).collect();
+                self.schedule_settings_save();
+            }
+            Message::BatteryMaxChargeChanged(value) => {
+                if let Ok(value) = value.parse::<u8>() {
+                    self.settings.battery_max_charge_percent = value.min(100);
+                    self.schedule_settings_save();
+                }
+            }
+            Message::BatteryMaxDischargeChanged(value) => {
+                if let Ok(value) = value.parse::<u8>() {
+                    self.settings.battery_max_discharge_percent = value.min(100);
+                    self.schedule_settings_save();
+                }
+            }
+            Message::BatteryCycleLifeChanged(value) => {
+                if let Ok(value) = value.parse::<u32>() {
+                    self.settings.battery_cycle_life = value.clamp(100, 100000);
+                    self.schedule_settings_save();
+                }
             }
             Message::ToggleSettings => {
                 self.device_graph_editor = None;

@@ -152,13 +152,14 @@ fn label(metric: Metric, value: Option<f64>, unit: &str, currency: &str, languag
             Metric::Online => if value > 0.0 { "Online" } else { "Offline" },
             Metric::BatteryLow => if value > 0.0 { "Low" } else { "OK" },
             Metric::MotionEnabled => if value > 0.0 { "Enabled" } else { "Disabled" },
+            Metric::BatteryStatus => if value > 1.5 { "Discharging" } else if value > 0.5 { "Charging" } else { "Idle" },
             _ => if value > 0.0 { "On" } else { "Off" },
         };
         return tr(key).to_owned();
     }
     let unit = if matches!(metric, Metric::Temperature | Metric::FeelsLike) { temperature_unit_label(unit) } else { metric.unit() };
     let prefix = if estimated { "≈" } else { "" };
-    if matches!(metric, Metric::Power | Metric::PositivePower | Metric::NegativePower | Metric::Energy | Metric::Co2 | Metric::Battery) {
+    if matches!(metric, Metric::Power | Metric::PositivePower | Metric::NegativePower | Metric::Energy | Metric::Co2 | Metric::Battery | Metric::BatteryPower) {
         format!("{prefix}{value:.0} {unit}")
     } else if metric == Metric::BatteryVoltage { format!("{value:.2} {unit}") }
     else { format!("{value:.1} {unit}") }
@@ -493,6 +494,11 @@ fn graph_explanation(id: &str, config: &DeviceGraph, data: &Data, language: &str
             Metric::GridImportPower => "Estimated instantaneous grid import in watts (W): monitored consumption minus solar generation, with a minimum of zero. This is not a direct utility-meter reading.",
             Metric::GridExportPower => "Estimated instantaneous solar surplus in watts (W): generation minus monitored consumption, with a minimum of zero.",
             Metric::SelfConsumedPower => "Estimated instantaneous solar power used at home in watts (W), limited to the smaller of generation and monitored consumption.",
+            Metric::BatteryLevel => "Simulated state of charge as a percentage of configured battery capacity. This is a model estimate, not a physical battery reading.",
+            Metric::BatteryPower => "Simulated battery power in watts (W). Negative values charge the battery; positive values discharge it into the household.",
+            Metric::BatteryHealth => "Estimated state of health, linearly reduced from 100% to 80% over the configured equivalent full-cycle life. It is not measured battery health.",
+            Metric::BatteryCycles => "Equivalent full cycles calculated from simulated charge and discharge throughput divided by twice the configured capacity.",
+            Metric::BatteryStatus => "Simulated operating state: 0 idle, 1 charging, 2 discharging. It is derived from simulated battery power."
         };
         notes = notes.push(widget::text::caption(format!("{}: {}", tr(metric.label()), tr(description))));
     }
@@ -635,8 +641,11 @@ impl AppModel {
             let title = if id == device_graph::CURRENT_POWER_KEY { "CURRENT POWER" }
                 else if crate::energy::has_input_device(&self.settings) { "HOUSEHOLD CONSUMPTION & SOLAR" }
                 else { "HOUSEHOLD CONSUMPTION" };
-            return (crate::i18n::tr(&self.settings.language, title).to_owned(),
-                device_graph::power_values(self.live.power));
+            let mut values = device_graph::power_values(self.live.power);
+            if self.settings.battery_capacity_kwh.trim().parse::<f64>().is_ok_and(|value| value.is_finite() && value > 0.0) {
+                values.extend(self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).battery_values());
+            }
+            return (crate::i18n::tr(&self.settings.language, title).to_owned(), values);
         }
         if let Some(name) = device_graph::group_name(id) {
             let totals = self.live.groups.iter().find(|group| group.name == name).map(|group| &group.totals);
@@ -679,6 +688,10 @@ impl AppModel {
                 metrics.extend([Metric::SolarPower, Metric::GridImportPower, Metric::GridExportPower,
                     Metric::SelfConsumedPower, Metric::SolarEnergy, Metric::GridEnergy,
                     Metric::SelfConsumption, Metric::Independence]);
+            }
+            if self.settings.battery_capacity_kwh.trim().parse::<f64>().is_ok_and(|value| value.is_finite() && value > 0.0) {
+                metrics.extend([Metric::BatteryLevel, Metric::BatteryPower, Metric::BatteryHealth,
+                    Metric::BatteryCycles, Metric::BatteryStatus]);
             }
             return metrics;
         }
