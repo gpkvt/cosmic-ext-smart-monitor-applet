@@ -205,7 +205,6 @@ pub enum Message {
     SliderArrow(Id, bool),
     SliderArrowReleased(Id),
     PopupClosed(Id),
-    PopupMonitorSize(Id, Option<f32>),
     Refresh,
     ClockTick,
     FlowAnimationTick,
