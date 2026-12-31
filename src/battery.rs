@@ -14,15 +14,18 @@ pub(crate) struct BatterySimulation {
     pub(crate) last_net_w: Option<f64>,
     #[serde(default)]
     pub(crate) initialized: bool,
+    #[serde(default)]
+    pub(crate) last_step: BatteryStep,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct BatteryStep {
     /// Positive values discharge into the household; negative values charge.
     pub(crate) power_w: f64,
     pub(crate) level_percent: f64,
     pub(crate) health_percent: f64,
     pub(crate) equivalent_cycles: f64,
+    pub(crate) status: f64,
 }
 
 impl BatterySimulation {
@@ -74,11 +77,14 @@ impl BatterySimulation {
         self.last_net_w = Some(net_w);
         let cycles = self.throughput_kwh / (2.0 * capacity);
         let health = (100.0 - 20.0 * cycles / f64::from(cycle_life.max(1))).clamp(80.0, 100.0);
-        BatteryStep {
+        let step = BatteryStep {
             power_w: battery_power,
             level_percent: (self.level_kwh / capacity * 100.0).clamp(0.0, 100.0),
             health_percent: health,
             equivalent_cycles: cycles,
-        }
+            status: if battery_power < -1.0 { 1.0 } else if battery_power > 1.0 { 2.0 } else { 0.0 },
+        };
+        self.last_step = step;
+        step
     }
 }
