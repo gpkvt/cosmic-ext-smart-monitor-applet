@@ -1280,6 +1280,7 @@ impl FritzSettings {
             crate::energy_ledger::clamp_retention_minutes(self.daily_energy_retention_minutes)
         ));
         contents.push_str(&format!("ENERGY_PRICE_PER_KWH={}\nENERGY_CURRENCY={}\n", self.energy_price_per_kwh, self.energy_currency.trim()));
+        contents.push_str(&format!("BATTERY_CAPACITY_KWH={}\nBATTERY_MAX_CHARGE_PERCENT={}\nBATTERY_MAX_DISCHARGE_PERCENT={}\nBATTERY_CYCLE_LIFE={}\n", self.battery_capacity_kwh.trim(), self.battery_max_charge_percent.min(100), self.battery_max_discharge_percent.min(100), self.battery_cycle_life.clamp(100, 100000)));
         contents.push_str(&format!(
             "PROMETHEUS_ENABLED={}\n",
             if self.prometheus_enabled {
