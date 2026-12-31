@@ -849,3 +849,7 @@ simulated-battery-power = Leistung des simulierten Speichers
 estimated-battery-health = Geschätzter Batteriezustand
 equivalent-full-cycles = Äquivalente Vollzyklen
 simulated-battery-status = Status des simulierten Speichers
+
+battery-idle = Leerlauf
+battery-charging = Lädt
+battery-discharging = Entlädt
