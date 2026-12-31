@@ -510,6 +510,21 @@ pub(super) fn energy_flow_overview(
 ) -> Option<cosmic::Element<'static, Message>> {
     let tr = |key| crate::i18n::tr(language, key);
     let spacing = cosmic::theme::spacing();
+    // Battery charge/discharge is simulated from the previous measurement
+    // interval. Reflect that power in the remaining grid flow so the diagram
+    // does not show energy being exported/imported and stored/used twice.
+    let flow = flow.map(|mut flow| {
+        if let Some(power_w) = battery_step.map(|step| step.power_w).filter(|power| power.is_finite()) {
+            if power_w < -1.0 {
+                flow.grid_export_w = flow.grid_export_w
+                    .saturating_sub((-power_w).round() as i64).max(0);
+            } else if power_w > 1.0 {
+                flow.grid_import_w = flow.grid_import_w
+                    .saturating_sub(power_w.round() as i64).max(0);
+            }
+        }
+        flow
+    });
     let import_active = flow.as_ref().is_some_and(|f| f.grid_import_w > 0);
     let export_active = flow.as_ref().is_some_and(|f| f.grid_export_w > 0);
     let grid_value = flow.as_ref().map(|f| if import_active { f.grid_import_w } else { f.grid_export_w });
