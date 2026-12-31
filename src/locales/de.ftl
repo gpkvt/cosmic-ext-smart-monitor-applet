@@ -836,3 +836,10 @@ add-row = Zeile hinzufügen
 remove-row = Zeile entfernen
 remove-item = Element entfernen
 open-large-view = Große Ansicht öffnen
+
+simulated-battery = Simulierter Batteriespeicher
+battery-capacity-kwh = Batteriekapazität (kWh)
+maximum-charge-level-percent = Maximaler Ladezustand (%)
+maximum-discharge-depth-percent = Maximale Entladetiefe (%)
+estimated-cycle-life = Angenommene Zyklenlebensdauer
+battery-simulation-help = Kapazität leer lassen, um die Simulation zu deaktivieren. Überschuss lädt den Speicher; bei Bedarf versorgt er den Haushalt vor dem Netzbezug. Eine Entladetiefe von 70 % lässt 30 % Reserve. Lade- und Entladewirkungsgrad werden jeweils mit 95 % angenommen; der Zustand wird anhand von Energiedurchsatz und Zyklenlebensdauer geschätzt.
