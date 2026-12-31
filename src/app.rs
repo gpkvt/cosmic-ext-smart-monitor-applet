@@ -916,7 +916,7 @@ fn popup_available_height(monitor_height: Option<f32>, source_panel_height: f32)
     let monitor_height = monitor_height
         .filter(|height| height.is_finite() && *height > 0.0)
         .unwrap_or(1080.0);
-    monitor_height.min(1080.0).sub(source_panel_height.max(0.0)).max(1.0)
+    (monitor_height.min(1080.0) - source_panel_height.max(0.0)).max(1.0)
 }
 
 fn clock_ticks(interval_duration: Duration) -> impl futures::Stream<Item = Message> {
