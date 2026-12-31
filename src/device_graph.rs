@@ -10,6 +10,7 @@ pub enum Metric {
     On, Motion, MotionEnabled, Online, BatteryLow,
     SolarEnergy, HomeEnergy, GridEnergy, SolarShare, SelfConsumption, Independence, GridCost, SolarSavings, SurplusValue,
     HomePower, SolarPower, GridImportPower, GridExportPower, SelfConsumedPower,
+    BatteryLevel, BatteryPower, BatteryHealth, BatteryCycles, BatteryStatus,
 }
 
 impl Metric {
@@ -37,6 +38,9 @@ impl Metric {
             Self::HomePower => "Household consumption", Self::SolarPower => "Solar power",
             Self::GridImportPower => "Grid import", Self::GridExportPower => "Grid export",
             Self::SelfConsumedPower => "Self-consumed",
+            Self::BatteryLevel => "Simulated battery level", Self::BatteryPower => "Simulated battery power",
+            Self::BatteryHealth => "Estimated battery health", Self::BatteryCycles => "Equivalent full cycles",
+            Self::BatteryStatus => "Simulated battery status",
         }
     }
 
@@ -48,11 +52,12 @@ impl Metric {
             Self::Visibility => "km",
             Self::FeelsLike => "°C",
             Self::Power | Self::PositivePower | Self::NegativePower | Self::HomePower
-                | Self::SolarPower | Self::GridImportPower | Self::GridExportPower | Self::SelfConsumedPower => "W",
+                | Self::SolarPower | Self::GridImportPower | Self::GridExportPower | Self::SelfConsumedPower | Self::BatteryPower => "W",
             Self::Energy | Self::SolarEnergy | Self::HomeEnergy | Self::GridEnergy => "Wh", Self::Temperature => "°C",
             Self::SolarShare | Self::SelfConsumption | Self::Independence => "%",
             Self::GridCost | Self::SolarSavings | Self::SurplusValue => "€",
-            Self::Humidity | Self::Battery => "%", Self::Co2 => "ppm",
+            Self::Humidity | Self::Battery | Self::BatteryLevel | Self::BatteryHealth => "%",
+            Self::BatteryCycles => "cycles", Self::Co2 => "ppm",
             Self::Pressure => "hPa", Self::Noise => "dB", Self::Rain => "mm",
             Self::Wind => "km/h", Self::Illuminance => "lx", Self::BatteryVoltage => "V",
             _ => "",
