@@ -843,3 +843,9 @@ maximum-charge-level-percent = Maximaler Ladezustand (%)
 maximum-discharge-depth-percent = Maximale Entladetiefe (%)
 estimated-cycle-life = Angenommene Zyklenlebensdauer
 battery-simulation-help = Kapazität leer lassen, um die Simulation zu deaktivieren. Überschuss lädt den Speicher; bei Bedarf versorgt er den Haushalt vor dem Netzbezug. Eine Entladetiefe von 70 % lässt 30 % Reserve. Lade- und Entladewirkungsgrad werden jeweils mit 95 % angenommen; der Zustand wird anhand von Energiedurchsatz und Zyklenlebensdauer geschätzt.
+
+simulated-battery-level = Ladezustand des simulierten Speichers
+simulated-battery-power = Leistung des simulierten Speichers
+estimated-battery-health = Geschätzter Batteriezustand
+equivalent-full-cycles = Äquivalente Vollzyklen
+simulated-battery-status = Status des simulierten Speichers
