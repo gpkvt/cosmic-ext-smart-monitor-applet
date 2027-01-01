@@ -1370,6 +1370,7 @@ impl cosmic::Application for AppModel {
         let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok())
             || matches!(&message, Message::RemoteSnapshotLoaded(Ok(_)));
         let source_update = matches!(&message, Message::StartupReadings(_) | Message::RemoteSnapshotLoaded(_) | Message::Updated(_) | Message::HueSnapshotLoaded(_)
+            | Message::HueGroupSwitchFinished(..) | Message::HueSceneCycleFinished(..)
             | Message::NetatmoLoaded(..) | Message::BlinkLoaded(..));
         let fresh_source = fresh_power
             || matches!(&message, Message::HueSnapshotLoaded(Ok(_)))
