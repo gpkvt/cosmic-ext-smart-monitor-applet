@@ -55,7 +55,8 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - Publish immediately after state-changing operations and expose freshness/worker status in snapshots.
 - Keep the 10-second periodic refresh as a fallback, not the primary command feedback path.
 - [x] Bound command frame size and the overall frame deadline; reject malformed frames and unknown protocol versions. The listener processes one accepted connection at a time (concurrency is therefore capped at one). Remaining: return correlated provider-completion results.
-- Ensure runtime socket and snapshot paths are owned by the current UID, mode 0600, and do not follow symlinks.
+- [x] Refuse to replace unexpected or live local command socket paths; remove only stale same-UID sockets. Remove the socket on shutdown only when its device/inode still matches the socket created by this master.
+- Ensure runtime snapshot paths are owned by the current UID, mode 0600, and do not follow symlinks.
 
 ### 5. Runtime verification on multi-monitor COSMIC
 **Why:** Compilation alone cannot prove that multiple applet instances elect one worker or that controls and notifications are not duplicated.
