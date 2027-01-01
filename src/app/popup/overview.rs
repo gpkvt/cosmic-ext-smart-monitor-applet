@@ -1080,9 +1080,7 @@ impl AppModel {
                                 if let Some(previews) = super::super::daily_graphs::group_previews(
                                     &self.settings, &group.name, &history, today, &temperature,
                                 ) {
-                                    rows = rows.push(widget::container(previews)
-                                        .width(cosmic::iced::Length::Fill)
-                                        .padding([0, spacing.space_s, 0, 0]));
+                                    rows = rows.push(previews);
                                 }
                                 if let Some(previews) = self.device_graph_previews(&graph_key) {
                                     rows = rows.push(previews);

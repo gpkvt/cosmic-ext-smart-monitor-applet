@@ -1,8 +1,7 @@
 //! Rolling calendar view of the existing daily solar energy totals.
-use super::{Message, cache::{DailyEnergy, DayTotals}};
+use super::{Message, cache::{DailyEnergy, DayTotals}, widgets::compact_icon_button};
 use chrono::{Datelike, NaiveDate};
 use crate::energy_ledger::SOLAR_HEATMAP_DAYS;
-use crate::fritz::GraphItem;
 use cosmic::{iced::{Alignment, Color, Length, Pixels, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
 
 const SOLAR_COLORS: [(u8, u8, u8); 5] = [
@@ -135,7 +134,7 @@ impl canvas::Program<Message, cosmic::Theme, cosmic::Renderer> for Heatmap {
     }
 }
 
-pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals, position: (bool, bool))
+pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, older: &DayTotals)
     -> cosmic::Element<'static, Message> {
     let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
     // Hash the actual measurements, preserving the difference between
@@ -157,8 +156,8 @@ pub(super) fn view(language: &str, today: NaiveDate, history: &DailyEnergy, olde
     }
     let spacing = cosmic::theme::spacing();
     widget::container(widget::lazy(
-        (language.to_owned(), today, values, position, spacing.space_xxs, spacing.space_xs, spacing.space_s),
-        |(language, today, values, position, _, _, _)| build_calendar(language, *today, values.map(|value| value.map(f64::from_bits)), *position, false),
+        (language.to_owned(), today, values, spacing.space_xxs, spacing.space_xs, spacing.space_s),
+        |(language, today, values, _, _, _)| build_calendar(language, *today, values.map(|value| value.map(f64::from_bits)), false),
     )).width(Length::Fill).into()
 }
 
@@ -178,11 +177,11 @@ pub(super) fn detail(language: &str, today: NaiveDate, history: &DailyEnergy, ol
     widget::container(widget::lazy(
         (language.to_owned(), today, values.map(|value| value.map(f64::to_bits))),
         |(language, today, values)| build_calendar(language, *today,
-            values.map(|value| value.map(f64::from_bits)), (false, false), true),
+            values.map(|value| value.map(f64::from_bits)), true),
     )).width(Length::Fill).into()
 }
 
-fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize], position: (bool, bool), large: bool)
+fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_HEATMAP_DAYS as usize], large: bool)
     -> cosmic::Element<'static, Message> {
     let first = today - chrono::Duration::days(SOLAR_HEATMAP_DAYS - 1);
     let maximum = values.iter().flatten().copied().fold(0.0, f64::max);
@@ -194,11 +193,7 @@ fn build_calendar(language: &str, today: NaiveDate, values: [Option<f64>; SOLAR_
         heading = heading.push(widget::Space::new().width(Length::Fill));
     } else {
         heading = heading
-            .push(widget::button::icon(widget::icon::from_name("view-fullscreen-symbolic").size(16))
-                .name(tr("Open large view")).tooltip(tr("Open large view"))
-                .on_press(Message::ShowDailyHeatmap(true)))
-            .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, true, position.0))
-            .push(super::daily_graphs::move_button(language, None, GraphItem::Heatmap, false, position.1));
+            .push(compact_icon_button("view-fullscreen-symbolic", tr("Open large view"), Message::ShowDailyHeatmap(true)));
     }
     let mut calendar = widget::Column::new().width(Length::Fill).spacing(spacing.space_xxs)
         .push(heading)

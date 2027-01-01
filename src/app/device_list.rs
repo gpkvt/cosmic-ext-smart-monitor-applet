@@ -12,6 +12,21 @@ pub(super) fn device_order_position(order: &[String], ain: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
+impl super::AppModel {
+    /// Every orderable device in its saved position, shared by the reorder
+    /// action and the arrows that offer it.
+    pub(super) fn ordered_device_ids(&self) -> Vec<String> {
+        let mut order: Vec<String> = self.settings.known_devices.iter().map(|device| device.ain.clone())
+            .chain(self.hue_lights.iter().map(|light| hue_device_id("light", &light.id)))
+            .chain(self.hue_sensors.iter().map(|sensor| hue_device_id("sensor", &sensor.id)))
+            .chain(self.netatmo_sensors.iter().map(|sensor| format!("NETATMO:{}", sensor.id)))
+            .chain(self.blink_cameras.iter().map(|camera| camera.id.clone()))
+            .collect();
+        order.sort_by_key(|id| device_order_position(&self.settings.device_order, id));
+        order
+    }
+}
+
 pub(super) fn is_device_expanded(expanded: &HashSet<String>, ain: &str) -> bool {
     expanded.contains(&crate::fritz::canonical_device_key(ain))
 }

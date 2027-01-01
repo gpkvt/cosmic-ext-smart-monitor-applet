@@ -31,3 +31,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Check Rust code
         run: cargo check --release --locked
+      - name: Run regression tests
+        run: cargo test --locked

@@ -163,25 +163,20 @@ fn graph(history: &History, language: &str, unit: &str, large: bool) -> cosmic::
         .push(widget::Column::new().spacing(4).width(Length::Fill).push(plot).push(labels)).into()
 }
 
-pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History, position: (bool, bool), full_width: bool)
+pub(super) fn preview(language: &str, unit: &str, name: &str, history: &History)
     -> cosmic::Element<'static, Message> {
-    widget::container(widget::lazy((language.to_owned(), unit.to_owned(), name.to_owned(), history.clone(), position, full_width),
-        |(language, unit, name, history, position, full_width)| -> cosmic::Element<'static, Message> {
+    widget::container(widget::lazy((language.to_owned(), unit.to_owned(), name.to_owned(), history.clone()),
+        |(language, unit, name, history)| -> cosmic::Element<'static, Message> {
             let spacing = cosmic::theme::spacing();
             let header = widget::Row::new().spacing(6).align_y(Alignment::Center)
                 .push(widget::text::caption(format!("{} · {}h", crate::i18n::tr(language, "Temperature"), if history.long_range() { 72 } else { 24 })))
                 .push(widget::Space::new().width(Length::Fill))
                 .push(widget::text::body(History::label(history.samples.last().copied().flatten(), unit)))
                 .push(widget::icon::from_name("view-fullscreen-symbolic").size(16));
-            let card = widget::button::custom(widget::Column::new().spacing(6).width(Length::Fill)
+            widget::button::custom(widget::Column::new().spacing(6).width(Length::Fill)
                 .push(header).push(graph(history, language, unit, false)))
                 .width(Length::Fill).padding(spacing.space_xs).class(cosmic::theme::Button::Text)
-                .on_press(Message::ShowDailyGraph(Some(DailyGraph { metric: DailyMetric::GroupTemperature, group: Some(name.clone()) })));
-            use crate::fritz::GraphItem;
-            widget::Row::new().align_y(Alignment::Center).width(Length::Fill).push(card)
-                .push(widget::Column::new()
-                    .push(super::daily_graphs::graph_move_button(language, Some(name), GraphItem::GroupTemperature, true, position.0, *full_width))
-                    .push(super::daily_graphs::graph_move_button(language, Some(name), GraphItem::GroupTemperature, false, position.1, *full_width)))
+                .on_press(Message::ShowDailyGraph(Some(DailyGraph { metric: DailyMetric::GroupTemperature, group: Some(name.clone()) })))
                 .into()
         })).width(Length::Fill).into()
 }

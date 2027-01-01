@@ -354,6 +354,119 @@ pub(super) fn temperature_alert_controls(
     controls.into()
 }
 
+pub(super) const COMPACT_BUTTON_WIDTH: f32 = 24.0;
+const COMPACT_BUTTON_PADDING: u16 = 4;
+
+/// Base for every small icon button; callers add only their press behavior.
+fn compact_button(glyph: &'static str, label: &'static str) -> widget::button::Button<'static, Message> {
+    widget::button::custom(widget::icon::from_name(glyph).size(16))
+        .width(COMPACT_BUTTON_WIDTH)
+        .height(COMPACT_BUTTON_WIDTH)
+        .padding(COMPACT_BUTTON_PADDING)
+        .class(cosmic::theme::Button::Icon)
+        .name(label)
+}
+
+fn labelled(button: widget::button::Button<'static, Message>, label: &'static str) -> cosmic::Element<'static, Message> {
+    widget::tooltip(button, widget::text::caption(label), widget::tooltip::Position::Top).into()
+}
+
+pub(super) fn compact_icon_button(glyph: &'static str, label: &'static str, message: Message) -> cosmic::Element<'static, Message> {
+    labelled(compact_button(glyph, label).on_press(message), label)
+}
+
+/// What a reorder arrow does; its appearance is not configurable.
+pub(super) enum ReorderAction {
+    Move(Message),
+    /// Short press moves, long press toggles the graph width, including at the ends.
+    MoveOrToggleWidth { pressed: Message, released: Message },
+}
+
+/// Private on purpose: use `reorderable_previews` or `reorderable_row`, which
+/// also own the placement of the arrows.
+fn reorder_button(language: &str, up: bool, can_move: bool, action: ReorderAction) -> cosmic::Element<'static, Message> {
+    let label = crate::i18n::tr(language, match (&action, can_move, up) {
+        (ReorderAction::Move(_), _, true) => "Move up",
+        (ReorderAction::Move(_), _, false) => "Move down",
+        (ReorderAction::MoveOrToggleWidth { .. }, false, _) => "Hold: toggle graph width",
+        (ReorderAction::MoveOrToggleWidth { .. }, true, true) => "Move up · Hold: toggle graph width",
+        (ReorderAction::MoveOrToggleWidth { .. }, true, false) => "Move down · Hold: toggle graph width",
+    });
+    let button = compact_button(if up { "go-up-symbolic" } else { "go-down-symbolic" }, label);
+    labelled(match action {
+        ReorderAction::Move(message) => button.on_press_maybe(can_move.then_some(message)),
+        ReorderAction::MoveOrToggleWidth { pressed, released } => button.on_press_down(pressed).on_press(released),
+    }, label)
+}
+
+/// Whether the entry at `index` can move up and down in a list of `len` entries.
+pub(super) fn reorder_position(index: usize, len: usize) -> (bool, bool) {
+    (index > 0, index.saturating_add(1) < len)
+}
+
+/// Append the reorder arrows to a settings row and center the whole row.
+pub(super) fn reorderable_row<'a>(
+    row: widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer>,
+    language: &str,
+    position: (bool, bool),
+    message: impl Fn(bool) -> Message,
+) -> widget::Row<'a, Message, cosmic::Theme, cosmic::Renderer> {
+    row.spacing(cosmic::theme::spacing().space_xs)
+        .align_y(cosmic::iced::Alignment::Center)
+        .push(reorder_button(language, true, position.0, ReorderAction::Move(message(true))))
+        .push(reorder_button(language, false, position.1, ReorderAction::Move(message(false))))
+}
+
+/// Requested width of one graph preview.
+#[derive(Clone, Copy)]
+pub(super) struct PreviewSlot {
+    pub(super) full_width: bool,
+    /// Let a half-width preview without a partner use the whole row.
+    pub(super) fill_when_alone: bool,
+}
+
+/// The only layout for reorderable graph previews. Packs them in saved order,
+/// centers the arrows beside each card and keeps them clear of the scrollbar.
+/// `build` and `action` receive the index and whether the card spans the row.
+pub(super) fn reorderable_previews<'a>(
+    language: &str,
+    slots: &[PreviewSlot],
+    mut build: impl FnMut(usize, bool) -> cosmic::Element<'a, Message>,
+    action: impl Fn(usize, bool, bool) -> ReorderAction,
+) -> cosmic::Element<'a, Message> {
+    use cosmic::iced::{Alignment, Length};
+    let spacing = cosmic::theme::spacing();
+    let mut card = |index: usize, wide: bool| {
+        let position = reorder_position(index, slots.len());
+        widget::Row::new().width(Length::Fill).align_y(Alignment::Center)
+            .push(widget::container(build(index, wide)).width(Length::Fill))
+            .push(widget::Column::new()
+                .push(reorder_button(language, true, position.0, action(index, true, wide)))
+                .push(reorder_button(language, false, position.1, action(index, false, wide))))
+    };
+    let mut rows = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill);
+    let mut index = 0;
+    while let Some(slot) = slots.get(index) {
+        if slot.full_width {
+            rows = rows.push(card(index, true));
+            index += 1;
+            continue;
+        }
+        let paired = slots.get(index + 1).is_some_and(|next| !next.full_width);
+        if !paired && slot.fill_when_alone {
+            rows = rows.push(card(index, true));
+            index += 1;
+            continue;
+        }
+        let mut pair = widget::Row::new().spacing(spacing.space_xs).width(Length::Fill).push(card(index, false));
+        pair = if paired { pair.push(card(index + 1, false)) }
+            else { pair.push(widget::Space::new().width(Length::Fill)) };
+        rows = rows.push(pair);
+        index += if paired { 2 } else { 1 };
+    }
+    popup_section_content(rows)
+}
+
 fn device_settings_expand_button(id: &str, expanded: bool, language: &str) -> cosmic::Element<'static, Message> {
     icon_action_button(
         disclosure_glyph(expanded),
@@ -369,17 +482,15 @@ pub(super) fn device_settings_header(
     language: &str,
     selection: cosmic::Element<'static, Message>,
     removable: bool,
+    position: (bool, bool),
 ) -> widget::Row<'static, Message, cosmic::Theme, cosmic::Renderer> {
     let tr = |key| crate::i18n::tr(language, key);
     let row = widget::Row::new()
-        .spacing(cosmic::theme::spacing().space_xs)
         .width(cosmic::iced::Length::Fill)
-        .align_y(cosmic::iced::Alignment::Center)
         .push(device_settings_expand_button(id, expanded, language))
         .push(selection)
-        .push(widget::Space::new().width(cosmic::iced::Length::Fill))
-        .push(icon_action_button("go-up-symbolic", tr("Move device up"), Message::MoveDevice(id.to_owned(), true)))
-        .push(icon_action_button("go-down-symbolic", tr("Move device down"), Message::MoveDevice(id.to_owned(), false)));
+        .push(widget::Space::new().width(cosmic::iced::Length::Fill));
+    let row = reorderable_row(row, language, position, |up| Message::MoveDevice(id.to_owned(), up));
     if removable {
         row.push(icon_action_button("window-close-symbolic", tr("Remove device from saved list"), Message::RemoveDevice(id.to_owned())))
     } else {
@@ -396,6 +507,7 @@ pub(super) fn hue_settings_card(
     language: &str,
     light_control: Option<cosmic::Element<'static, Message>>,
     additional_controls: Option<cosmic::Element<'static, Message>>,
+    position: (bool, bool),
 ) -> cosmic::Element<'static, Message> {
     let selection_id = id.clone();
     let header = device_settings_header(
@@ -404,6 +516,7 @@ pub(super) fn hue_settings_card(
             Message::ToggleHueDeviceVisible(selection_id.clone(), checked)
         }).into(),
         false,
+        position,
     );
     let mut content = widget::Column::new()
         .spacing(cosmic::theme::spacing().space_xs)
@@ -757,3 +870,7 @@ pub(super) fn refresh_spinner_icon<'a>(angle: &str) -> cosmic::Element<'a, Messa
         );
     widget::svg(widget::svg::Handle::from_memory(svg.into_bytes())).width(16).height(16).into()
 }
+
+#[cfg(test)]
+#[path = "widgets_tests.rs"]
+mod tests;
