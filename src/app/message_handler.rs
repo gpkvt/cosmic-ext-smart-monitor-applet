@@ -335,6 +335,17 @@ impl AppModel {
                 _ => None,
             };
             if let Some(command) = command {
+                if let Message::CycleGroupLightScene(name) = &message {
+                    if self.pending_hue_scene_revisions.contains_key(name) {
+                        return Task::none();
+                    }
+                    let baseline = self.hue_room_scene_revision.get(name).copied().unwrap_or(0);
+                    self.pending_hue_scene_revisions.insert(name.clone(), baseline);
+                    let name = name.clone();
+                    return Task::perform(crate::remote::send_local_command(command), move |result| {
+                        cosmic::Action::App(Message::LocalHueSceneCommandFinished(name, baseline, result))
+                    });
+                }
                 if let Some((id, enabled)) = motion_target {
                     if self.pending_hue_motion_targets.contains_key(&id) {
                         return Task::none();
@@ -883,6 +894,42 @@ impl AppModel {
                     }
                 }
             }
+            Message::LocalHueSceneCommandFinished(name, baseline, result) => {
+                match result {
+                    Ok(()) => {
+                        self.error = None;
+                        self.remote_loading = false;
+                        self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                        return Task::perform(
+                            tokio::time::sleep(Duration::from_secs(8)),
+                            move |_| cosmic::Action::App(Message::LocalHueSceneConfirmationTimedOut(name, baseline)),
+                        );
+                    }
+                    Err(error) => {
+                        if self.pending_hue_scene_revisions.get(&name) == Some(&baseline) {
+                            self.pending_hue_scene_revisions.remove(&name);
+                        }
+                        self.error = Some(format!("Could not send Hue scene command to monitoring master: {error}"));
+                    }
+                }
+            }
+            Message::LocalHueSceneConfirmationTimedOut(name, baseline) => {
+                if self.pending_hue_scene_revisions.get(&name) == Some(&baseline) {
+                    self.pending_hue_scene_revisions.remove(&name);
+                    let another_command_pending = !self.pending_power_targets.is_empty()
+                        || !self.pending_hue_power_targets.is_empty()
+                        || !self.pending_hue_motion_targets.is_empty()
+                        || !self.pending_hue_attribute_targets.is_empty()
+                        || !self.pending_hue_scene_revisions.is_empty();
+                    self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
+                        if another_command_pending { 1 } else { 10 },
+                    ));
+                    self.error = Some(crate::i18n::tr(
+                        &self.settings.language,
+                        "Scene change accepted, but the new scene was not confirmed",
+                    ).to_owned());
+                }
+            }
             Message::LocalHueAttributesConfirmationTimedOut(ids, brightness, color) => {
                 let unconfirmed = ids.iter().any(|id| {
                     self.pending_hue_attribute_targets.get(id) == Some(&(brightness, color))
@@ -953,7 +1000,8 @@ impl AppModel {
                     if self.pending_power_targets.is_empty()
                         && self.pending_hue_power_targets.is_empty()
                         && self.pending_hue_motion_targets.is_empty()
-                        && self.pending_hue_attribute_targets.is_empty() { 10 } else { 1 },
+                        && self.pending_hue_attribute_targets.is_empty()
+                        && self.pending_hue_scene_revisions.is_empty() { 10 } else { 1 },
                 ));
                 match result {
                     Ok(snapshot) => {
@@ -980,6 +1028,11 @@ impl AppModel {
                             &mut self.pending_hue_attribute_targets,
                             &snapshot.hue_lights,
                         );
+                        clear_confirmed_hue_scene_changes(
+                            &mut self.pending_hue_scene_revisions,
+                            &snapshot.hue_room_scene_revision,
+                        );
+                        self.hue_room_scene_revision = snapshot.hue_room_scene_revision;
                         self.hue_lights = snapshot.hue_lights;
                         clear_confirmed_hue_motion_changes(
                             &mut self.pending_hue_motion_targets,
@@ -2644,7 +2697,11 @@ impl AppModel {
             Message::HueSceneCycleFinished(name, ids, result, snapshot) => {
                 let error = match result {
                     Ok(id) => {
-                        self.hue_last_room_scene.insert(name, id);
+                        self.hue_last_room_scene.insert(name.clone(), id);
+                        let revision = self.hue_room_scene_revision.entry(name).or_default();
+                        *revision = revision.saturating_add(1).max(
+                            chrono::Utc::now().timestamp_millis().max(0) as u64,
+                        );
                         None
                     }
                     Err(error) => Some(error),
@@ -3718,6 +3775,13 @@ fn clear_confirmed_hue_motion_changes(
     });
 }
 
+
+fn clear_confirmed_hue_scene_changes(
+    pending: &mut std::collections::HashMap<String, u64>,
+    revisions: &std::collections::HashMap<String, u64>,
+) {
+    pending.retain(|name, baseline| revisions.get(name).is_none_or(|revision| revision == baseline));
+}
 
 fn clear_confirmed_hue_attribute_changes(
     pending: &mut std::collections::HashMap<String, (Option<f64>, Option<(f64, f64)>)>,
