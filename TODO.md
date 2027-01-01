@@ -58,7 +58,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - [x] Refuse to replace unexpected or live local command socket paths; remove only stale same-UID sockets. Remove the socket on shutdown only when its device/inode still matches the socket created by this master.
 - [x] Local snapshot readers reject symlinks, non-regular files, files owned by another UID, and files accessible by group/other; enforce the 4 MiB read limit after opening with `O_NOFOLLOW`.
 - [x] FRITZ and Hue light/group power controls on local clients remain pending until a master snapshot confirms the requested state; an 8-second confirmation deadline reports an unconfirmed operation instead of treating socket queue acceptance as success. Already-satisfied Hue targets are excluded so an old snapshot cannot falsely confirm a new transition.
-- [x] Hue motion-enable controls on local clients remain pending until the master snapshot reports the requested `motion_enabled` state for the matching motion service ID; an 8-second deadline reports unconfirmed state. Brightness/color and scene commands still need equivalent completion feedback.
+- [x] Hue motion-enable controls on local clients remain pending until the master snapshot reports the requested `motion_enabled` state for the matching motion service ID; an 8-second deadline reports unconfirmed state. Brightness and color controls now wait for matching master snapshot values (brightness tolerance 0.5%, color xy tolerance 0.002) with an eight-second timeout. Scene cycling still needs completion feedback.
 - Keep runtime snapshot publication paths owned by the current UID and mode 0600.
 
 ### 5. Runtime verification on multi-monitor COSMIC
