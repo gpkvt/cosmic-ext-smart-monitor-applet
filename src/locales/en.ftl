@@ -852,3 +852,4 @@ battery-idle = Idle
 battery-charging = Charging
 battery-discharging = Discharging
 local-power-state-unconfirmed = Power command accepted, but device state was not confirmed
+local-hue-motion-unconfirmed = Motion command accepted, but sensor state was not confirmed
