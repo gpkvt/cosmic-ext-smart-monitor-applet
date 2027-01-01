@@ -4,7 +4,7 @@ use crate::hue::{HueLight, HueSensor};
 use crate::netatmo::NetatmoSensor;
 use crate::weather::WeatherData;
 use std::sync::{OnceLock, atomic::{AtomicU64, Ordering}};
-use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
+use std::{fs, io::Write, os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt}, path::PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use futures::SinkExt;
@@ -115,23 +115,82 @@ pub async fn send_local_command(command: LocalCommand) -> Result<(), String> {
     }).await.map_err(|_| "Local monitoring master command timed out".to_owned())?
 }
 
+/// Removes the socket on shutdown only if the path still identifies the
+/// exact socket inode created by this master.
+struct LocalSocketPathGuard {
+    path: PathBuf,
+    device: u64,
+    inode: u64,
+}
+
+impl Drop for LocalSocketPathGuard {
+    fn drop(&mut self) {
+        let Ok(metadata) = fs::symlink_metadata(&self.path) else {
+            return;
+        };
+        if metadata.file_type().is_socket()
+            && metadata.uid() == unsafe { libc::geteuid() }
+            && metadata.dev() == self.device
+            && metadata.ino() == self.inode
+        {
+            if let Err(error) = fs::remove_file(&self.path) {
+                crate::diagnostics::warn(format!("Could not remove owned local command socket: {error}"));
+            }
+        }
+    }
+}
+
+fn bind_local_command_socket() -> Result<(tokio::net::UnixListener, LocalSocketPathGuard), String> {
+    let path = local_command_path();
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) => {
+            // Never unlink regular files, symlinks, sockets owned by another
+            // UID, or a socket which still accepts connections.
+            if !metadata.file_type().is_socket()
+                || metadata.uid() != unsafe { libc::geteuid() }
+            {
+                return Err("Refusing to replace an unexpected local command socket path".into());
+            }
+            match std::os::unix::net::UnixStream::connect(&path) {
+                Ok(_) => return Err("Another process is already listening on the local command socket".into()),
+                Err(error) if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
+                ) => {
+                    fs::remove_file(&path)
+                        .map_err(|error| format!("Could not remove stale local command socket: {error}"))?;
+                }
+                Err(error) => return Err(format!("Could not verify existing local command socket: {error}")),
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect local command socket path: {error}")),
+    }
+
+    let listener = tokio::net::UnixListener::bind(&path)
+        .map_err(|error| format!("Could not bind local command socket: {error}"))?;
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|error| format!("Could not inspect newly created local command socket: {error}"))?;
+    let guard = LocalSocketPathGuard {
+        path: path.clone(),
+        device: metadata.dev(),
+        inode: metadata.ino(),
+    };
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+        .map_err(|error| format!("Could not secure local command socket: {error}"))?;
+    Ok((listener, guard))
+}
+
 pub async fn serve_local_commands(
     output: &mut futures::channel::mpsc::Sender<crate::app::Message>,
 ) {
-    use std::os::unix::fs::PermissionsExt;
-    let path = local_command_path();
-    let _ = fs::remove_file(&path);
-    let listener = match tokio::net::UnixListener::bind(&path) {
-        Ok(listener) => listener,
+    let (listener, _socket_path_guard) = match bind_local_command_socket() {
+        Ok(socket) => socket,
         Err(error) => {
-            crate::diagnostics::error(format!("Could not start local command socket: {error}"));
+            crate::diagnostics::error(error);
             return;
         }
     };
-    if let Err(error) = fs::set_permissions(&path, fs::Permissions::from_mode(0o600)) {
-        crate::diagnostics::error(format!("Could not secure local command socket: {error}"));
-        return;
-    }
     loop {
         let (mut stream, _) = match listener.accept().await {
             Ok(connection) => connection,
