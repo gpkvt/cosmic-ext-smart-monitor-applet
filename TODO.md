@@ -22,7 +22,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - [x] Route FRITZ/Tasmota power, Hue light power, Hue motion enablement, group power and room-scene cycling in `handle_message_inner` before the generic remote-client action guard.
 - [x] Forward Hue brightness and color changes with resolved reachable light IDs and validated brightness/xy values; the master revalidates capabilities and refreshes authoritative Hue state.
 - Validate target existence/reachability and pending-operation state again in the master handler. The client-side check is only for immediate feedback and is not a security boundary.
-- Return transport acceptance separately from provider completion; the authoritative snapshot must reflect the result and failures must be surfaced to the originating client.
+- [x] Add an explicit protocol version envelope and reject unsupported versions; bound each socket read so an abandoned local connection cannot stall the master command listener. Keep transport acceptance distinct from provider completion; the authoritative snapshot must reflect the result and failures must be surfaced to the originating client.
 - Keep external HTTP clients read-only.
 
 ### 2. Make settings changes authoritative on the master
@@ -54,7 +54,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - Give local commands request IDs and explicit accepted/rejected responses; correlate completion with the originating client where practical.
 - Publish immediately after state-changing operations and expose freshness/worker status in snapshots.
 - Keep the 10-second periodic refresh as a fallback, not the primary command feedback path.
-- Bound command frame size, read/write timeouts and concurrent connections; reject malformed and unknown protocol versions.
+- [x] Bound command frame size and per-read wait; reject malformed frames and unknown protocol versions. Remaining: bound concurrent connections, use an overall frame deadline, and return correlated provider-completion results.
 - Ensure runtime socket and snapshot paths are owned by the current UID, mode 0600, and do not follow symlinks.
 
 ### 5. Runtime verification on multi-monitor COSMIC
