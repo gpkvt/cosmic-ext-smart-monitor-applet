@@ -855,3 +855,9 @@ local-power-state-unconfirmed = Schaltbefehl angenommen, aber der Gerätezustand
 local-hue-motion-unconfirmed = Bewegungsbefehl angenommen, aber der Sensorzustand wurde nicht bestätigt
 local-hue-attributes-unconfirmed = Lichteinstellungen angenommen, aber der Gerätezustand wurde nicht bestätigt
 local-hue-scene-unconfirmed = Szenenwechsel angenommen, aber die neue Szene wurde nicht bestätigt
+
+monitoring-master-snapshot-is-stale = Snapshot des Monitoring-Masters ist veraltet
+monitoring-master-reports-a-device-integration-error = Der Monitoring-Master meldet einen Geräteintegrationsfehler
+monitoring-master-reports-a-hue-integration-error = Der Monitoring-Master meldet einen Hue-Integrationsfehler
+monitoring-master-reports-a-netatmo-integration-error = Der Monitoring-Master meldet einen Netatmo-Integrationsfehler
+monitoring-master-reports-a-weather-integration-error = Der Monitoring-Master meldet einen Wetterintegrationsfehler
