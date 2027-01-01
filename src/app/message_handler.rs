@@ -1110,9 +1110,9 @@ impl AppModel {
                     }
                     Err(error) => {
                         let source = if self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL) {
-                            "Monitoring master"
+                            crate::i18n::tr(&self.settings.language, "Monitoring master")
                         } else {
-                            "Headless client"
+                            "Headless client".into()
                         };
                         self.error = Some(format!("{source}: {error}"));
                         crate::diagnostics::warn(format!("{source} refresh failed: {error}"));
