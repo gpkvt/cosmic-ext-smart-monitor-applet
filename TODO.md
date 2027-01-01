@@ -62,6 +62,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - [x] Hue scene cycling waits for a per-room revision published by the master only after a successful Bridge recall. The revision is timestamp-backed across master restarts and confirms rooms with one scene or cycles that return to the same scene ID; an eight-second timeout reports an unconfirmed operation.
 - [x] When local FRITZ/Tasmota power, Hue power or Hue motion confirmation times out, restore the normal ten-second snapshot cadence (or retain one-second polling while another command is pending) instead of leaving the panel in pending-command polling mode.
 - Keep runtime snapshot publication paths owned by the current UID and mode 0600.
+- [x] Local panel clients distinguish monitoring-master connection and integration errors from external headless-client errors; reject snapshots more than 60 seconds old or more than 60 seconds in the future as stale.
 
 ### 5. Runtime verification on multi-monitor COSMIC
 **Why:** Compilation alone cannot prove that multiple applet instances elect one worker or that controls and notifications are not duplicated.
