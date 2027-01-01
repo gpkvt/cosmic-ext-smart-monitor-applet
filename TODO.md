@@ -19,7 +19,8 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 **Implementation:**
 - Extend `LocalCommand` with typed, validated variants for Hue light power, motion enablement, group power and scene cycling, and any other device action exposed by the UI.
 - Serialize stable IDs and primitive values only; do not serialize UI `Message` values containing `&'static str`, transient UI state or provider response objects.
-- Route the corresponding actions in `handle_message_inner` before the generic remote-client action guard.
+- [x] Route FRITZ/Tasmota power, Hue light power, Hue motion enablement, group power and room-scene cycling in `handle_message_inner` before the generic remote-client action guard.
+- [ ] Forward Hue brightness and color changes (the client must send resolved light IDs plus validated brightness/xy values, not transient slider state).
 - Validate target existence/reachability and pending-operation state again in the master handler. The client-side check is only for immediate feedback and is not a security boundary.
 - Return transport acceptance separately from provider completion; the authoritative snapshot must reflect the result and failures must be surfaced to the originating client.
 - Keep external HTTP clients read-only.
@@ -73,6 +74,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - [x] Local atomic snapshot transport and secondary-client display.
 - [x] Master-only notifications and Prometheus listener.
 - [x] Local FRITZ/Tasmota power on/off command forwarding.
+- [x] Local Hue light power, motion enablement, group power and room-scene command forwarding.
 - [x] Energy ledger, battery simulation and graph history included in snapshots and applied by clients.
 
 ## Not in scope
