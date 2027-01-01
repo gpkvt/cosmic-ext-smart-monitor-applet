@@ -4,35 +4,108 @@ use super::super::environment::{format_temperature, panel_sensor_is_selected, pa
 use super::super::device_list::{device_order_position, hue_device_id, hue_device_is_visible, SettingsDeviceEntry};
 use super::super::panel_layout::{panel_order_group_leader, panel_order_move_available, panel_item_label, panel_item_is_enabled};
 use super::super::lifecycle::inactive_saved_device_ids;
-use crate::device::DeviceId;
+use crate::device::{DeviceId, Provider};
+use crate::mapped_device::{MappedDevice, Measurement};
 use crate::energy::has_input_device;
 use cosmic::widget;
 use super::scroll::SectionColumn;
 
 impl AppModel {
-    fn home_assistant_entity_mapping<'a>(&'a self, label: &'static str, field: &'static str, current: &'a str) -> cosmic::Element<'a, Message> {
+    /// Editable entity or topic mapping of one measurement.
+    fn measurement_mapping<'a>(&'a self, device: &'a MappedDevice, measurement: Measurement) -> cosmic::Element<'a, Message> {
+        use Measurement::*;
+        let mqtt = crate::device::is_mqtt(&device.id);
+        let (label, placeholder) = match (measurement, mqtt) {
+            (Power, false) => ("Power entity (W / kW)", "sensor.example"),
+            (Temperature, false) => ("Temperature entity", "sensor.example"),
+            (Humidity, false) => ("Humidity entity", "sensor.example"),
+            (Co2, false) => ("CO₂ entity", "sensor.example"),
+            (Pressure, false) => ("Pressure entity", "sensor.example"),
+            (Noise, false) => ("Noise entity", "sensor.example"),
+            (Illuminance, false) => ("Illuminance entity", "sensor.example"),
+            (Power, true) => ("Power topic (W)", "zigbee2mqtt/plug#/power"),
+            (Temperature, true) => ("Temperature topic (°C)", "home/temperature"),
+            (Humidity, true) => ("Humidity topic (%)", "home/humidity"),
+            (Co2, true) => ("CO₂ topic (ppm)", "home/co2"),
+            (Pressure, true) => ("Pressure topic (hPa)", "home/pressure"),
+            (Noise, true) => ("Noise topic (dB)", "home/noise"),
+            (Illuminance, true) => ("Illuminance topic (lx)", "home/illuminance"),
+        };
         let column = widget::Column::new().spacing(cosmic::theme::spacing().space_xxs)
             .push(widget::text::body(crate::i18n::tr(&self.settings.language, label)));
-        if self.home_assistant_entities.is_empty() {
-            column.push(widget::text_input("sensor.example", current)
-                .on_input(move |value| Message::HomeAssistantEntityChanged(field, value))).into()
+        let id = device.id.clone();
+        if mqtt || self.home_assistant_entities.is_empty() {
+            let current = device.mappings.get(&measurement).map(String::as_str).unwrap_or_default();
+            column.push(widget::text_input(placeholder, current)
+                .on_input(move |value| Message::MappedDeviceMappingChanged(id.clone(), measurement, value))).into()
         } else {
-            let mut options = vec![crate::i18n::tr(&self.settings.language, "Not set").to_owned()];
-            options.extend(self.home_assistant_entities.iter()
-                .map(|entity| format!("{} ({})", entity.name, entity.entity_id)));
             let selected = self.home_assistant_entities.iter()
-                .position(|entity| entity.entity_id == current).map(|index| index + 1).unwrap_or(0);
-            let entities = self.home_assistant_entities.clone();
-            column.push(widget::dropdown::dropdown(options, Some(selected), move |index| {
-                let entity_id = index.checked_sub(1)
-                    .and_then(|index| entities.get(index))
-                    .map(|entity| entity.entity_id.clone())
-                    .unwrap_or_default();
-                Message::HomeAssistantEntityChanged(field, entity_id)
-            })).into()
+                .position(|entity| entity.entity_id == device.mapping(measurement));
+            column.push(widget::dropdown::dropdown(self.home_assistant_entities.as_slice(), selected,
+                move |index| Message::HomeAssistantEntitySelected(id.clone(), measurement, index))).into()
         }
     }
 
+    /// Device list of a mapped provider, shared by the setup assistant and the connection settings.
+    fn mapped_device_list(&self, provider: Provider) -> cosmic::Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let tr = |key: &'static str| crate::i18n::tr(&self.settings.language, key);
+        let (add, unnamed) = if provider == Provider::Mqtt {
+            ("Add MQTT device", "MQTT device")
+        } else {
+            ("Add Home Assistant device", "Home Assistant device")
+        };
+        let mut content = widget::Column::new().spacing(spacing.space_s)
+            .push(widget::button::text(tr(add)).on_press(Message::MappedDeviceAdded(provider)));
+        for device in self.settings.mapped_devices(provider) {
+            let id = &device.id;
+            let mut section = widget::settings::section()
+                .title(if device.name.trim().is_empty() { tr(unnamed) } else { device.name.as_str() })
+                .add(widget::settings::item::builder(tr("Enabled"))
+                    .toggler(device.enabled, { let id = id.clone(); move |enabled| Message::MappedDeviceEnabledChanged(id.clone(), enabled) }))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Device name")))
+                    .push(widget::text_input(tr(unnamed), &device.name)
+                        .on_input({ let id = id.clone(); move |value| Message::MappedDeviceNameChanged(id.clone(), value) })));
+            for measurement in Measurement::ALL {
+                section = section.add(self.measurement_mapping(device, measurement));
+            }
+            content = content.push(section
+                .add(widget::button::text(tr("Remove device")).on_press(Message::MappedDeviceRemoved(id.clone()))));
+        }
+        content.into()
+    }
+
+    /// Outcome of a mapping test with the values that were found.
+    fn mapping_test_result(&self, name: &str, result: &Result<crate::fritz::FritzReading, String>) -> cosmic::Element<'static, Message> {
+        let tr = |key: &'static str| crate::i18n::tr(&self.settings.language, key);
+        let detail = match result {
+            Ok(reading) => {
+                let mut values = Vec::new();
+                if reading.has_power_meter { values.push(format!("{} W", reading.power_w)); }
+                if reading.temperature_c.is_finite() { values.push(format!("{:.1} °C", reading.temperature_c)); }
+                for (value, unit) in [(reading.humidity_percent, "%"), (reading.co2_ppm, "ppm"), (reading.pressure_hpa, "hPa"), (reading.noise_db, "dB"), (reading.illuminance_lux, "lx")] {
+                    if let Some(value) = value { values.push(format!("{value:.1} {unit}")); }
+                }
+                format!("{name} · {}: {}", tr("Mapping test succeeded"), values.join(" · "))
+            }
+            Err(error) if name.is_empty() => format!("{}: {error}", tr("Mapping test failed")),
+            Err(error) => format!("{name} · {}: {error}", tr("Mapping test failed")),
+        };
+        widget::text::caption(detail).into()
+    }
+
+    fn home_assistant_test_results(&self) -> cosmic::Element<'_, Message> {
+        let mut content = widget::Column::new().spacing(cosmic::theme::spacing().space_xxs);
+        match &self.home_assistant_test {
+            Some(Ok(results)) => for (name, result) in results {
+                content = content.push(self.mapping_test_result(name, result));
+            },
+            Some(Err(error)) => content = content.push(self.mapping_test_result("", &Err(error.clone()))),
+            None => {}
+        }
+        content.into()
+    }
 
     fn temperature_location_button(&self, id: &str) -> cosmic::Element<'static, Message> {
         let outdoor = self.settings.temperature_device_is_outdoor(id);
@@ -222,23 +295,10 @@ impl AppModel {
                         .push(widget::text::body(tr("Long-lived access token")))
                         .push(widget::secure_input(tr("Long-lived access token"), &self.settings.home_assistant_token, None, true).on_input(Message::HomeAssistantTokenChanged))
                         .push(widget::button::text(if self.home_assistant_entities_loading { tr("Fetching Home Assistant entities…") } else { tr("Fetch Home Assistant entities") }).on_press(Message::FetchHomeAssistantEntities));
-                    for (label, field, current) in [
-                        ("Power entity (W / kW)", "power", self.settings.home_assistant_power_entity.as_str()),
-                        ("Temperature entity", "temperature", self.settings.home_assistant_temperature_entity.as_str()),
-                        ("Humidity entity", "humidity", self.settings.home_assistant_humidity_entity.as_str()),
-                        ("CO₂ entity", "co2", self.settings.home_assistant_co2_entity.as_str()),
-                        ("Pressure entity", "pressure", self.settings.home_assistant_pressure_entity.as_str()),
-                        ("Noise entity", "noise", self.settings.home_assistant_noise_entity.as_str()),
-                        ("Illuminance entity", "illuminance", self.settings.home_assistant_illuminance_entity.as_str()),
-                    ] {
-                        content = content.push(self.home_assistant_entity_mapping(label, field, current));
-                    }
-                    content = content.push(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant));
-                    if let Some(Ok(reading)) = &self.home_assistant_test {
-                        content = content.push(widget::text::caption(format!("{} · {}", reading.name, tr("Connected"))));
-                    } else if let Some(Err(error)) = &self.home_assistant_test {
-                        content = content.push(error_notice(tr("Home Assistant"), error));
-                    }
+                    content = content
+                        .push(self.mapped_device_list(Provider::HomeAssistant))
+                        .push(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant))
+                        .push(self.home_assistant_test_results());
                     if let Some(error) = &self.home_assistant_entities_error {
                         content = content.push(error_notice(tr("Home Assistant entity fetch failed"), error));
                     }
@@ -252,21 +312,9 @@ impl AppModel {
                         .push(widget::text_input(tr("Optional username"), &self.settings.mqtt_username).on_input(Message::MqttUsernameChanged))
                         .push(widget::text::body(tr("MQTT password")))
                         .push(widget::secure_input(tr("Optional password"), &self.settings.mqtt_password, None, true).on_input(Message::MqttPasswordChanged))
-                        .push(widget::text::body(tr("Device name")))
-                        .push(widget::text_input(tr("MQTT sensors"), &self.settings.mqtt_name).on_input(Message::MqttNameChanged))
-                        .push(widget::text::caption(tr("Enter one exact topic per measurement. Payloads must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.")));
-                    for (label, field, current, placeholder) in [
-                        (tr("Power topic (W)"), "power", self.settings.mqtt_power_topic.as_str(), "home/power"),
-                        (tr("Temperature topic (°C)"), "temperature", self.settings.mqtt_temperature_topic.as_str(), "home/temperature"),
-                        (tr("Humidity topic (%)"), "humidity", self.settings.mqtt_humidity_topic.as_str(), "home/humidity"),
-                        (tr("CO₂ topic (ppm)"), "co2", self.settings.mqtt_co2_topic.as_str(), "home/co2"),
-                        (tr("Pressure topic (hPa)"), "pressure", self.settings.mqtt_pressure_topic.as_str(), "home/pressure"),
-                        (tr("Noise topic (dB)"), "noise", self.settings.mqtt_noise_topic.as_str(), "home/noise"),
-                        (tr("Illuminance topic (lx)"), "illuminance", self.settings.mqtt_illuminance_topic.as_str(), "home/illuminance"),
-                    ] {
-                        content = content.push(widget::text::body(label)).push(widget::text_input(placeholder, current).on_input(move |value| Message::MqttTopicChanged(field, value)));
-                    }
-                    content = content.push(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection));
+                        .push(widget::text::caption(tr("Enter one exact topic per measurement. For JSON messages, append # and a JSON Pointer, for example zigbee2mqtt/plug#/power. Values must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.")))
+                        .push(self.mapped_device_list(Provider::Mqtt))
+                        .push(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection));
                     if let Some(result) = &self.mqtt_test {
                         let detail = match result {
                             Ok(host) => format!("{}: {host}", tr("Connected to MQTT broker")),
@@ -830,19 +878,8 @@ impl AppModel {
                 content = content.push(widget::text::caption(tr("HTTP requests are read-only, time out after 10 seconds, and responses are limited to 256 KiB. TLS certificates are verified normally.")));
             }
             if let Some(result) = &self.generic_http_test {
-                let detail = match result {
-                    Ok(reading) => {
-                        let mut values = Vec::new();
-                        if reading.has_power_meter { values.push(format!("{} W", reading.power_w)); }
-                        if reading.temperature_c.is_finite() { values.push(format!("{:.1} °C", reading.temperature_c)); }
-                        for (value, unit) in [(reading.humidity_percent, "%"), (reading.co2_ppm, "ppm"), (reading.pressure_hpa, "hPa"), (reading.noise_db, "dB"), (reading.illuminance_lux, "lx")] {
-                            if let Some(value) = value { values.push(format!("{value:.1} {unit}")); }
-                        }
-                        format!("{} · {}: {}", reading.name, tr("Mapping test succeeded"), values.join(" · "))
-                    }
-                    Err(error) => format!("{}: {error}", tr("Mapping test failed")),
-                };
-                content = content.push(widget::text::caption(detail));
+                let name = result.as_ref().map(|reading| reading.name.as_str()).unwrap_or_default();
+                content = content.push(self.mapping_test_result(name, result));
             }
             content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
                 .push(settings_connection_heading(tr("Home Assistant"), self.settings.collapsed_menu_sections.contains("connection-home-assistant"), "connection-home-assistant".to_string()))
@@ -863,34 +900,16 @@ impl AppModel {
                 .add(widget::text::caption(if self.home_assistant_entities.is_empty() {
                     tr("Fetch the entity list to choose sensor IDs from Home Assistant.").to_owned()
                 } else {
-                    format!("{}: {}", tr("Home Assistant sensor entities fetched"), self.home_assistant_entities.len())
-                }))
-                .add(self.home_assistant_entity_mapping("Power entity (W / kW)", "power", &self.settings.home_assistant_power_entity))
-                .add(self.home_assistant_entity_mapping("Temperature entity", "temperature", &self.settings.home_assistant_temperature_entity))
-                .add(self.home_assistant_entity_mapping("Humidity entity", "humidity", &self.settings.home_assistant_humidity_entity))
-                .add(self.home_assistant_entity_mapping("CO₂ entity", "co2", &self.settings.home_assistant_co2_entity))
-                .add(self.home_assistant_entity_mapping("Pressure entity", "pressure", &self.settings.home_assistant_pressure_entity))
-                .add(self.home_assistant_entity_mapping("Noise entity", "noise", &self.settings.home_assistant_noise_entity))
-                .add(self.home_assistant_entity_mapping("Illuminance entity", "illuminance", &self.settings.home_assistant_illuminance_entity))
-                .add(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant)));
+                    format!("{}: {}", tr("Home Assistant sensor entities fetched"), self.home_assistant_entities.len() - 1)
+                })));
+                content = content.push(self.mapped_device_list(Provider::HomeAssistant))
+                    .push(widget::button::text(tr("Test Home Assistant connection")).on_press(Message::TestHomeAssistant));
             }
             if let Some(error) = &self.home_assistant_entities_error {
                 content = content.push(widget::text::caption(format!("{}: {error}", tr("Home Assistant entity fetch failed"))));
             }
-            if let Some(result) = &self.home_assistant_test {
-                let detail = match result {
-                    Ok(reading) => {
-                        let mut values = Vec::new();
-                        if reading.has_power_meter { values.push(format!("{} W", reading.power_w)); }
-                        if reading.temperature_c.is_finite() { values.push(format!("{:.1} °C", reading.temperature_c)); }
-                        for (value, unit) in [(reading.humidity_percent, "%"), (reading.co2_ppm, "ppm"), (reading.pressure_hpa, "hPa"), (reading.noise_db, "dB"), (reading.illuminance_lux, "lx")] {
-                            if let Some(value) = value { values.push(format!("{value:.1} {unit}")); }
-                        }
-                        format!("{} · {}: {}", reading.name, tr("Mapping test succeeded"), values.join(" · "))
-                    }
-                    Err(error) => format!("{}: {error}", tr("Mapping test failed")),
-                };
-                content = content.push(widget::text::caption(detail));
+            if self.home_assistant_test.is_some() {
+                content = content.push(self.home_assistant_test_results());
             }
 
             content = content.push(widget::Row::new().width(cosmic::iced::Length::Fill).align_y(cosmic::iced::Alignment::Center)
@@ -911,33 +930,10 @@ impl AppModel {
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("MQTT client ID")))
                     .push(widget::text_input(tr("Auto (unique per process)"), &self.settings.mqtt_client_id).on_input(Message::MqttClientIdChanged)))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Device name")))
-                    .push(widget::text_input("MQTT sensors", &self.settings.mqtt_name).on_input(Message::MqttNameChanged)))
-                .add(widget::text::caption(tr("Enter one exact topic per measurement. Payloads must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.")))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Power topic (W)")))
-                    .push(widget::text_input("home/power", &self.settings.mqtt_power_topic).on_input(|value| Message::MqttTopicChanged("power", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Temperature topic (°C)")))
-                    .push(widget::text_input("home/temperature", &self.settings.mqtt_temperature_topic).on_input(|value| Message::MqttTopicChanged("temperature", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Humidity topic (%)")))
-                    .push(widget::text_input("home/humidity", &self.settings.mqtt_humidity_topic).on_input(|value| Message::MqttTopicChanged("humidity", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("CO₂ topic (ppm)")))
-                    .push(widget::text_input("home/co2", &self.settings.mqtt_co2_topic).on_input(|value| Message::MqttTopicChanged("co2", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Pressure topic (hPa)")))
-                    .push(widget::text_input("home/pressure", &self.settings.mqtt_pressure_topic).on_input(|value| Message::MqttTopicChanged("pressure", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Noise topic (dB)")))
-                    .push(widget::text_input("home/noise", &self.settings.mqtt_noise_topic).on_input(|value| Message::MqttTopicChanged("noise", value))))
-                .add(widget::Column::new().spacing(spacing.space_xxs)
-                    .push(widget::text::body(tr("Illuminance topic (lx)")))
-                    .push(widget::text_input("home/illuminance", &self.settings.mqtt_illuminance_topic).on_input(|value| Message::MqttTopicChanged("illuminance", value))))
-                .add(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection))
+                .add(widget::text::caption(tr("Enter one exact topic per measurement. For JSON messages, append # and a JSON Pointer, for example zigbee2mqtt/plug#/power. Values must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.")))
                 .add(widget::text::caption(tr("MQTT uses a persistent read-only subscription. mqtts:// verifies broker certificates; mqtt:// sends credentials without transport encryption."))));
+                content = content.push(self.mapped_device_list(Provider::Mqtt))
+                    .push(widget::button::text(tr("Test MQTT connection")).on_press(Message::TestMqttConnection));
             }
             if let Some(result) = &self.mqtt_test {
                 let detail = match result {
@@ -1216,8 +1212,7 @@ impl AppModel {
                     .settings.known_devices
                     .iter()
                     .filter(|device| (!crate::device::is_generic_http(&device.ain) || self.settings.generic_http_devices.iter().any(|source| source.enabled && crate::device::selection_key(&source.device_id()) == crate::device::selection_key(&device.ain)))
-                        && (!crate::device::is_home_assistant(&device.ain) || crate::home_assistant::configured(&self.settings))
-                        && (!crate::device::is_mqtt(&device.ain) || crate::mqtt::configured(&self.settings)))
+                        && self.settings.mapped_device_is_active(&device.ain))
                     .map(SettingsDeviceEntry::Metered)
                     .chain(self.hue_lights.iter().map(SettingsDeviceEntry::HueLight))
                     .chain(self.hue_sensors.iter().map(SettingsDeviceEntry::HueSensor))
@@ -1552,8 +1547,8 @@ impl AppModel {
             for provider in ["FRITZ!Box", "Tasmota", "Kasa", "HTTP", "Home Assistant", "MQTT"] {
                 if provider == "Kasa" && !self.settings.kasa_enabled && !self.settings.ains.iter().any(|id| crate::device::is_kasa(id)) { continue; }
                 if provider == "HTTP" && !self.settings.generic_http_devices.iter().any(|device| device.enabled) { continue; }
-                if provider == "Home Assistant" && !crate::home_assistant::configured(&self.settings) { continue; }
-                if provider == "MQTT" && !crate::mqtt::configured(&self.settings) { continue; }
+                if provider == "Home Assistant" && !self.settings.has_active_mapped_devices(Provider::HomeAssistant) { continue; }
+                if provider == "MQTT" && !self.settings.has_active_mapped_devices(Provider::Mqtt) { continue; }
                 content = content.push(widget::text::title3(provider));
                 let selected = self.settings.ains.iter().filter(|id| crate::device::power_provider_name(id) == provider).count();
                 let readings = self.readings.iter().filter(|r| crate::device::power_provider_name(&r.ain) == provider).count();
@@ -1563,22 +1558,12 @@ impl AppModel {
                     let (detail, ok) = status(self.refresh_started_at.is_some(), self.fritz_diagnostic_error.as_deref().or(self.error.as_deref()), readings > 0 || self.fritzbox_system_info.is_some());
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
-                if provider == "Home Assistant" && selected > 0 {
-                    let id = crate::fritz::normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY);
-                    let (detail, ok) = status(
-                        self.refresh_started_at.is_some(),
-                        self.device_diagnostics.get(&id).map(String::as_str),
-                        readings > 0,
-                    );
-                    content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
-                }
-                if provider == "MQTT" && selected > 0 {
-                    let id = crate::fritz::normalize_ain_for_selection(crate::mqtt::DEVICE_ID_KEY);
-                    let (detail, ok) = status(
-                        self.refresh_started_at.is_some(),
-                        self.device_diagnostics.get(&id).map(String::as_str),
-                        readings > 0,
-                    );
+                if matches!(provider, "Home Assistant" | "MQTT") && selected > 0 {
+                    // One readable device proves the connection; others are explained below.
+                    let error = self.settings.ains.iter()
+                        .filter(|id| readings == 0 && crate::device::power_provider_name(id) == provider)
+                        .find_map(|id| self.device_diagnostics.get(&crate::fritz::normalize_ain_for_selection(id)));
+                    let (detail, ok) = status(self.refresh_started_at.is_some(), error.map(String::as_str), readings > 0);
                     content = content.push(diagnostic_status_row(tr("Connection"), detail, ok));
                 }
                 if provider == "Tasmota" {

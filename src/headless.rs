@@ -247,12 +247,10 @@ async fn poll_devices(state: Shared, settings: FritzSettings, address: String) {
     }
 }
 
-fn apply_mqtt_reading(state: &Shared, settings: &FritzSettings, address: &str, reading: Option<FritzReading>) {
+fn apply_mqtt_readings(state: &Shared, settings: &FritzSettings, address: &str, readings: Vec<FritzReading>) {
     apply(state, settings, address, |state| {
         state.devices.retain(|device| !crate::device::is_mqtt(&device.ain));
-        if let Some(reading) = reading {
-            state.devices.push(reading);
-        }
+        state.devices.extend(readings);
         state.attributed_power = crate::energy::attributed_watts(&state.devices, settings);
         state.power = crate::energy::LivePower::from_watts(&state.attributed_power, &settings.input_ains);
     });
@@ -260,10 +258,10 @@ fn apply_mqtt_reading(state: &Shared, settings: &FritzSettings, address: &str, r
 
 async fn poll_mqtt(state: Shared, settings: FritzSettings, address: String) {
     let mut updates = crate::mqtt::subscribe();
-    apply_mqtt_reading(&state, &settings, &address, updates.borrow_and_update().clone());
+    apply_mqtt_readings(&state, &settings, &address, updates.borrow_and_update().clone());
     loop {
         if updates.changed().await.is_err() { return; }
-        apply_mqtt_reading(&state, &settings, &address, updates.borrow_and_update().clone());
+        apply_mqtt_readings(&state, &settings, &address, updates.borrow_and_update().clone());
     }
 }
 
@@ -450,7 +448,7 @@ pub fn run(listen_override: Option<&str>) -> Result<(), String> {
         .map_err(|error| format!("Cannot start asynchronous monitor runtime: {error}"))?;
     runtime.block_on(async {
         crate::mqtt::configure(&settings);
-        if crate::mqtt::selected(&settings) {
+        if settings.selected_mapped_devices(crate::device::Provider::Mqtt).next().is_some() {
             tokio::spawn(poll_mqtt(state.clone(), settings.clone(), address.clone()));
         }
         if !settings.ains.is_empty() {

@@ -116,7 +116,7 @@ Verbinden Sie vorhandene Geräte und Dienste. Jede Integration lässt sich unabh
 | Blink *(experimentell)* | Zuletzt gemeldete Kamera-/Türklingeltemperatur, Batterie und Bewegungserkennungskonfiguration; kein Video oder Kamerasteuerung |
 | Generisches HTTP(S)-JSON | Mehrere schreibgeschützte Endpunkte mit konfigurierbaren JSON-Pointer-Zuordnungen |
 | Home Assistant | Schreibgeschützte Sensor-Entities über die REST-API |
-| MQTT | Aktuelle numerische Leistungs- und Umgebungswerte aus konfigurierten Broker-Topics |
+| MQTT | Aktuelle Leistungs- und Umgebungswerte aus numerischen oder JSON-Nachrichten in konfigurierten Broker-Topics |
 | OpenWeatherMap / Open-Meteo | Aktuelle Bedingungen, Luftbelastung und Wettervorhersagen |
 
 [Integrationen einrichten und Einschränkungen](integrations.de.md) · [Unterstützte Geräte](compatibility.de.md)

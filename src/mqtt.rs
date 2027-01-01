@@ -1,7 +1,10 @@
 //! Persistent MQTT sensor subscription shared by desktop and headless monitoring.
+use crate::device::Provider;
 use crate::fritz::{FritzReading, FritzSettings};
+use crate::mapped_device::{MappedDevice, Measurement};
 use reqwest::Url;
 use std::{
+    collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
@@ -13,72 +16,73 @@ use tokio::{
 };
 use tokio_rustls::{TlsConnector, rustls::{ClientConfig, RootCertStore, pki_types::ServerName}};
 
-const DEVICE_ID: &str = "MQTT:SENSORS";
 const KEEP_ALIVE: Duration = Duration::from_secs(30);
 const STALE_AFTER: Duration = Duration::from_secs(5 * 60);
 const MAX_PACKET_SIZE: usize = 1024 * 1024;
 
+/// Split `topic` or `topic#/json/pointer`. `#` cannot occur in an exact topic,
+/// so it separates the optional JSON Pointer without ambiguity.
+pub(crate) fn parse_mapping(mapping: &str) -> Option<(&str, Option<&str>)> {
+    let (topic, pointer) = match mapping.trim().split_once('#') {
+        Some((topic, pointer)) => (topic.trim_end(), Some(pointer)),
+        None => (mapping.trim(), None),
+    };
+    let valid = !topic.is_empty() && topic.len() <= u16::MAX as usize
+        && !topic.contains(['+', '\0'])
+        && pointer.is_none_or(|pointer| pointer.len() > 1 && pointer.starts_with('/'));
+    valid.then_some((topic, pointer))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct Config {
     enabled: bool,
-    name: String,
     broker_url: String,
     username: String,
     password: String,
     client_id: String,
-    power_topic: String,
-    temperature_topic: String,
-    humidity_topic: String,
-    co2_topic: String,
-    pressure_topic: String,
-    noise_topic: String,
-    illuminance_topic: String,
+    devices: Vec<MappedDevice>,
 }
 
-impl From<&FritzSettings> for Config {
-    fn from(settings: &FritzSettings) -> Self {
+impl Config {
+    fn new<'a>(settings: &FritzSettings, devices: impl Iterator<Item = &'a MappedDevice>) -> Self {
         Self {
             enabled: settings.mqtt_enabled,
-            name: settings.mqtt_name.trim().to_owned(),
             broker_url: settings.mqtt_broker_url.trim().to_owned(),
             username: settings.mqtt_username.trim().to_owned(),
             password: settings.mqtt_password.clone(),
             client_id: settings.mqtt_client_id.trim().to_owned(),
-            power_topic: settings.mqtt_power_topic.trim().to_owned(),
-            temperature_topic: settings.mqtt_temperature_topic.trim().to_owned(),
-            humidity_topic: settings.mqtt_humidity_topic.trim().to_owned(),
-            co2_topic: settings.mqtt_co2_topic.trim().to_owned(),
-            pressure_topic: settings.mqtt_pressure_topic.trim().to_owned(),
-            noise_topic: settings.mqtt_noise_topic.trim().to_owned(),
-            illuminance_topic: settings.mqtt_illuminance_topic.trim().to_owned(),
+            devices: devices.cloned().collect(),
         }
     }
-}
 
-impl Config {
-    fn same_connection(&self, other: &Self) -> bool {
+    /// Only devices selected for monitoring are subscribed.
+    fn selected(settings: &FritzSettings) -> Self {
+        Self::new(settings, settings.selected_mapped_devices(Provider::Mqtt))
+    }
+
+    fn same_broker(&self, other: &Self) -> bool {
         self.enabled == other.enabled
             && self.broker_url == other.broker_url
             && self.username == other.username
             && self.password == other.password
             && self.client_id == other.client_id
-            && self.power_topic == other.power_topic
-            && self.temperature_topic == other.temperature_topic
-            && self.humidity_topic == other.humidity_topic
-            && self.co2_topic == other.co2_topic
-            && self.pressure_topic == other.pressure_topic
-            && self.noise_topic == other.noise_topic
-            && self.illuminance_topic == other.illuminance_topic
+    }
+
+    /// Names may change without a new subscription; mappings may not.
+    fn same_connection(&self, other: &Self) -> bool {
+        self.same_broker(other)
+            && self.devices.len() == other.devices.len()
+            && self.devices.iter().zip(&other.devices)
+                .all(|(left, right)| left.id == right.id && left.mappings == right.mappings)
     }
 
     fn topics(&self) -> Vec<String> {
         let mut topics = Vec::new();
-        for topic in [
-            &self.power_topic, &self.temperature_topic, &self.humidity_topic,
-            &self.co2_topic, &self.pressure_topic, &self.noise_topic, &self.illuminance_topic,
-        ] {
-            if !topic.is_empty() && !topics.contains(topic) {
-                topics.push(topic.clone());
+        for mapping in self.devices.iter().flat_map(|device| device.mappings.values()) {
+            if let Some((topic, _)) = parse_mapping(mapping)
+                && !topics.iter().any(|existing| existing == topic)
+            {
+                topics.push(topic.to_owned());
             }
         }
         topics
@@ -106,24 +110,10 @@ impl Config {
         let secure = url.scheme() == "mqtts";
         let port = url.port().unwrap_or(if secure { 8883 } else { 1883 });
         let host = url.host_str().unwrap_or_default().to_owned();
-        if self.topics().is_empty() {
-            return Err("Configure at least one MQTT measurement topic".into());
-        }
-        for topic in self.topics() {
-            if topic.is_empty() || topic.len() > u16::MAX as usize
-                || topic.chars().any(|character| matches!(character, '+' | '#' | '\0'))
-            {
-                return Err("MQTT measurement topics must be exact topics without wildcards".into());
-            }
-        }
         if self.client_id.len() > 128 || self.client_id.contains('\0') {
             return Err("MQTT client ID must be at most 128 bytes".into());
         }
         Ok((host, port, secure))
-    }
-
-    fn configured(&self) -> bool {
-        self.validate().is_ok()
     }
 }
 
@@ -133,104 +123,73 @@ struct Sample {
     at: Instant,
 }
 
+impl Sample {
+    fn fresh(&self) -> bool { self.at.elapsed() <= STALE_AFTER }
+}
+
 #[derive(Default)]
 struct Cache {
-    power: Option<Sample>,
-    temperature: Option<Sample>,
-    humidity: Option<Sample>,
-    co2: Option<Sample>,
-    pressure: Option<Sample>,
-    noise: Option<Sample>,
-    illuminance: Option<Sample>,
+    samples: HashMap<(String, Measurement), Sample>,
+    /// Fresh samples in the last published readings; a lower count means values expired.
+    published: usize,
+    connected: bool,
     status: String,
 }
 
 impl Cache {
     fn update(&mut self, config: &Config, topic: &str, payload: &[u8]) {
-        let value = std::str::from_utf8(payload).ok()
-            .and_then(|payload| payload.trim().parse::<f64>().ok())
-            .filter(|value| value.is_finite());
-        let sample = value.map(|value| Sample { value, at: Instant::now() });
-        let topic_matches = |configured: &str| !configured.is_empty() && configured == topic;
-        if topic_matches(&config.power_topic) {
-            self.power = sample.filter(|sample| (-1_000_000.0..=1_000_000.0).contains(&sample.value));
-        }
-        if topic_matches(&config.temperature_topic) {
-            self.temperature = sample.filter(|sample| (-100.0..=150.0).contains(&sample.value));
-        }
-        if topic_matches(&config.humidity_topic) {
-            self.humidity = sample.filter(|sample| (0.0..=100.0).contains(&sample.value));
-        }
-        if topic_matches(&config.co2_topic) {
-            self.co2 = sample.filter(|sample| (0.0..=100_000.0).contains(&sample.value));
-        }
-        if topic_matches(&config.pressure_topic) {
-            self.pressure = sample.filter(|sample| (100.0..=2_000.0).contains(&sample.value));
-        }
-        if topic_matches(&config.noise_topic) {
-            self.noise = sample.filter(|sample| (0.0..=200.0).contains(&sample.value));
-        }
-        if topic_matches(&config.illuminance_topic) {
-            self.illuminance = sample.filter(|sample| (0.0..=200_000.0).contains(&sample.value));
+        let text = std::str::from_utf8(payload).unwrap_or_default().trim();
+        // Parse each JSON message once, however many measurements it carries.
+        let json = std::cell::LazyCell::new(|| serde_json::from_str::<serde_json::Value>(text).ok());
+        for device in &config.devices {
+            for (&measurement, mapping) in &device.mappings {
+                let Some((mapped_topic, pointer)) = parse_mapping(mapping) else { continue };
+                if mapped_topic != topic { continue; }
+                let value = match pointer {
+                    Some(pointer) => match json.as_ref() {
+                        // Partial updates are common: a missing field keeps its last value until stale.
+                        Some(json) if json.pointer(pointer).is_none() => continue,
+                        Some(json) => crate::generic_http::number(json, pointer),
+                        None => None,
+                    },
+                    None => text.parse::<f64>().ok(),
+                }.filter(|value| value.is_finite() && measurement.plausible(*value));
+                let key = (device.id.clone(), measurement);
+                match value {
+                    Some(value) => { self.samples.insert(key, Sample { value, at: Instant::now() }); }
+                    None => { self.samples.remove(&key); }
+                }
+            }
         }
     }
 
-    fn fresh(sample: Option<Sample>) -> Option<f64> {
-        sample.filter(|sample| sample.at.elapsed() <= STALE_AFTER).map(|sample| sample.value)
+    fn fresh_count(&self) -> usize {
+        self.samples.values().filter(|sample| sample.fresh()).count()
     }
 
-    fn expire(sample: &mut Option<Sample>) -> bool {
-        if sample.as_ref().is_some_and(|sample| sample.at.elapsed() > STALE_AFTER) {
-            *sample = None;
-            true
+    fn reading(&self, device: &MappedDevice) -> Option<FritzReading> {
+        device.reading(|measurement| self.samples.get(&(device.id.clone(), measurement))
+            .filter(|sample| sample.fresh()).map(|sample| sample.value))
+    }
+
+    fn readings(&mut self, config: &Config) -> Vec<FritzReading> {
+        self.published = self.fresh_count();
+        config.devices.iter().filter_map(|device| self.reading(device)).collect()
+    }
+
+    fn unavailable_reason(&self, device: &MappedDevice) -> String {
+        if !self.connected && !self.status.is_empty() {
+            self.status.clone()
+        } else if self.samples.keys().any(|(id, _)| *id == device.id) {
+            "MQTT sensor messages are stale".into()
         } else {
-            false
+            "Waiting for MQTT sensor messages (retained messages are recommended)".into()
         }
-    }
-
-    fn expire_stale(&mut self) -> bool {
-        let mut changed = false;
-        changed |= Self::expire(&mut self.power);
-        changed |= Self::expire(&mut self.temperature);
-        changed |= Self::expire(&mut self.humidity);
-        changed |= Self::expire(&mut self.co2);
-        changed |= Self::expire(&mut self.pressure);
-        changed |= Self::expire(&mut self.noise);
-        changed |= Self::expire(&mut self.illuminance);
-        changed
-    }
-
-    fn reading(&self, config: &Config) -> Option<FritzReading> {
-        let power = Self::fresh(self.power);
-        let temperature = Self::fresh(self.temperature);
-        let humidity = Self::fresh(self.humidity);
-        let co2 = Self::fresh(self.co2);
-        let pressure = Self::fresh(self.pressure);
-        let noise = Self::fresh(self.noise);
-        let illuminance = Self::fresh(self.illuminance);
-        if [power, temperature, humidity, co2, pressure, noise, illuminance].iter().all(Option::is_none) {
-            return None;
-        }
-        Some(FritzReading {
-            ain: DEVICE_ID.into(),
-            name: if config.name.is_empty() { "MQTT sensors".into() } else { config.name.clone() },
-            power_w: power.unwrap_or_default().round() as i64,
-            has_power_meter: power.is_some(),
-            temperature_c: temperature.unwrap_or(f64::NAN),
-            humidity_percent: humidity,
-            co2_ppm: co2,
-            pressure_hpa: pressure,
-            noise_db: noise,
-            illuminance_lux: illuminance,
-            power_state: None,
-            power_controllable: false,
-            power_toggle_allowed: false,
-        })
     }
 }
 
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
-static READINGS: OnceLock<watch::Sender<Option<FritzReading>>> = OnceLock::new();
+static READINGS: OnceLock<watch::Sender<Vec<FritzReading>>> = OnceLock::new();
 static CONFIG: OnceLock<watch::Sender<Option<Config>>> = OnceLock::new();
 static CONFIG_STATE: OnceLock<Mutex<Option<Config>>> = OnceLock::new();
 
@@ -238,49 +197,34 @@ fn cache() -> &'static Mutex<Cache> {
     CACHE.get_or_init(|| Mutex::new(Cache::default()))
 }
 
-fn reading_sender() -> &'static watch::Sender<Option<FritzReading>> {
-    READINGS.get_or_init(|| watch::channel(None).0)
+fn reading_sender() -> &'static watch::Sender<Vec<FritzReading>> {
+    READINGS.get_or_init(|| watch::channel(Vec::new()).0)
 }
 
-fn publish_reading(reading: Option<FritzReading>) {
-    reading_sender().send_replace(reading);
-}
-
-pub(crate) fn subscribe() -> watch::Receiver<Option<FritzReading>> {
+pub(crate) fn subscribe() -> watch::Receiver<Vec<FritzReading>> {
     reading_sender().subscribe()
 }
 
-fn publish_stale_state(config: &Config) {
-    let update = cache().lock().ok().and_then(|mut cache| {
-        if !cache.expire_stale() {
-            return None;
-        }
-        let reading = cache.reading(config);
-        cache.status = if reading.is_some() {
-            "Connected".into()
-        } else {
-            "MQTT sensor messages are stale".into()
-        };
-        Some(reading)
-    });
-    if let Some(reading) = update {
-        publish_reading(reading);
+fn publish_readings(config: &Config) {
+    let readings = cache().lock().map(|mut cache| cache.readings(config)).unwrap_or_default();
+    reading_sender().send_replace(readings);
+}
+
+fn publish_expired(config: &Config) {
+    if cache().lock().is_ok_and(|cache| cache.fresh_count() != cache.published) {
+        publish_readings(config);
     }
 }
 
-pub(crate) fn configured(settings: &FritzSettings) -> bool {
-    Config::from(settings).configured()
-}
-
-pub(crate) fn selected(settings: &FritzSettings) -> bool {
-    configured(settings) && settings.ains.iter().any(|id| crate::device::is_mqtt(id))
+/// Whether the broker settings are complete, independently of any device.
+pub(crate) fn connection_configured(settings: &FritzSettings) -> bool {
+    Config::new(settings, std::iter::empty()).validate().is_ok()
 }
 
 /// Update the persistent worker's configuration. The same worker is used in
 /// both the applet runtime and the headless Tokio runtime.
 pub(crate) fn configure(settings: &FritzSettings) {
-    let mut config = Config::from(settings);
-    config.enabled &= settings.ains.iter().any(|id| crate::device::is_mqtt(id));
+    let config = Config::selected(settings);
     let _ = reading_sender();
     let state = CONFIG_STATE.get_or_init(|| Mutex::new(None));
     let Ok(mut previous) = state.lock() else { return };
@@ -288,16 +232,14 @@ pub(crate) fn configure(settings: &FritzSettings) {
         if previous.as_ref() != Some(&config) {
             if previous.as_ref().is_none_or(|previous| !previous.same_connection(&config)) {
                 if let Ok(mut cache) = cache().lock() {
-                    cache.power = None;
-                    cache.temperature = None;
-                    cache.humidity = None;
-                    cache.co2 = None;
-                    cache.pressure = None;
-                    cache.noise = None;
-                    cache.illuminance = None;
-                    cache.status = "MQTT configuration changed".into();
+                    // Editing one device must not discard the readings of the others.
+                    cache.samples.retain(|(id, measurement), _| previous.as_ref().is_some_and(|previous| {
+                        let mapping = |config: &Config| config.devices.iter().find(|device| device.id == *id)
+                            .map(|device| device.mapping(*measurement).to_owned());
+                        previous.same_broker(&config) && mapping(previous) == mapping(&config)
+                    }));
                 }
-                publish_reading(None);
+                publish_readings(&config);
             }
             *previous = Some(config.clone());
             sender.send_replace(Some(config));
@@ -312,20 +254,22 @@ pub(crate) fn configure(settings: &FritzSettings) {
     }
 }
 
-pub(crate) fn reading(settings: &FritzSettings) -> Result<FritzReading, String> {
-    let config = Config::from(settings);
+/// The cached reading of one device, or why it is unavailable.
+pub(crate) fn reading(device: &MappedDevice) -> Result<FritzReading, String> {
     let cache = cache().lock().map_err(|_| "MQTT sensor cache is unavailable")?;
-    cache.reading(&config).ok_or_else(|| {
-        if cache.status.is_empty() {
-            "Waiting for MQTT sensor messages (retained messages are recommended)".into()
-        } else {
-            cache.status.clone()
-        }
-    })
+    cache.reading(device).ok_or_else(|| cache.unavailable_reason(device))
 }
 
 pub(crate) async fn test_connection(settings: &FritzSettings) -> Result<String, String> {
-    let config = Config::from(settings);
+    let config = Config::new(settings, settings.mqtt_devices.iter().filter(|device| device.enabled));
+    for device in &config.devices {
+        if device.mappings.values().any(|mapping| !mapping.trim().is_empty() && parse_mapping(mapping).is_none()) {
+            return Err(format!("{}: use exact topics without wildcards, optionally followed by # and a JSON Pointer such as #/power", device.display_name()));
+        }
+    }
+    if config.topics().is_empty() {
+        return Err("Configure at least one MQTT measurement topic".into());
+    }
     let (mut stream, host) = connect(&config, true).await?;
     let _ = stream.write_all(&[0xE0, 0x00]).await;
     Ok(host)
@@ -385,7 +329,11 @@ async fn connect(config: &Config, test: bool) -> Result<(Stream, String), String
     if header >> 4 != 9 || body.len() != topics.len() + 2 || body.get(..2) != Some(&[0_u8, 1_u8][..]) {
         return Err("MQTT broker returned an invalid SUBACK".into());
     }
-    if body[2..].contains(&0x80) {
+    // A broker may refuse the topics of one device; keep monitoring the others.
+    let refused = body[2..].iter().filter(|code| **code == 0x80).count();
+    if refused > 0 && !test && refused < topics.len() {
+        crate::diagnostics::warn(format!("MQTT broker refused {refused} of {} sensor topic subscriptions", topics.len()));
+    } else if refused > 0 {
         return Err("MQTT broker refused one or more sensor topic subscriptions".into());
     }
     Ok((stream, host))
@@ -485,7 +433,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             if receiver.changed().await.is_err() { return; }
             continue;
         };
-        if !config.configured() {
+        if config.topics().is_empty() || config.validate().is_err() {
             set_status("MQTT configuration is incomplete");
             if receiver.changed().await.is_err() { return; }
             continue;
@@ -495,7 +443,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             Ok(connection) => connection,
             Err(error) => {
                 set_status(&error);
-                publish_stale_state(&config);
+                publish_expired(&config);
                 if !failure_logged {
                     crate::diagnostics::warn(format!("MQTT connection failed: {error}"));
                     failure_logged = true;
@@ -507,7 +455,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                 continue;
             }
         };
-        set_status("Connected; waiting for MQTT sensor messages");
+        if let Ok(mut cache) = cache().lock() { cache.connected = true; }
         if !connected_once || failure_logged {
             crate::diagnostics::info(format!("MQTT sensor subscription connected to {host}"));
         }
@@ -535,15 +483,14 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                         && config.same_connection(&updated)
                     {
                         config = updated;
-                        let reading = cache().lock().ok().and_then(|cache| cache.reading(&config));
-                        publish_reading(reading);
+                        publish_readings(&config);
                         continue;
                     }
                     reconfigure = true;
                     break;
                 }
                 _ = keep_alive.tick() => {
-                    publish_stale_state(&config);
+                    publish_expired(&config);
                     if writer.write_all(&[0xC0, 0x00]).await.is_err() {
                         set_status("MQTT keep-alive failed");
                         break;
@@ -554,17 +501,10 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
                     match packet {
                         Ok((header, body)) if header >> 4 == 3 => {
                             if let Some((topic, payload, packet_id)) = publish_message(header, &body) {
-                                let reading = if let Ok(mut cache) = cache().lock() {
+                                if let Ok(mut cache) = cache().lock() {
                                     cache.update(&config, &topic, payload);
-                                    let reading = cache.reading(&config);
-                                    cache.status = if reading.is_some() {
-                                        "Connected".into()
-                                    } else {
-                                        "Waiting for MQTT sensor messages".into()
-                                    };
-                                    reading
-                                } else { None };
-                                publish_reading(reading);
+                                }
+                                publish_readings(&config);
                                 if let Some(packet_id) = packet_id {
                                     let acknowledgement = [0x40, 0x02, (packet_id >> 8) as u8, packet_id as u8];
                                     if writer.write_all(&acknowledgement).await.is_err() {
@@ -600,7 +540,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
             crate::diagnostics::warn("MQTT connection lost");
             failure_logged = true;
         }
-        publish_stale_state(&config);
+        publish_expired(&config);
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_secs(5)) => {},
             changed = receiver.changed() => if changed.is_err() { return; },
@@ -610,8 +550,7 @@ async fn run(mut receiver: watch::Receiver<Option<Config>>) {
 
 fn set_status(status: &str) {
     if let Ok(mut cache) = cache().lock() {
+        cache.connected = false;
         cache.status = status.to_owned();
     }
 }
-
-pub(crate) const DEVICE_ID_KEY: &str = DEVICE_ID;

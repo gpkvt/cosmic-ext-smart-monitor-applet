@@ -554,6 +554,16 @@ pub async fn fetch_fritz_progressive(progress: impl Fn(&[FritzReading]) + Send +
     fetch_fritz_data_inner(false, true, progress).await
 }
 
+fn add_mapped_reading(result: &mut FritzFetchResult, device: &crate::mapped_device::MappedDevice, reading: Result<FritzReading, String>) {
+    match reading {
+        Ok(reading) => result.readings.push(reading),
+        Err(error) => {
+            result.device_diagnostics.insert(normalize_ain_for_selection(&device.id), error);
+            result.missing_devices.push((device.id.clone(), device.display_name().to_owned()));
+        }
+    }
+}
+
 async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: impl Fn(&[FritzReading]) + Send + Sync) -> Result<FritzFetchResult, String> {
     let _refresh_guard = crate::refresh_gate::FRITZ.enter_device(Duration::from_secs(10), manual).await;
     let settings = FritzSettings::load()?;
@@ -562,20 +572,14 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
     let selected_tasmota: Vec<_> = selected_ains.iter().filter(|id| settings.tasmota_enabled && crate::device::is_tasmota(id)).cloned().collect();
     let selected_fritz: Vec<_> = selected_ains.iter().filter(|id| settings.fritz_enabled && crate::device::is_fritz(id)).cloned().collect();
     let selected_generic: Vec<_> = selected_ains.iter().filter(|id| settings.generic_http_enabled && crate::device::is_generic_http(id)).cloned().collect();
-    let selected_home_assistant: Vec<_> = selected_ains.iter().filter(|id| settings.home_assistant_enabled && crate::device::is_home_assistant(id)).cloned().collect();
-    let selected_mqtt: Vec<_> = selected_ains.iter().filter(|id| settings.mqtt_enabled && crate::device::is_mqtt(id)).cloned().collect();
+    let selected_home_assistant: Vec<_> = settings.selected_mapped_devices(crate::device::Provider::HomeAssistant).cloned().collect();
+    let selected_mqtt: Vec<_> = settings.selected_mapped_devices(crate::device::Provider::Mqtt).cloned().collect();
     crate::mqtt::configure(&settings);
     // Preserve the first configured position and existing case-sensitive
     // selection keys while avoiding repeated normalization during polling.
     let mut selected_positions = std::collections::HashMap::new();
     for (position, id) in selected_ains.iter().enumerate() {
         selected_positions.entry(normalize_ain_for_selection(id)).or_insert(position);
-    }
-    if !selected_home_assistant.is_empty() {
-        selected_positions.entry(normalize_ain_for_selection(crate::home_assistant::DEVICE_ID_KEY)).or_insert(selected_ains.len());
-    }
-    if !selected_mqtt.is_empty() {
-        selected_positions.entry(normalize_ain_for_selection(crate::mqtt::DEVICE_ID_KEY)).or_insert(selected_ains.len());
     }
 
     crate::diagnostics::debug(format!(
@@ -933,27 +937,17 @@ async fn fetch_fritz_data_inner(manual: bool, recover_tasmota: bool, progress: i
             }
         }
     }
-    if !selected_home_assistant.is_empty() && crate::home_assistant::configured(&settings) {
-        match crate::home_assistant::fetch(&settings).await {
-            Ok(reading) => result.readings.push(reading),
-            Err(error) => {
-                crate::diagnostics::warn(format!("Home Assistant refresh failed: {error}"));
-                let id = crate::home_assistant::DEVICE_ID_KEY.to_owned();
-                result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
-                result.missing_devices.push((id, "Home Assistant".into()));
-            }
+    if !selected_home_assistant.is_empty() {
+        let readings = crate::home_assistant::fetch(&settings, &selected_home_assistant).await.unwrap_or_else(|error| {
+            crate::diagnostics::warn(format!("Home Assistant refresh failed: {error}"));
+            vec![Err(error); selected_home_assistant.len()]
+        });
+        for (device, reading) in selected_home_assistant.iter().zip(readings) {
+            add_mapped_reading(&mut result, device, reading);
         }
     }
-    if !selected_mqtt.is_empty() && crate::mqtt::configured(&settings) {
-        match crate::mqtt::reading(&settings) {
-            Ok(reading) => result.readings.push(reading),
-            Err(error) => {
-                let id = crate::mqtt::DEVICE_ID_KEY.to_owned();
-                result.device_diagnostics.insert(normalize_ain_for_selection(&id), error);
-                let name = if settings.mqtt_name.trim().is_empty() { "MQTT sensors" } else { settings.mqtt_name.trim() };
-                result.missing_devices.push((id, name.to_owned()));
-            }
-        }
+    for device in &selected_mqtt {
+        add_mapped_reading(&mut result, device, crate::mqtt::reading(device));
     }
     let fritz_error = result.fritz_error.clone();
     if let Some(error) = fritz_error.as_ref()

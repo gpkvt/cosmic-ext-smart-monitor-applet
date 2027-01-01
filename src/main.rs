@@ -14,6 +14,7 @@ mod headless_setup;
 mod hue;
 mod kasa;
 mod i18n;
+mod mapped_device;
 mod netatmo;
 mod monitoring;
 mod master;

@@ -22,7 +22,8 @@ use device_list::is_device_expanded;
 use lifecycle::{temperature_outside_limits, allow_notification, should_notify_temperature_alert, notify_temperature_alert};
 
 
-use crate::device::DeviceId;
+use crate::device::{DeviceId, Provider};
+use crate::mapped_device::Measurement;
 use crate::energy::has_input_device;
 use crate::fritz::{
     FritzBoxSystemInfo, FritzDevice, FritzFetchResult, FritzInternetBandwidth, FritzReading,
@@ -130,7 +131,7 @@ pub struct AppModel {
     group_rename_drafts: HashMap<String, String>,
     settings_status: Option<String>,
     generic_http_test: Option<Result<FritzReading, String>>,
-    home_assistant_test: Option<Result<FritzReading, String>>,
+    home_assistant_test: Option<Result<Vec<(String, Result<FritzReading, String>)>, String>>,
     home_assistant_entities: Vec<crate::home_assistant::Entity>,
     home_assistant_entities_loading: bool,
     home_assistant_entities_error: Option<String>,
@@ -270,18 +271,22 @@ pub enum Message {
     HomeAssistantEnabledChanged(bool),
     HomeAssistantUrlChanged(String),
     HomeAssistantTokenChanged(String),
-    HomeAssistantEntityChanged(&'static str, String),
+    MappedDeviceAdded(Provider),
+    MappedDeviceRemoved(String),
+    MappedDeviceEnabledChanged(String, bool),
+    MappedDeviceNameChanged(String, String),
+    MappedDeviceMappingChanged(String, Measurement, String),
+    /// Choose an entry of the fetched Home Assistant entity list.
+    HomeAssistantEntitySelected(String, Measurement, usize),
     TestHomeAssistant,
-    HomeAssistantTested(Result<FritzReading, String>),
+    HomeAssistantTested(Result<Vec<(String, Result<FritzReading, String>)>, String>),
     FetchHomeAssistantEntities,
     HomeAssistantEntitiesFetched(Result<Vec<crate::home_assistant::Entity>, String>),
     MqttEnabledChanged(bool),
-    MqttNameChanged(String),
     MqttBrokerUrlChanged(String),
     MqttUsernameChanged(String),
     MqttPasswordChanged(String),
     MqttClientIdChanged(String),
-    MqttTopicChanged(&'static str, String),
     TestMqttConnection,
     MqttConnectionTested(Result<String, String>),
     TasmotaSubnetScanChanged(bool),
