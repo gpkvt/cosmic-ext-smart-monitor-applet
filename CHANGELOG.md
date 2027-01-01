@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fix build errors in the monitoring master status messages.
+
+- Fix a permanent "Connection error" on additional monitors and headless clients when any device reports no temperature, which made the whole shared snapshot unreadable.
+
+- Fix "Connection error" on additional monitors and headless clients when the refresh interval is 60 seconds or longer, or is extended on battery or metered connections. Snapshots now count as stale only after the monitoring instance misses its own scheduled refresh.
+
 - Use one shared implementation for all reorder arrows and graph previews: same size, vertically centered, consistently clear of the scrollbar, and disabled when an entry cannot move further. Add regression tests that reject separate implementations.
 
 - Fix build errors in the local master socket checks.

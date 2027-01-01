@@ -12,6 +12,8 @@ pub struct FritzReading {
     pub power_w: i64,
     /// Whether the device actually reports watts; a missing meter is not 0 W.
     pub has_power_meter: bool,
+    /// NaN when unavailable. JSON encodes NaN as null, so null must read back as NaN.
+    #[serde(deserialize_with = "nan_when_null")]
     pub temperature_c: f64,
     pub humidity_percent: Option<f64>,
     pub co2_ppm: Option<f64>,
@@ -21,6 +23,10 @@ pub struct FritzReading {
     pub power_state: Option<bool>,
     pub power_controllable: bool,
     pub power_toggle_allowed: bool,
+}
+
+fn nan_when_null<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+    <Option<f64> as serde::Deserialize>::deserialize(deserializer).map(|value| value.unwrap_or(f64::NAN))
 }
 
 /// A validated power measurement, distinct from an unavailable meter.

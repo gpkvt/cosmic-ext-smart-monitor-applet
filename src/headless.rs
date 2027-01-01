@@ -165,6 +165,7 @@ fn publish(state: &Shared, settings: &FritzSettings, address: &str) {
     );
     let snapshot = crate::remote::Snapshot {
         timestamp: chrono::Utc::now().timestamp(),
+        refresh_interval_seconds: device_refresh_delay(settings.refresh_interval_seconds, false).as_secs(),
         devices: state.devices.clone(),
         known_devices: settings.known_devices.clone(),
         ains: settings.ains.clone(),

@@ -39,6 +39,10 @@ pub fn client_url() -> Option<&'static str> {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     pub timestamp: i64,
+    /// Seconds until the publisher's next scheduled device refresh.
+    /// Zero for publishers predating this field.
+    #[serde(default)]
+    pub refresh_interval_seconds: u64,
     pub devices: Vec<FritzReading>,
     pub known_devices: Vec<FritzDevice>,
     pub ains: Vec<String>,
@@ -64,6 +68,20 @@ pub struct Snapshot {
     /// Authoritative energy, battery and graph history from the monitoring master.
     #[serde(default)]
     pub(crate) energy_ledger: Option<crate::energy_ledger::EnergyLedger>,
+}
+
+impl Snapshot {
+    /// Time allowed for a scheduled refresh to finish and be published.
+    const REFRESH_GRACE_SECONDS: i64 = 60;
+
+    /// A snapshot stays current until the publisher has missed its own next
+    /// scheduled refresh; timestamps too far in the future are never trusted.
+    pub fn is_stale(&self, now: i64) -> bool {
+        let interval = i64::try_from(self.refresh_interval_seconds).unwrap_or(i64::MAX);
+        let maximum_age = interval.saturating_add(Self::REFRESH_GRACE_SECONDS);
+        now.saturating_sub(self.timestamp) > maximum_age
+            || self.timestamp.saturating_sub(now) > Self::REFRESH_GRACE_SECONDS
+    }
 }
 
 pub const LOCAL_CLIENT_URL: &str = "local://master";
