@@ -3,11 +3,13 @@ use crate::fritz::{FritzBoxSystemInfo, FritzDevice, FritzInternetBandwidth, Frit
 use crate::hue::{HueLight, HueSensor};
 use crate::netatmo::NetatmoSensor;
 use crate::weather::WeatherData;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, atomic::{AtomicU64, Ordering}};
+use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 use std::time::Duration;
 
 static CLIENT_URL: OnceLock<String> = OnceLock::new();
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+static SNAPSHOT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 pub fn set_client_url(url: String) {
     let _ = CLIENT_URL.set(url);
@@ -55,9 +57,67 @@ pub struct Snapshot {
     pub hue_error: bool,
     pub netatmo_error: bool,
     pub weather_error: bool,
+    /// Authoritative energy, battery and graph history from the monitoring master.
+    #[serde(default)]
+    pub(crate) energy_ledger: Option<crate::energy_ledger::EnergyLedger>,
+}
+
+pub const LOCAL_CLIENT_URL: &str = "local://master";
+
+fn local_snapshot_path() -> PathBuf {
+    if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        PathBuf::from(runtime_dir).join("cosmic-smartenergy-monitor-snapshot.json")
+    } else {
+        std::env::temp_dir().join(format!(
+            "cosmic-smartenergy-monitor-snapshot-{}.json",
+            unsafe { libc::geteuid() }
+        ))
+    }
+}
+
+/// Atomically publish the latest in-memory monitoring state for local applet clients.
+pub fn publish_local_snapshot(snapshot: &Snapshot) -> Result<(), String> {
+    let path = local_snapshot_path();
+    let sequence = SNAPSHOT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_extension(format!("{}.{}.tmp", std::process::id(), sequence));
+    let payload = serde_json::to_vec(snapshot).map_err(|error| error.to_string())?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&temporary)
+        .map_err(|error| error.to_string())?;
+    let result = (|| {
+        file.write_all(&payload)?;
+        file.sync_all()?;
+        fs::rename(&temporary, &path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result.map_err(|error| error.to_string())
 }
 
 pub async fn fetch_snapshot(base_url: String) -> Result<Snapshot, String> {
+    if base_url == LOCAL_CLIENT_URL {
+        return tokio::task::spawn_blocking(|| {
+            use std::io::Read;
+            let mut file = fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(local_snapshot_path())
+                .map_err(|error| format!("Cannot read local monitoring master snapshot: {error}"))?;
+            if file.metadata().map_err(|error| error.to_string())?.len() > 4 * 1024 * 1024 {
+                return Err("Local monitoring master snapshot exceeds the 4 MiB limit".to_owned());
+            }
+            let mut bytes = Vec::new();
+            file.take(4 * 1024 * 1024 + 1).read_to_end(&mut bytes)
+                .map_err(|error| error.to_string())?;
+            serde_json::from_slice(&bytes)
+                .map_err(|_| "Local monitoring master returned an invalid snapshot".to_owned())
+        }).await.map_err(|error| error.to_string())?;
+    }
     let url = format!("{}/snapshot", base_url.trim_end_matches('/'));
     let client = HTTP_CLIENT.get_or_init(reqwest::Client::new);
     let response = client.get(url).timeout(Duration::from_secs(5)).send().await

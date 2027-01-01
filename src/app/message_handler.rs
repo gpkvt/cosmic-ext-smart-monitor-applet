@@ -639,6 +639,11 @@ impl AppModel {
                     self.readings.extend(readings.into_iter().filter(|reading| self.settings.ains.contains(&reading.ain)));
                 }
             }
+            Message::LocalSnapshotPublished(result) => {
+                if let Err(error) = result {
+                    crate::diagnostics::warn(format!("Could not publish local monitoring snapshot: {error}"));
+                }
+            }
             Message::RemoteSnapshotLoaded(result) => {
                 self.remote_loading = false;
                 self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(10));
@@ -670,6 +675,11 @@ impl AppModel {
                         self.hue_error = snapshot.hue_error.then(|| "Headless source reports a Hue integration error".into());
                         self.netatmo_error = snapshot.netatmo_error.then(|| "Headless source reports a Netatmo integration error".into());
                         self.weather_error = snapshot.weather_error.then(|| "Headless source reports a weather integration error".into());
+                        if let Some(ledger) = snapshot.energy_ledger {
+                            *self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()) = ledger;
+                            self.menu_energy_cache.expire(self.settings.refresh_interval_seconds);
+                            self.energy_cache_generation = self.energy_cache_generation.wrapping_add(1);
+                        }
                         self.startup_pending = false;
                         self.startup_power_pending = false;
                         self.refresh_started_at = None;

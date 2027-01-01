@@ -214,6 +214,7 @@ pub enum Message {
 
     StartupReadings(Vec<crate::fritz::FritzReading>),
     RemoteSnapshotLoaded(Result<crate::remote::Snapshot, String>),
+    LocalSnapshotPublished(Result<(), String>),
     Updated(Box<Result<FritzFetchResult, String>>),
     SetDevicePower(String, bool),
     PowerCommandFinished(String, bool, Result<(), String>),
@@ -627,6 +628,33 @@ fn settings_section_title(section: &str) -> &'static str {
 }
 
 impl AppModel {
+    fn remote_snapshot(&self) -> crate::remote::Snapshot {
+        crate::remote::Snapshot {
+            timestamp: chrono::Utc::now().timestamp(),
+            devices: self.readings.clone(),
+            known_devices: self.settings.known_devices.clone(),
+            ains: self.settings.ains.clone(),
+            input_ains: self.settings.input_ains.iter().map(|id| id.as_str().to_owned()).collect(),
+            hue_lights: self.hue_lights.clone(),
+            hue_sensors: self.hue_sensors.clone(),
+            blink_cameras: self.blink_cameras.clone(),
+            blink_up: self.blink_up,
+            netatmo_sensors: self.netatmo_sensors.clone(),
+            weather: self.weather.clone(),
+            weather_enabled: self.settings.weather_enabled,
+            blink_enabled: self.settings.blink_enabled,
+            weather_temperature_ain: self.settings.weather_temperature_ain.clone(),
+            outdoor_temperature_devices: self.settings.outdoor_temperature_devices.clone(),
+            bandwidth: self.internet_bandwidth.clone(),
+            router: self.fritzbox_system_info.clone(),
+            fritz_error: self.error.is_some(),
+            hue_error: self.hue_error.is_some(),
+            netatmo_error: self.netatmo_error.is_some(),
+            weather_error: self.weather_error.is_some(),
+            energy_ledger: Some(self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).clone()),
+        }
+    }
+
     /// Match libcosmic's native popup blur policy: it is available only when
     /// the compositor supports blur, the active theme enables frosted applets,
     /// and the popup blur preference is enabled.
@@ -1052,7 +1080,7 @@ impl cosmic::Application for AppModel {
         let mut settings = FritzSettings::load().unwrap_or_default();
         let remote_url = crate::remote::client_url().map(str::to_owned).or_else(|| {
             settings.client_mode_enabled.then(|| crate::remote::normalize_client_url(&settings.client_mode_url)).flatten()
-        });
+        }).or_else(|| (!crate::master::is_master()).then(|| crate::remote::LOCAL_CLIENT_URL.to_owned()));
         let mut auto_blur = core.auto_blur();
         if settings.popup_blur == 0 {
             auto_blur.remove(cosmic::core::Auto::Popup);
@@ -1338,6 +1366,15 @@ impl cosmic::Application for AppModel {
         let fresh_weather = matches!(&message, Message::WeatherUpdated(result) if result.is_ok());
         let task = self.handle_message(message);
         if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
+        let snapshot_task = if crate::master::is_master() && source_update {
+            let snapshot = self.remote_snapshot();
+            Some(Task::perform(async move {
+                tokio::task::spawn_blocking(move || crate::remote::publish_local_snapshot(&snapshot))
+                    .await.unwrap_or_else(|error| Err(error.to_string()))
+            }, |result| cosmic::Action::App(Message::LocalSnapshotPublished(result))))
+        } else {
+            None
+        };
         if fresh_power && !self.readings.is_empty() && self.error.is_none() {
             self.observe_device_graph_values(crate::device_graph::CURRENT_POWER_KEY,
                 crate::device_graph::power_values(self.live.power));
@@ -1376,11 +1413,11 @@ impl cosmic::Application for AppModel {
                 let _ = tokio::task::spawn_blocking(move || snapshot.save()).await;
             }, |_| cosmic::Action::App(Message::PanelCacheSaved)))
         } else { None };
-        match (retention_task, cache_task) {
-            (None, None) => task,
-            (Some(other), None) | (None, Some(other)) => Task::batch([other, task]),
-            (Some(retention), Some(cache)) => Task::batch([retention, cache, task]),
-        }
+        let mut tasks = vec![task];
+        if let Some(retention) = retention_task { tasks.push(retention); }
+        if let Some(cache) = cache_task { tasks.push(cache); }
+        if let Some(snapshot) = snapshot_task { tasks.push(snapshot); }
+        Task::batch(tasks)
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
