@@ -7,6 +7,7 @@ use std::sync::{OnceLock, atomic::{AtomicU64, Ordering}};
 use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use futures::SinkExt;
 
 static CLIENT_URL: OnceLock<String> = OnceLock::new();
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
