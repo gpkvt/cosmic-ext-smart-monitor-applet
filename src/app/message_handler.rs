@@ -269,13 +269,17 @@ impl AppModel {
                 });
             }
             let power_target = match &message {
-                Message::SetHueLightPower(id, on) | Message::LightOff(super::LightTarget::Light(id)) => {
-                    Some((vec![id.clone()], matches!(&message, Message::LightOff(_)) && false || *on))
-                }
-                Message::SetGroupLightsPower(name, on) | Message::LightOff(super::LightTarget::Room(name)) => {
+                Message::SetHueLightPower(id, on) => Some((vec![id.clone()], *on)),
+                Message::LightOff(super::LightTarget::Light(id)) => Some((vec![id.clone()], false)),
+                Message::SetGroupLightsPower(name, on) => {
                     let ids = self.target_lights(&super::LightTarget::Room(name.clone()))
                         .into_iter().map(|light| light.id.clone()).collect();
                     Some((ids, *on))
+                }
+                Message::LightOff(super::LightTarget::Room(name)) => {
+                    let ids = self.target_lights(&super::LightTarget::Room(name.clone()))
+                        .into_iter().map(|light| light.id.clone()).collect();
+                    Some((ids, false))
                 }
                 _ => None,
             };
