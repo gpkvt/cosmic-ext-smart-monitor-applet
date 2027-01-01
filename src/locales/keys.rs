@@ -681,6 +681,7 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Auto (unique per process)", "mqtt-auto-client-id"),
     ("Connected to MQTT broker", "mqtt-connected"),
     ("Headless client", "headless-client"),
+    ("Monitoring master", "monitoring-master"),
     ("Monitoring master snapshot is stale", "monitoring-master-snapshot-is-stale"),
     ("Monitoring master reports a device integration error", "monitoring-master-reports-a-device-integration-error"),
     ("Monitoring master reports a Hue integration error", "monitoring-master-reports-a-hue-integration-error"),
