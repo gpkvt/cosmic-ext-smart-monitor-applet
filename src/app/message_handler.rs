@@ -791,7 +791,8 @@ impl AppModel {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
                 if self.pending_power_targets.get(&key) == Some(&on) {
                     self.pending_power_targets.remove(&key);
-                    let another_command_pending = !self.pending_hue_power_targets.is_empty()
+                    let another_command_pending = !self.pending_power_targets.is_empty()
+                        || !self.pending_hue_power_targets.is_empty()
                         || !self.pending_hue_motion_targets.is_empty()
                         || !self.pending_hue_attribute_targets.is_empty()
                         || !self.pending_hue_scene_revisions.is_empty();
