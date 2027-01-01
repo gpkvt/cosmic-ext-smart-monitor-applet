@@ -651,6 +651,7 @@ impl AppModel {
             hue_error: self.hue_error.is_some(),
             netatmo_error: self.netatmo_error.is_some(),
             weather_error: self.weather_error.is_some(),
+            energy_ledger: Some(self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).clone()),
         }
     }
 
