@@ -377,6 +377,15 @@ impl AppModel {
         }
         if self.settings.settings_section == "battery" {
             let tr = |key| crate::i18n::tr(&self.settings.language, key);
+            let (low, high) = crate::battery::level_range(
+                self.settings.battery_max_charge_percent, self.settings.battery_max_discharge_percent);
+            let current_level = self.energy_ledger.read().unwrap_or_else(|error| error.into_inner())
+                .battery_step().map(|step| format!("{:.0}", step.level_percent)).unwrap_or_default();
+            let level_note = match &self.battery_level_result {
+                Some(Ok(())) => tr("Charge level set").to_owned(),
+                Some(Err(error)) => format!("{}: {error}", tr("Charge level was not set")),
+                None => format!("{} ({low:.0}–{high:.0}%)", tr("Applied once when you press Set. The simulation continues from this level.")),
+            };
             content = content.push(widget::settings::section().title(tr("Simulated battery"))
                 .add(widget::Column::new().spacing(spacing.space_xxs)
                     .push(widget::text::body(tr("Battery capacity (kWh)")))
@@ -394,6 +403,15 @@ impl AppModel {
                     .push(widget::text::body(tr("Estimated cycle life")))
                     .push(widget::text_input("6000", self.settings.battery_cycle_life.to_string())
                         .on_input(Message::BatteryCycleLifeChanged)))
+                .add(widget::Column::new().spacing(spacing.space_xxs)
+                    .push(widget::text::body(tr("Current charge level (%)")))
+                    .push(widget::Row::new().spacing(spacing.space_xs).align_y(cosmic::iced::Alignment::Center)
+                        .push(widget::text_input(current_level, &self.battery_level_draft)
+                            .on_input(Message::BatteryLevelDraftChanged)
+                            .on_submit(|_| Message::SetBatteryLevel))
+                        .push(widget::button::standard(tr("Set"))
+                            .on_press_maybe(self.entered_battery_level().map(|_| Message::SetBatteryLevel))))
+                    .push(widget::text::caption(level_note)))
                 .add(widget::text::caption(tr("Leave capacity empty to disable simulation. Surplus charges the battery; it supplies deficits before grid import. A 70% discharge depth keeps a 30% reserve. Charge and discharge efficiency are each assumed to be 95%; health is estimated from throughput and cycle life."))));
         }
 

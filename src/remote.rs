@@ -68,6 +68,10 @@ pub struct Snapshot {
     /// Authoritative energy, battery and graph history from the monitoring master.
     #[serde(default)]
     pub(crate) energy_ledger: Option<crate::energy_ledger::EnergyLedger>,
+    /// Read by local clients from the owner-only settings file, so credentials
+    /// are never copied into a published snapshot.
+    #[serde(skip)]
+    pub(crate) settings: Option<Box<crate::fritz::FritzSettings>>,
 }
 
 impl Snapshot {
@@ -87,14 +91,35 @@ impl Snapshot {
 pub const LOCAL_CLIENT_URL: &str = "local://master";
 const LOCAL_PROTOCOL_VERSION: u16 = 1;
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LocalCommandEnvelope {
     version: u16,
     command: LocalCommand,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+/// Answers a local command once the master has actually processed it.
+#[derive(Debug, Clone)]
+pub struct CommandReply(std::sync::Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Result<(), String>>>>>);
+
+impl CommandReply {
+    fn new() -> (Self, tokio::sync::oneshot::Receiver<Result<(), String>>) {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        (Self(std::sync::Arc::new(std::sync::Mutex::new(Some(sender)))), receiver)
+    }
+
+    pub fn send(&self, result: Result<(), String>) {
+        if let Some(sender) = self.0.lock().unwrap_or_else(|error| error.into_inner()).take() {
+            let _ = sender.send(result);
+        }
+    }
+}
+
+/// Large enough for every saved graph and the complete device inventory.
+const MAX_COMMAND_BYTES: usize = 256 * 1024;
+const MAX_RESPONSE_BYTES: usize = 512;
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub enum LocalCommand {
     SetDevicePower { ain: String, on: bool },
     SetHueLightPower { id: String, on: bool },
@@ -102,6 +127,9 @@ pub enum LocalCommand {
     SetGroupLightsPower { name: String, on: bool },
     CycleGroupLightScene { name: String },
     SetHueLightAttributes { ids: Vec<String>, brightness: Option<f32>, color: Option<(f64, f64)> },
+    /// Changed settings only; may contain credentials, so commands are never logged.
+    UpdateSettings { changes: crate::fritz::SettingsEntries },
+    SetBatteryLevel { percent: f64 },
 }
 
 fn local_command_path() -> PathBuf {
@@ -121,11 +149,14 @@ pub async fn send_local_command(command: LocalCommand) -> Result<(), String> {
             .await.map_err(|error| format!("Cannot reach local monitoring master: {error}"))?;
         let envelope = LocalCommandEnvelope { version: LOCAL_PROTOCOL_VERSION, command };
         let mut payload = serde_json::to_vec(&envelope).map_err(|error| error.to_string())?;
+        if payload.len() >= MAX_COMMAND_BYTES {
+            return Err("Command is too large for the local monitoring master".to_owned());
+        }
         payload.push(10);
         stream.write_all(&payload).await.map_err(|error| error.to_string())?;
         let mut response = Vec::new();
         let mut byte = [0_u8; 1];
-        while response.len() < 32 {
+        while response.len() < MAX_RESPONSE_BYTES {
             let count = stream.read(&mut byte).await.map_err(|error| error.to_string())?;
             if count == 0 || byte[0] == 10 { break; }
             response.push(byte[0]);
@@ -220,12 +251,12 @@ pub async fn serve_local_commands(
             }
         };
         let mut payload = Vec::with_capacity(128);
-        let mut chunk = [0_u8; 512];
+        let mut chunk = [0_u8; 4096];
         let mut complete = false;
         // Apply one deadline to the entire frame, not a fresh timeout for
         // every read; a peer must not keep the master occupied by drip-feeding.
         let frame_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
-        while payload.len() < 4096 {
+        while payload.len() < MAX_COMMAND_BYTES {
             let count = match tokio::time::timeout_at(frame_deadline, stream.read(&mut chunk)).await {
                 Ok(Ok(0)) => break,
                 Ok(Ok(count)) => count,
@@ -241,6 +272,7 @@ pub async fn serve_local_commands(
         let response = if complete {
             match serde_json::from_slice::<LocalCommandEnvelope>(&payload) {
                 Ok(envelope) if envelope.version == LOCAL_PROTOCOL_VERSION => {
+                    let mut processed = None;
                     let message = match envelope.command {
                         LocalCommand::SetDevicePower { ain, on } => crate::app::Message::SetDevicePower(ain, on),
                         LocalCommand::SetHueLightPower { id, on } => crate::app::Message::SetHueLightPower(id, on),
@@ -249,13 +281,35 @@ pub async fn serve_local_commands(
                         LocalCommand::CycleGroupLightScene { name } => crate::app::Message::CycleGroupLightScene(name),
                         LocalCommand::SetHueLightAttributes { ids, brightness, color } =>
                             crate::app::Message::SetHueLightAttributes(ids, brightness, color),
+                        LocalCommand::UpdateSettings { changes } => {
+                            let (reply, receiver) = CommandReply::new();
+                            processed = Some(receiver);
+                            crate::app::Message::UpdateSettingsFromPanel(changes, reply)
+                        }
+                        LocalCommand::SetBatteryLevel { percent } => {
+                            let (reply, receiver) = CommandReply::new();
+                            processed = Some(receiver);
+                            crate::app::Message::SetBatteryLevelFromPanel(percent, reply)
+                        }
                     };
-                    if output.send(message).await.is_ok() { "ok" } else { "master unavailable" }
+                    if output.send(message).await.is_err() {
+                        "master unavailable".to_owned()
+                    } else if let Some(receiver) = processed {
+                        // Answer before the client's own three-second deadline.
+                        match tokio::time::timeout(Duration::from_secs(2), receiver).await {
+                            Ok(Ok(Ok(()))) => "ok".to_owned(),
+                            Ok(Ok(Err(error))) => error.replace(['\n', '\r'], " ")
+                                .chars().take(MAX_RESPONSE_BYTES / 4).collect(),
+                            _ => "master did not respond".to_owned(),
+                        }
+                    } else {
+                        "ok".to_owned()
+                    }
                 }
-                Ok(_) => "unsupported protocol version",
-                Err(_) => "invalid command",
+                Ok(_) => "unsupported protocol version".to_owned(),
+                Err(_) => "invalid command".to_owned(),
             }
-        } else { "invalid command" };
+        } else { "invalid command".to_owned() };
         let _ = stream.write_all(response.as_bytes()).await;
         let _ = stream.write_all(&[10]).await;
     }
@@ -318,8 +372,16 @@ pub async fn fetch_snapshot(base_url: String) -> Result<Snapshot, String> {
             let mut bytes = Vec::new();
             file.take(4 * 1024 * 1024 + 1).read_to_end(&mut bytes)
                 .map_err(|error| error.to_string())?;
-            serde_json::from_slice(&bytes)
-                .map_err(|_| "Local monitoring master returned an invalid snapshot".to_owned())
+            let mut snapshot: Snapshot = serde_json::from_slice(&bytes)
+                .map_err(|_| "Local monitoring master returned an invalid snapshot".to_owned())?;
+            snapshot.settings = match crate::fritz::FritzSettings::load_saved() {
+                Ok(settings) => Some(Box::new(settings)),
+                Err(error) => {
+                    crate::diagnostics::warn(format!("Could not read shared settings: {error}"));
+                    None
+                }
+            };
+            Ok(snapshot)
         }).await.map_err(|error| error.to_string())?;
     }
     let url = format!("{}/snapshot", base_url.trim_end_matches('/'));

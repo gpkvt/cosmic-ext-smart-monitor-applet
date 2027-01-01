@@ -852,6 +852,12 @@ battery-discharging = Discharging
 local-power-state-unconfirmed = Power command accepted, but device state was not confirmed
 local-hue-motion-unconfirmed = Motion command accepted, but sensor state was not confirmed
 local-hue-attributes-unconfirmed = Light settings accepted, but device state was not confirmed
+current-charge-level-percent = Current charge level (%)
+battery-level-once-help = Applied once when you press Set. The simulation continues from this level.
+set-action = Set
+charge-level-set = Charge level set
+charge-level-not-set = Charge level was not set
+settings-were-not-saved = Settings were not saved
 local-hue-scene-unconfirmed = Scene change accepted, but the new scene was not confirmed
 
 monitoring-master-snapshot-is-stale = Monitoring master snapshot is stale

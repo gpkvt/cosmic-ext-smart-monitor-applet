@@ -28,7 +28,28 @@ pub(crate) struct BatteryStep {
     pub(crate) status: f64,
 }
 
+/// Lowest and highest charge level, in percent, that the limits permit.
+pub(crate) fn level_range(max_charge_percent: u8, max_discharge_percent: u8) -> (f64, f64) {
+    let limit = f64::from(max_charge_percent.min(100));
+    let reserve = 100.0 - f64::from(max_discharge_percent.min(100));
+    (reserve.min(limit), limit.max(reserve))
+}
+
 impl BatterySimulation {
+    /// Correct the level once. Simulation continues from here; throughput and
+    /// therefore estimated health are unaffected.
+    pub(crate) fn set_level(&mut self, percent: f64, capacity_kwh: f64) {
+        self.level_kwh = capacity_kwh.clamp(0.1, 100_000.0) * percent / 100.0;
+        // Energy from before the correction must not be added on top of it.
+        self.last_at = None;
+        self.last_net_w = None;
+        if !self.initialized {
+            self.initialized = true;
+            self.last_step.health_percent = 100.0;
+        }
+        self.last_step.level_percent = percent;
+    }
+
     pub(crate) fn pause(&mut self) {
         self.last_at = None;
         self.last_net_w = None;

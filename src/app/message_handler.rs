@@ -163,7 +163,7 @@ impl AppModel {
             self.settings.ains.push(crate::mqtt::DEVICE_ID_KEY.into());
         }
         self.mqtt_test = None;
-        crate::mqtt::configure(&self.settings);
+        if self.remote_client_url.is_none() { crate::mqtt::configure(&self.settings); }
         self.schedule_settings_save();
         if configured {
             self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
@@ -194,8 +194,8 @@ impl AppModel {
             || !self.settings.notifications_muted && self.settings.temperature_alerts.keys().any(|id| id.provider == crate::device::Provider::Blink))
     }
 
-    fn blink_refresh_task(&mut self, manual: bool) -> Task<cosmic::Action<Message>> {
-        if self.blink_loading || !self.settings.blink_enabled { return Task::none(); }
+    pub(super) fn blink_refresh_task(&mut self, manual: bool) -> Task<cosmic::Action<Message>> {
+        if self.remote_client_url.is_some() || self.blink_loading || !self.settings.blink_enabled { return Task::none(); }
         self.blink_loading = true;
         self.blink_next_refresh_at = None;
         let generation = self.blink_generation;
@@ -631,6 +631,7 @@ impl AppModel {
                     .settings_save_at
                     .is_some_and(|deadline| Instant::now() >= deadline)
                 {
+                    if self.uses_local_master() { return self.send_settings_update(); }
                     self.persist_settings();
                 }
                 if let Some(url) = self.remote_client_url.clone() {
@@ -1019,6 +1020,52 @@ impl AppModel {
                     crate::diagnostics::warn(format!("Could not publish local monitoring snapshot: {error}"));
                 }
             }
+            Message::UpdateSettingsFromPanel(changes, reply) => {
+                let (result, task) = match self.apply_settings_update(&changes) {
+                    Ok(task) => (Ok(()), task),
+                    Err(error) => {
+                        crate::diagnostics::warn(format!("Settings from another panel were rejected: {error}"));
+                        (Err(error), Task::none())
+                    }
+                };
+                reply.send(result);
+                return task;
+            }
+            Message::BatteryLevelDraftChanged(value) => {
+                self.battery_level_draft = value.chars().take(8).collect();
+                self.battery_level_result = None;
+            }
+            Message::SetBatteryLevel => {
+                let Some(percent) = self.entered_battery_level() else { return Task::none(); };
+                if self.uses_local_master() {
+                    return Task::perform(
+                        crate::remote::send_local_command(crate::remote::LocalCommand::SetBatteryLevel { percent }),
+                        |result| cosmic::Action::App(Message::BatteryLevelSet(result)),
+                    );
+                }
+                let result = self.set_battery_level(percent);
+                return self.handle_message(Message::BatteryLevelSet(result));
+            }
+            Message::SetBatteryLevelFromPanel(percent, reply) => {
+                reply.send(self.set_battery_level(percent));
+            }
+            Message::BatteryLevelSet(result) => {
+                if result.is_ok() { self.battery_level_draft.clear(); }
+                self.battery_level_result = Some(result);
+                if self.uses_local_master() { self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1)); }
+            }
+            Message::SettingsUpdateFinished(result) => {
+                self.settings_update_in_flight = false;
+                if let Err(error) = result {
+                    crate::diagnostics::warn(format!("Settings update failed: {error}"));
+                    // Show what is really saved instead of an unsaved edit.
+                    self.settings_baseline = None;
+                    self.settings_save_at = None;
+                    self.settings_status = Some(format!("{}: {error}",
+                        crate::i18n::tr(&self.settings.language, "Settings were not saved")));
+                }
+                self.remote_next_refresh_at = Some(Instant::now());
+            }
             Message::RemoteSnapshotLoaded(result) => {
                 self.remote_loading = false;
                 self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
@@ -1032,15 +1079,19 @@ impl AppModel {
                     Ok(snapshot) => {
                         let local_master = self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL);
                         let snapshot_stale = snapshot.is_stale(chrono::Utc::now().timestamp());
-                        self.settings.ains = snapshot.ains;
-                        self.settings.known_devices = snapshot.known_devices;
-                        self.settings.input_ains = snapshot.input_ains.iter()
-                            .map(|id| crate::device::DeviceId::parse(id))
-                            .collect();
-                        self.settings.weather_enabled = snapshot.weather_enabled;
-                        self.settings.blink_enabled = snapshot.blink_enabled;
-                        self.settings.weather_temperature_ain = snapshot.weather_temperature_ain;
-                        self.settings.outdoor_temperature_devices = snapshot.outdoor_temperature_devices;
+                        if let Some(settings) = snapshot.settings {
+                            self.reconcile_settings(*settings);
+                        } else if !local_master {
+                            self.settings.ains = snapshot.ains;
+                            self.settings.known_devices = snapshot.known_devices;
+                            self.settings.input_ains = snapshot.input_ains.iter()
+                                .map(|id| crate::device::DeviceId::parse(id))
+                                .collect();
+                            self.settings.weather_enabled = snapshot.weather_enabled;
+                            self.settings.blink_enabled = snapshot.blink_enabled;
+                            self.settings.weather_temperature_ain = snapshot.weather_temperature_ain;
+                            self.settings.outdoor_temperature_devices = snapshot.outdoor_temperature_devices;
+                        }
                         clear_confirmed_power_changes(
                             &mut self.pending_power_targets,
                             &snapshot.devices,
@@ -1591,6 +1642,7 @@ impl AppModel {
                 }
                 self.persist_settings();
                 if item == "internet-bandwidth" && visible
+                    && self.remote_client_url.is_none()
                     && self.refresh_started_at.is_none()
                     && self.next_refresh_at.is_none_or(|at| at <= Instant::now())
                 {
@@ -3117,13 +3169,7 @@ impl AppModel {
             }
             Message::PopupBlurChanged(value) => {
                 self.settings.popup_blur = value.clamp(0, 10);
-                let mut auto_blur = self.core.auto_blur();
-                if self.settings.popup_blur == 0 {
-                    auto_blur.remove(cosmic::core::Auto::Popup);
-                } else {
-                    auto_blur.insert(cosmic::core::Auto::Popup);
-                }
-                self.core.set_auto_blur(auto_blur);
+                super::set_popup_auto_blur(&mut self.core, self.settings.popup_blur);
                 self.schedule_settings_save();
                 #[cfg(wayland_platform)]
                 if let Some(id) = self.popup {
@@ -3184,7 +3230,9 @@ impl AppModel {
                     self.settings.daily_energy_retention_minutes = minutes;
                     self.energy_ledger.write().unwrap_or_else(|error| error.into_inner())
                         .prune_to_retention(chrono::Local::now().date_naive(), minutes, &self.settings.input_ains);
-                    self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()).queue_save();
+                    if !self.uses_local_master() {
+                        self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).queue_save();
+                    }
                     self.persist_settings();
                 }
             }
@@ -3615,7 +3663,7 @@ impl AppModel {
                     self.missing_device_ains.remove(&canonical);
                 }
                 if mqtt_device {
-                    crate::mqtt::configure(&self.settings);
+                    if self.remote_client_url.is_none() { crate::mqtt::configure(&self.settings); }
                     if selected {
                         self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
                     } else {

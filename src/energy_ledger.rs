@@ -528,6 +528,19 @@ impl EnergyLedger {
         ]
     }
 
+    /// Set the simulated charge level once, within the configured limits.
+    pub(crate) fn set_battery_level(&mut self, percent: f64, settings: &FritzSettings) -> Result<(), String> {
+        let capacity = settings.battery_capacity_kwh.trim().parse::<f64>().ok()
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .ok_or("Battery simulation is disabled")?;
+        let (low, high) = crate::battery::level_range(settings.battery_max_charge_percent, settings.battery_max_discharge_percent);
+        if !(low..=high).contains(&percent) {
+            return Err(format!("Charge level must be between {low}% and {high}%"));
+        }
+        self.battery.set_level(percent, capacity);
+        Ok(())
+    }
+
     pub(crate) fn battery_step(&self) -> Option<crate::battery::BatteryStep> {
         self.battery.initialized.then_some(self.battery.last_step)
     }

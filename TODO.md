@@ -26,15 +26,13 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - Keep external HTTP clients read-only.
 
 ### 2. Make settings changes authoritative on the master
-**Why:** Multiple applet processes currently load and can persist their own settings. Client-side writes can race with the master, while monitoring configuration and polling cadence must have one source of truth.
+Implemented in `src/app/settings_sync.rs`:
+- [x] Local clients send only changed keys (`LocalCommand::UpdateSettings`), debounced, in the canonical settings-file form. The open settings page stays local to each panel.
+- [x] The master validates changes with the settings-file parser, rejects unknown keys and newlines, saves before applying, and restarts only affected sources. It answers after processing, so clients report real failures and return to the saved settings.
+- [x] Clients read the owner-only settings file with each snapshot and keep edits still in transit. Credentials are never copied into snapshots; only changed credentials cross the mode-0600 socket.
+- [x] Clients never write shared settings, the energy ledger or the panel cache. Updates are serialized by the master; the last accepted change of a key wins.
 
-**Implementation:**
-- Send a versioned settings-update command from local clients to the master, using the existing `FritzSettings` serialization contract rather than attempting to serialize UI messages.
-- The master validates the received settings, applies them to its `AppModel`, persists them using the existing settings writer, and initiates only the source refresh/reconfiguration required by changed fields.
-- Include the authoritative settings (or a deliberately scoped public settings snapshot) in the local snapshot so all clients converge after acceptance.
-- Ensure clients never persist shared settings locally while connected to `local://master`; report rejected writes instead of displaying false success.
-- Preserve secrets only in the same-user private local IPC/snapshot files (0600); never expose them through the unauthenticated HTTP snapshot endpoint or diagnostics.
-- Define conflict behavior: master serializes updates and applies last accepted update; clients refresh after each acknowledged update.
+Remaining: discovery, pairing and connection tests are still only available in the master panel.
 
 ### 3. Add automatic master failover
 **Why:** Today a client stays a client forever if the elected master exits. Monitoring, notifications and exports then stop until the panel restarts.

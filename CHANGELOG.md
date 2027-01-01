@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add a one-time correction of the simulated battery's current charge level under Settings → Financial → Simulated battery, available from every panel.
+
+- Share settings between panels on multiple monitors: additional panels send only the settings changed there to the monitoring panel, which validates, saves and applies them. Changes made on different monitors no longer overwrite each other, and all panels adopt saved settings automatically.
+
+- Additional panels no longer write the energy history or contact devices, MQTT brokers or Blink themselves.
+
 - Fix build errors in the monitoring master status messages.
 
 - Fix a permanent "Connection error" on additional monitors and headless clients when any device reports no temperature, which made the whole shared snapshot unreadable.
