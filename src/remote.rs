@@ -70,6 +70,10 @@ pub const LOCAL_CLIENT_URL: &str = "local://master";
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum LocalCommand {
     SetDevicePower { ain: String, on: bool },
+    SetHueLightPower { id: String, on: bool },
+    SetHueMotionEnabled { id: String, enabled: bool },
+    SetGroupLightsPower { name: String, on: bool },
+    CycleGroupLightScene { name: String },
 }
 
 fn local_command_path() -> PathBuf {
@@ -145,10 +149,15 @@ pub async fn serve_local_commands(
         }
         let response = if complete {
             match serde_json::from_slice::<LocalCommand>(&payload) {
-                Ok(LocalCommand::SetDevicePower { ain, on }) => {
-                    if output.send(crate::app::Message::SetDevicePower(ain, on)).await.is_ok() {
-                        "ok"
-                    } else { "master unavailable" }
+                Ok(command) => {
+                    let message = match command {
+                        LocalCommand::SetDevicePower { ain, on } => crate::app::Message::SetDevicePower(ain, on),
+                        LocalCommand::SetHueLightPower { id, on } => crate::app::Message::SetHueLightPower(id, on),
+                        LocalCommand::SetHueMotionEnabled { id, enabled } => crate::app::Message::SetHueMotionEnabled(id, enabled),
+                        LocalCommand::SetGroupLightsPower { name, on } => crate::app::Message::SetGroupLightsPower(name, on),
+                        LocalCommand::CycleGroupLightScene { name } => crate::app::Message::CycleGroupLightScene(name),
+                    };
+                    if output.send(message).await.is_ok() { "ok" } else { "master unavailable" }
                 }
                 Err(_) => "invalid command",
             }
