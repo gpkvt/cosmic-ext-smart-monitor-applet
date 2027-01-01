@@ -819,7 +819,7 @@ impl AppModel {
                     self.pending_hue_motion_targets.remove(&id);
                     self.error = Some(crate::i18n::tr(
                         &self.settings.language,
-                        "Power command accepted, but device state was not confirmed",
+                        "Motion command accepted, but sensor state was not confirmed",
                     ).to_owned());
                 }
             }
