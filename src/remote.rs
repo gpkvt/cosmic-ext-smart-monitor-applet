@@ -74,7 +74,7 @@ pub enum LocalCommand {
     SetHueMotionEnabled { id: String, enabled: bool },
     SetGroupLightsPower { name: String, on: bool },
     CycleGroupLightScene { name: String },
-    SetHueLightAttributes { ids: Vec<String>, brightness: Option<f32>, color: Option<(f32, f32)> },
+    SetHueLightAttributes { ids: Vec<String>, brightness: Option<f32>, color: Option<(f64, f64)> },
 }
 
 fn local_command_path() -> PathBuf {
