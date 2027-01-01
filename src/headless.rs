@@ -171,6 +171,7 @@ fn publish(state: &Shared, settings: &FritzSettings, address: &str) {
         input_ains: settings.input_ains.iter().map(|id| id.as_str().to_owned()).collect(),
         hue_lights: state.hue_lights.clone(),
         hue_sensors: state.hue_sensors.clone(),
+        hue_room_scene_revision: Default::default(),
         blink_cameras: state.blink_cameras.clone(),
         blink_up: state.blink_up,
         netatmo_sensors: state.netatmo_sensors.clone(),
