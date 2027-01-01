@@ -853,3 +853,11 @@ local-power-state-unconfirmed = Power command accepted, but device state was not
 local-hue-motion-unconfirmed = Motion command accepted, but sensor state was not confirmed
 local-hue-attributes-unconfirmed = Light settings accepted, but device state was not confirmed
 local-hue-scene-unconfirmed = Scene change accepted, but the new scene was not confirmed
+
+monitoring-master-snapshot-is-stale = Monitoring master snapshot is stale
+monitoring-master-reports-a-device-integration-error = Monitoring master reports a device integration error
+monitoring-master-reports-a-hue-integration-error = Monitoring master reports a Hue integration error
+monitoring-master-reports-a-netatmo-integration-error = Monitoring master reports a Netatmo integration error
+monitoring-master-reports-a-weather-integration-error = Monitoring master reports a weather integration error
+
+monitoring-master = Monitoring master
