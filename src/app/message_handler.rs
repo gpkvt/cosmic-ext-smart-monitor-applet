@@ -293,16 +293,24 @@ impl AppModel {
                 _ => None,
             };
             if let Some(command) = command {
-                if let Some((ids, on)) = power_target.filter(|(ids, _)| !ids.is_empty()) {
-                    if ids.iter().any(|id| self.pending_hue_power_targets.contains_key(id)) {
-                        return Task::none();
+                if let Some((mut ids, on)) = power_target {
+                    // Only wait for a state transition. If the current snapshot
+                    // already shows the requested state, an older snapshot cannot
+                    // be mistaken for confirmation of this command.
+                    ids.retain(|id| self.hue_lights.iter().any(|light| {
+                        light.id == *id && light.on != Some(on)
+                    }));
+                    if !ids.is_empty() {
+                        if ids.iter().any(|id| self.pending_hue_power_targets.contains_key(id)) {
+                            return Task::none();
+                        }
+                        for id in &ids {
+                            self.pending_hue_power_targets.insert(id.clone(), on);
+                        }
+                        return Task::perform(crate::remote::send_local_command(command), move |result| {
+                            cosmic::Action::App(Message::LocalHueCommandFinished(ids, on, result))
+                        });
                     }
-                    for id in &ids {
-                        self.pending_hue_power_targets.insert(id.clone(), on);
-                    }
-                    return Task::perform(crate::remote::send_local_command(command), move |result| {
-                        cosmic::Action::App(Message::LocalHueCommandFinished(ids, on, result))
-                    });
                 }
                 return Task::perform(crate::remote::send_local_command(command), |result| {
                     if let Err(error) = &result {
