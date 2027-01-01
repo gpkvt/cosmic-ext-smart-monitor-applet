@@ -608,8 +608,7 @@ pub(super) fn energy_flow_overview(
                 .width(Length::Fill)
                 .align_y(Alignment::Center)
                 .push(battery_node())
-                .push(flow_connector(animation_frame, true, false, BATTERY_FLOW))
-                .push(node(widget::icon::from_name("go-home-symbolic"), "Home", None)));
+                .push(flow_connector(animation_frame, true, false, BATTERY_FLOW)));
         } else {
             content = content.push(widget::Row::new()
                 .width(Length::Fill)
