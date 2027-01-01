@@ -16,6 +16,7 @@ mod kasa;
 mod i18n;
 mod netatmo;
 mod monitoring;
+mod master;
 mod notifications;
 mod mqtt;
 mod prometheus;
@@ -129,6 +130,9 @@ fn main() -> cosmic::iced::Result {
     } else {
         None
     };
+    // The lock is held until the applet exits. Secondary panel instances
+    // remain clients and must not emit monitoring notifications.
+    let _master = master::Guard::acquire();
     let result = cosmic::applet::run::<app::AppModel>(());
     if result.is_err() {
         diagnostics::error("COSMIC applet runtime exited with an error");
