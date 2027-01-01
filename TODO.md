@@ -54,7 +54,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - Give local commands request IDs and explicit accepted/rejected responses; correlate completion with the originating client where practical.
 - Publish immediately after state-changing operations and expose freshness/worker status in snapshots.
 - Keep the 10-second periodic refresh as a fallback, not the primary command feedback path.
-- [x] Bound command frame size and per-read wait; reject malformed frames and unknown protocol versions. Remaining: bound concurrent connections, use an overall frame deadline, and return correlated provider-completion results.
+- [x] Bound command frame size and the overall frame deadline; reject malformed frames and unknown protocol versions. The listener processes one accepted connection at a time (concurrency is therefore capped at one). Remaining: return correlated provider-completion results.
 - Ensure runtime socket and snapshot paths are owned by the current UID, mode 0600, and do not follow symlinks.
 
 ### 5. Runtime verification on multi-monitor COSMIC
