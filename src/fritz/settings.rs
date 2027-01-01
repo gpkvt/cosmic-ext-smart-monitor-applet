@@ -661,6 +661,32 @@ fn parse_device_parents(value: &str) -> std::collections::BTreeMap<String, Strin
     parents
 }
 
+/// Settings in their canonical textual form, keyed by configuration key.
+pub(crate) type SettingsEntries = std::collections::BTreeMap<String, String>;
+
+/// The settings page being viewed belongs to one panel, not to all of them.
+pub(crate) const PANEL_LOCAL_KEY: &str = "SETTINGS_SECTION";
+
+/// Shared settings in `current` that differ from `previous`.
+pub(crate) fn changed_entries(previous: &SettingsEntries, current: &SettingsEntries) -> SettingsEntries {
+    current.iter()
+        .filter(|(key, value)| key.as_str() != PANEL_LOCAL_KEY && previous.get(*key) != Some(*value))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+fn parse_entries(contents: &str) -> SettingsEntries {
+    contents.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (
+            key.trim().to_owned(),
+            value.trim().trim_matches('"').trim_matches('\'').to_owned(),
+        ))
+        .collect()
+}
+
 impl FritzSettings {
     pub(crate) fn graph_order(&self, group: Option<&str>) -> &[GraphItem] {
         match group {
@@ -742,28 +768,38 @@ impl FritzSettings {
     }
 
     pub fn load() -> Result<Self, String> {
-        let path = config_path()?;
         // Preferences and the device inventory are loaded independently. If the
         // preferences file is missing or damaged, saved devices must still load.
-        let contents = fs::read_to_string(&path).unwrap_or_default();
-        let mut values = HashMap::new();
-        for line in contents.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
+        let contents = fs::read_to_string(config_path()?).unwrap_or_default();
+        Ok(Self::from_entries(&parse_entries(&contents)))
+    }
+
+    /// Settings as last saved by the monitoring master. Unlike `load`, an
+    /// unreadable file is an error instead of silently becoming the defaults.
+    pub(crate) fn load_saved() -> Result<Self, String> {
+        let contents = fs::read_to_string(config_path()?).map_err(|error| error.to_string())?;
+        Ok(Self::from_entries(&parse_entries(&contents)))
+    }
+
+    /// Canonical key/value form, identical to what a saved file reads back as.
+    pub(crate) fn entries(&self) -> Result<SettingsEntries, String> {
+        self.serialize().map(|contents| parse_entries(&contents))
+    }
+
+    /// Apply individual changed settings. Values pass through the same parser
+    /// and limits as the settings file; unknown keys are rejected.
+    pub(crate) fn with_changes(&self, changes: &SettingsEntries) -> Result<Self, String> {
+        let mut entries = self.entries()?;
+        for (key, value) in changes {
+            if value.contains(['\n', '\r']) {
+                return Err("Configuration values must not contain newlines".into());
             }
-            let Some((key, value)) = line.split_once('=') else {
-                continue;
-            };
-            values.insert(
-                key.trim().to_string(),
-                value
-                    .trim()
-                    .trim_matches('"')
-                    .trim_matches('\'')
-                    .to_string(),
-            );
+            *entries.get_mut(key).ok_or("Unknown setting")? = value.clone();
         }
+        Ok(Self::from_entries(&entries))
+    }
+
+    fn from_entries(values: &SettingsEntries) -> Self {
         let get = |key: &str| values.get(key).cloned().unwrap_or_default();
         let mut settings = Self {
             language: crate::i18n::language_setting(&get("LANGUAGE")).to_owned(),
@@ -1041,10 +1077,10 @@ impl FritzSettings {
         } else {
             settings.ains.retain(|ain| !crate::device::is_mqtt(ain));
         }
-        Ok(settings)
+        settings
     }
 
-    pub fn save(&self) -> Result<(), String> {
+    fn serialize(&self) -> Result<String, String> {
         for value in [
             &self.url,
             &self.username,
@@ -1090,10 +1126,6 @@ impl FritzSettings {
                 return Err("Configuration values must not contain newlines".into());
             }
         }
-        let path = config_path()?;
-        let parent = path.parent().ok_or("Invalid configuration path")?;
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        let temporary = parent.join(format!(".cosmic_smartenergy_monitor.cfg.{}.tmp", std::process::id()));
         let known_devices = serde_json::to_string(&self.known_devices)
             .map_err(|error| format!("Cannot serialize saved device inventory: {error}"))?;
         let selected_ains = self.ains.join(",");
@@ -1321,6 +1353,15 @@ impl FritzSettings {
             self.hidden_netatmo_devices.join(","),
             serialize_netatmo_co2_alerts(&self.netatmo_co2_alerts),
         ));
+        Ok(contents)
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        let contents = self.serialize()?;
+        let path = config_path()?;
+        let parent = path.parent().ok_or("Invalid configuration path")?;
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        let temporary = parent.join(format!(".cosmic_smartenergy_monitor.cfg.{}.tmp", std::process::id()));
         // Settings handlers may persist immediately and again after a debounce.
         // Compare the complete canonical representation before doing any writes.
         if fs::read(&path).is_ok_and(|existing| existing == contents.as_bytes()) {
