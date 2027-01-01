@@ -734,4 +734,5 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Add row", "add-row"),
     ("Remove row", "remove-row"),
     ("Remove item", "remove-item"),
+    ("Power command accepted, but device state was not confirmed", "local-power-state-unconfirmed"),
 ];
