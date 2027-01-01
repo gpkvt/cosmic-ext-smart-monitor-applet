@@ -57,6 +57,9 @@ pub struct Snapshot {
     pub hue_error: bool,
     pub netatmo_error: bool,
     pub weather_error: bool,
+    /// Authoritative energy, battery and graph history from the monitoring master.
+    #[serde(default)]
+    pub(crate) energy_ledger: Option<crate::energy_ledger::EnergyLedger>,
 }
 
 pub const LOCAL_CLIENT_URL: &str = "local://master";
