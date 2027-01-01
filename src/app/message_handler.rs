@@ -943,7 +943,8 @@ impl AppModel {
                     let another_command_pending = !self.pending_power_targets.is_empty()
                         || !self.pending_hue_power_targets.is_empty()
                         || !self.pending_hue_motion_targets.is_empty()
-                        || !self.pending_hue_attribute_targets.is_empty();
+                        || !self.pending_hue_attribute_targets.is_empty()
+                        || !self.pending_hue_scene_revisions.is_empty();
                     self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
                         if another_command_pending { 1 } else { 10 },
                     ));
