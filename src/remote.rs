@@ -65,7 +65,14 @@ pub struct Snapshot {
 }
 
 pub const LOCAL_CLIENT_URL: &str = "local://master";
+const LOCAL_PROTOCOL_VERSION: u16 = 1;
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalCommandEnvelope {
+    version: u16,
+    command: LocalCommand,
+}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum LocalCommand {
@@ -92,7 +99,8 @@ pub async fn send_local_command(command: LocalCommand) -> Result<(), String> {
     tokio::time::timeout(Duration::from_secs(3), async {
         let mut stream = tokio::net::UnixStream::connect(local_command_path())
             .await.map_err(|error| format!("Cannot reach local monitoring master: {error}"))?;
-        let mut payload = serde_json::to_vec(&command).map_err(|error| error.to_string())?;
+        let envelope = LocalCommandEnvelope { version: LOCAL_PROTOCOL_VERSION, command };
+        let mut payload = serde_json::to_vec(&envelope).map_err(|error| error.to_string())?;
         payload.push(10);
         stream.write_all(&payload).await.map_err(|error| error.to_string())?;
         let mut response = Vec::new();
@@ -136,10 +144,10 @@ pub async fn serve_local_commands(
         let mut chunk = [0_u8; 512];
         let mut complete = false;
         while payload.len() < 4096 {
-            let count = match stream.read(&mut chunk).await {
-                Ok(0) => break,
-                Ok(count) => count,
-                Err(_) => break,
+            let count = match tokio::time::timeout(Duration::from_secs(3), stream.read(&mut chunk)).await {
+                Ok(Ok(0)) => break,
+                Ok(Ok(count)) => count,
+                _ => break,
             };
             if let Some(end) = chunk[..count].iter().position(|byte| *byte == 10) {
                 payload.extend_from_slice(&chunk[..end]);
@@ -149,9 +157,9 @@ pub async fn serve_local_commands(
             payload.extend_from_slice(&chunk[..count]);
         }
         let response = if complete {
-            match serde_json::from_slice::<LocalCommand>(&payload) {
-                Ok(command) => {
-                    let message = match command {
+            match serde_json::from_slice::<LocalCommandEnvelope>(&payload) {
+                Ok(envelope) if envelope.version == LOCAL_PROTOCOL_VERSION => {
+                    let message = match envelope.command {
                         LocalCommand::SetDevicePower { ain, on } => crate::app::Message::SetDevicePower(ain, on),
                         LocalCommand::SetHueLightPower { id, on } => crate::app::Message::SetHueLightPower(id, on),
                         LocalCommand::SetHueMotionEnabled { id, enabled } => crate::app::Message::SetHueMotionEnabled(id, enabled),
@@ -162,6 +170,7 @@ pub async fn serve_local_commands(
                     };
                     if output.send(message).await.is_ok() { "ok" } else { "master unavailable" }
                 }
+                Ok(_) => "unsupported protocol version",
                 Err(_) => "invalid command",
             }
         } else { "invalid command" };
