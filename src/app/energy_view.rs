@@ -599,7 +599,7 @@ pub(super) fn energy_flow_overview(
                 .spacing(spacing.space_xs)
                 .width(Length::Fill)
                 .align_y(Alignment::Center)
-                .push(node(widget::icon::from_name("weather-clear-symbolic"), "Solar", None))
+                .push(node(widget::icon::from_name("weather-clear-symbolic"), "Solar", flow.as_ref().map(|f| f.solar_generation_w)))
                 .push(flow_connector(animation_frame, true, false, BATTERY_FLOW))
                 .push(battery_node()));
         } else if discharging {
@@ -608,7 +608,8 @@ pub(super) fn energy_flow_overview(
                 .width(Length::Fill)
                 .align_y(Alignment::Center)
                 .push(battery_node())
-                .push(flow_connector(animation_frame, true, false, BATTERY_FLOW)));
+                .push(flow_connector(animation_frame, true, false, BATTERY_FLOW))
+                .push(node(widget::icon::from_name("go-home-symbolic"), "Home", flow.as_ref().map(|f| f.consumption_w))));
         } else {
             content = content.push(widget::Row::new()
                 .width(Length::Fill)
