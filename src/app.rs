@@ -292,6 +292,7 @@ pub enum Message {
     CycleGroupLightScene(String),
     HueSceneCycleFinished(String, Vec<String>, Result<String, String>, Result<HueSnapshot, String>),
     HueGroupSwitchFinished(Vec<String>, Option<String>, Result<HueSnapshot, String>),
+    SetHueLightAttributes(Vec<String>, Option<f32>, Option<(f32, f32)>),
     SetHueMotionEnabled(String, bool),
     HueSwitchFinished(String, Result<(), String>),
     BlinkEnabledChanged(bool),
