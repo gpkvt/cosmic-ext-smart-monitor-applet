@@ -246,10 +246,10 @@ impl AppModel {
             });
         }
         if self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL) {
-            if matches!(message, Message::ApplyLightBrightness | Message::ApplyLightColor) {
+            if matches!(&message, Message::ApplyLightBrightness | Message::ApplyLightColor) {
                 let Some((target, brightness)) = &self.hue_controls else { return Task::none(); };
-                let (brightness, color) = match message {
-                    Message::ApplyLightBrightness => (Some(brightness.clamp(0.0, 100.0)), None),
+                let (brightness, color) = match &message {
+                    Message::ApplyLightBrightness => (Some((*brightness).clamp(0.0, 100.0)), None),
                     Message::ApplyLightColor => (None, Some(crate::hue::hs_to_xy(
                         self.hue_color_hue.clamp(0.0, 360.0),
                         self.hue_color_saturation.clamp(0.0, 100.0),
