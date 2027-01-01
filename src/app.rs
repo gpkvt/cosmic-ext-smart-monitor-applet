@@ -1365,6 +1365,15 @@ impl cosmic::Application for AppModel {
         let fresh_weather = matches!(&message, Message::WeatherUpdated(result) if result.is_ok());
         let task = self.handle_message(message);
         if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
+        let snapshot_task = if crate::master::is_master() && source_update {
+            let snapshot = self.remote_snapshot();
+            Some(Task::perform(async move {
+                tokio::task::spawn_blocking(move || crate::remote::publish_local_snapshot(&snapshot))
+                    .await.unwrap_or_else(|error| Err(error.to_string()))
+            }, |result| cosmic::Action::App(Message::LocalSnapshotPublished(result))))
+        } else {
+            None
+        };
         if fresh_power && !self.readings.is_empty() && self.error.is_none() {
             self.observe_device_graph_values(crate::device_graph::CURRENT_POWER_KEY,
                 crate::device_graph::power_values(self.live.power));
@@ -1403,11 +1412,11 @@ impl cosmic::Application for AppModel {
                 let _ = tokio::task::spawn_blocking(move || snapshot.save()).await;
             }, |_| cosmic::Action::App(Message::PanelCacheSaved)))
         } else { None };
-        match (retention_task, cache_task) {
-            (None, None) => task,
-            (Some(other), None) | (None, Some(other)) => Task::batch([other, task]),
-            (Some(retention), Some(cache)) => Task::batch([retention, cache, task]),
-        }
+        let mut tasks = vec![task];
+        if let Some(retention) = retention_task { tasks.push(retention); }
+        if let Some(cache) = cache_task { tasks.push(cache); }
+        if let Some(snapshot) = snapshot_task { tasks.push(snapshot); }
+        Task::batch(tasks)
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
