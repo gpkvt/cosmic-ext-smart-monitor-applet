@@ -261,19 +261,23 @@ impl AppModel {
                     .map(|light| light.id.clone()).collect();
                 if ids.is_empty() { return Task::none(); }
                 let expected_brightness = brightness.map(|value| f64::from(value.clamp(1.0, 100.0)));
-                let pending_ids: Vec<_> = ids.iter().filter(|id| {
-                    self.hue_lights.iter().find(|light| light.id.as_str() == id.as_str()).is_some_and(|light| {
-                        match (expected_brightness, color) {
-                            (Some(expected), _) => light.brightness
-                                .is_none_or(|actual| (actual - expected).abs() > 0.5),
-                            (None, Some((x, y))) => light.color_xy
-                                .is_none_or(|(actual_x, actual_y)| {
-                                    (actual_x - x).abs() > 0.002 || (actual_y - y).abs() > 0.002
-                                }),
-                            (None, None) => false,
-                        }
+                let pending_ids: Vec<_> = ids.iter()
+                    .filter(|id| {
+                        self.hue_lights.iter()
+                            .find(|light| light.id.as_str() == id.as_str())
+                            .is_some_and(|light| match (expected_brightness, color) {
+                                (Some(expected), _) => light.brightness
+                                    .is_none_or(|actual| (actual - expected).abs() > 0.5),
+                                (None, Some((x, y))) => light.color_xy
+                                    .is_none_or(|(actual_x, actual_y)| {
+                                        (actual_x - x).abs() > 0.002
+                                            || (actual_y - y).abs() > 0.002
+                                    }),
+                                (None, None) => false,
+                            })
                     })
-                }).cloned().collect();
+                    .cloned()
+                    .collect();
                 if pending_ids.iter().any(|id| self.pending_hue_attribute_targets.contains_key(id)) {
                     return Task::none();
                 }
@@ -889,6 +893,13 @@ impl AppModel {
                     }
                 }
                 if unconfirmed {
+                    let another_command_pending = !self.pending_power_targets.is_empty()
+                        || !self.pending_hue_power_targets.is_empty()
+                        || !self.pending_hue_motion_targets.is_empty()
+                        || !self.pending_hue_attribute_targets.is_empty();
+                    self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
+                        if another_command_pending { 1 } else { 10 },
+                    ));
                     self.error = Some(crate::i18n::tr(
                         &self.settings.language,
                         "Light settings accepted, but device state was not confirmed",
