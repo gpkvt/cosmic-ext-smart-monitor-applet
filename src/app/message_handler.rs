@@ -262,7 +262,7 @@ impl AppModel {
                 if ids.is_empty() { return Task::none(); }
                 let expected_brightness = brightness.map(|value| f64::from(value.clamp(1.0, 100.0)));
                 let pending_ids: Vec<_> = ids.iter().filter(|id| {
-                    self.hue_lights.iter().find(|light| light.id == ***id).is_some_and(|light| {
+                    self.hue_lights.iter().find(|light| light.id.as_str() == id.as_str()).is_some_and(|light| {
                         match (expected_brightness, color) {
                             (Some(expected), _) => light.brightness
                                 .is_none_or(|actual| (actual - expected).abs() > 0.5),
