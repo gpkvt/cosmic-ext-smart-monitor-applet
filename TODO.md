@@ -60,6 +60,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - [x] FRITZ and Hue light/group power controls on local clients remain pending until a master snapshot confirms the requested state; an 8-second confirmation deadline reports an unconfirmed operation instead of treating socket queue acceptance as success. Already-satisfied Hue targets are excluded so an old snapshot cannot falsely confirm a new transition.
 - [x] Hue motion-enable controls on local clients remain pending until the master snapshot reports the requested `motion_enabled` state for the matching motion service ID; an 8-second deadline reports unconfirmed state. Brightness and color controls wait for matching master snapshot values (brightness tolerance 0.5%, color xy tolerance 0.002) with an eight-second timeout.
 - [x] Hue scene cycling waits for a per-room revision published by the master only after a successful Bridge recall. The revision is timestamp-backed across master restarts and confirms rooms with one scene or cycles that return to the same scene ID; an eight-second timeout reports an unconfirmed operation.
+- [x] When local FRITZ/Tasmota power, Hue power or Hue motion confirmation times out, restore the normal ten-second snapshot cadence (or retain one-second polling while another command is pending) instead of leaving the panel in pending-command polling mode.
 - Keep runtime snapshot publication paths owned by the current UID and mode 0600.
 
 ### 5. Runtime verification on multi-monitor COSMIC
