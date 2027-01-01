@@ -245,6 +245,25 @@ impl AppModel {
                 cosmic::Action::App(Message::LocalCommandFinished(ain, on, result))
             });
         }
+        if self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL) {
+            let command = match &message {
+                Message::SetHueLightPower(id, on) => Some(crate::remote::LocalCommand::SetHueLightPower { id: id.clone(), on: *on }),
+                Message::SetHueMotionEnabled(id, enabled) => Some(crate::remote::LocalCommand::SetHueMotionEnabled { id: id.clone(), enabled: *enabled }),
+                Message::SetGroupLightsPower(name, on) => Some(crate::remote::LocalCommand::SetGroupLightsPower { name: name.clone(), on: *on }),
+                Message::CycleGroupLightScene(name) => Some(crate::remote::LocalCommand::CycleGroupLightScene { name: name.clone() }),
+                Message::LightOff(super::LightTarget::Light(id)) => Some(crate::remote::LocalCommand::SetHueLightPower { id: id.clone(), on: false }),
+                Message::LightOff(super::LightTarget::Room(name)) => Some(crate::remote::LocalCommand::SetGroupLightsPower { name: name.clone(), on: false }),
+                _ => None,
+            };
+            if let Some(command) = command {
+                return Task::perform(crate::remote::send_local_command(command), |result| {
+                    if let Err(error) = result {
+                        crate::diagnostics::warn(format!("Could not forward local device action to master: {error}"));
+                    }
+                    cosmic::Action::App(Message::LocalCommandFinished(String::new(), false, result))
+                });
+            }
+        }
         if self.remote_client_url.is_some() && matches!(&message,
             Message::SetDevicePower(..) | Message::SetHueLightPower(..) | Message::LightOff(..)
             | Message::ApplyLightBrightness | Message::ApplyLightColor | Message::SetGroupLightsPower(..)
