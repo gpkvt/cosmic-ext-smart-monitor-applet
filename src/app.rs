@@ -218,6 +218,7 @@ pub enum Message {
     Updated(Box<Result<FritzFetchResult, String>>),
     SetDevicePower(String, bool),
     PowerCommandFinished(String, bool, Result<(), String>),
+    LocalCommandFinished(String, bool, Result<(), String>),
     ToggleSettings,
     SetupNext,
     SetupBack,
@@ -1140,6 +1141,14 @@ impl cosmic::Application for AppModel {
             tasks.push(Task::perform(async {
                 tokio::task::spawn_blocking(panel_cache::Snapshot::load).await.ok().flatten().map(Box::new)
             }, |snapshot| cosmic::Action::App(Message::StartupPanelCacheLoaded(snapshot))));
+        }
+        if crate::master::is_master() {
+            tasks.push(Task::run(
+                cosmic::iced::stream::channel(8, |mut output: futures::channel::mpsc::Sender<Message>| async move {
+                    crate::remote::serve_local_commands(&mut output).await;
+                }),
+                cosmic::Action::App,
+            ));
         }
         let hue_configured = crate::monitoring::hue_configured(&settings);
         crate::diagnostics::info(format!(
