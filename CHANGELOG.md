@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+- Use one shared implementation for all reorder arrows and graph previews: same size, vertically centered, consistently clear of the scrollbar, and disabled when an entry cannot move further. Add regression tests that reject separate implementations.
+
+- Fix build errors in the local master socket checks.
+
 - Fix CO₂ notification build errors by importing the hysteresis state function and comparing ppm values using matching numeric types.
 
 - Reduce repeated CO₂ ventilation alerts with 20% hysteresis (at least 100 ppm), re-arming only after readings return clearly below the configured limit.
 
-- Restore the original graph-preview section layout: body-style headings, top-aligned reorder controls and no extra expanded-preview container padding.
+- Restore the original graph-preview section layout: body-style headings.
 
 - Fix popup reopening after compositor dismissal by treating panel presses as open requests and replacing stale popup IDs.
 

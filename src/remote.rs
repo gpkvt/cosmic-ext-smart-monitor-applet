@@ -4,7 +4,7 @@ use crate::hue::{HueLight, HueSensor};
 use crate::netatmo::NetatmoSensor;
 use crate::weather::WeatherData;
 use std::sync::{OnceLock, atomic::{AtomicU64, Ordering}};
-use std::{fs, io::Write, os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt}, path::PathBuf};
+use std::{fs, io::Write, os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt}, path::PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use futures::SinkExt;
@@ -282,7 +282,7 @@ pub async fn fetch_snapshot(base_url: String) -> Result<Snapshot, String> {
     if base_url == LOCAL_CLIENT_URL {
         return tokio::task::spawn_blocking(|| {
             use std::io::Read;
-            let mut file = fs::OpenOptions::new()
+            let file = fs::OpenOptions::new()
                 .read(true)
                 .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
                 .open(local_snapshot_path())

@@ -1,5 +1,5 @@
 use super::{AppModel, Message, APPLET_UPDATE_COUNT, solar_input_ains, popup_available_height, fetch_latest_release_version};
-use super::device_list::{device_order_position, toggle_collapsible_state, hue_device_id};
+use super::device_list::{toggle_collapsible_state, hue_device_id};
 use super::panel_layout::{move_panel_order, set_panel_item_visibility};
 use super::lifecycle::{netatmo_co2_alert_state, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, update_missing_device_state, expire_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, notify_recovered_devices, refresh_interval_with_inactive_devices, OFFLINE_GRACE_PERIOD};
 use super::debug_report::{record_diagnostic_event, build_debug_report};
@@ -1712,30 +1712,7 @@ impl AppModel {
             }
             Message::MoveDevice(ain, move_up) => {
                 // One saved ordering for FRITZ!Box, Tasmota and Hue.
-                let mut order: Vec<String> = self
-                    .settings.known_devices
-                    .iter()
-                    .map(|device| device.ain.clone())
-                    .chain(
-                        self.hue_lights
-                            .iter()
-                            .map(|light| hue_device_id("light", &light.id)),
-                    )
-                    .chain(
-                        self.hue_sensors
-                            .iter()
-                            .map(|sensor| hue_device_id("sensor", &sensor.id)),
-                    )
-                    .chain(
-                        self.netatmo_sensors
-                            .iter()
-                            .map(|sensor| format!("NETATMO:{}", sensor.id)),
-                    )
-                    .chain(self.blink_cameras.iter().map(|camera| camera.id.clone()))
-                    .collect();
-                order.sort_by_key(|device_ain| {
-                    device_order_position(&self.settings.device_order, device_ain)
-                });
+                let mut order = self.ordered_device_ids();
                 let normalized = crate::fritz::canonical_device_key(&ain);
                 let Some(index) = order.iter().position(|device_ain| {
                     crate::fritz::canonical_device_key(device_ain) == normalized

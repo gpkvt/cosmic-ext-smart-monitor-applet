@@ -1,5 +1,5 @@
 use super::super::{AppModel, Message, SliderTarget, format_countdown, format_duration_minutes, dashboard_item_label, is_newer_version, is_current_or_newer_version};
-use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_header, settings_section_header, settings_connection_heading, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
+use super::super::widgets::{keyboard_slider, anchored_settings_slider, LOCAL_REFRESH_ANCHORS, CLOUD_REFRESH_ANCHORS, RETENTION_ANCHORS, quick_slider_anchor_labels, surface_card, temperature_alert_controls, hue_settings_card, device_settings_header, disclosure_glyph, reorder_position, reorderable_row, settings_section_header, settings_connection_heading, icon_action_button, error_notice, diagnostic_section_heading, diagnostic_status_row, diagnostic_info_row, action_button};
 use super::super::environment::{format_temperature, panel_sensor_is_selected, panel_sensor_value};
 use super::super::device_list::{device_order_position, hue_device_id, hue_device_is_visible, SettingsDeviceEntry};
 use super::super::panel_layout::{panel_order_group_leader, panel_order_move_available, panel_item_label, panel_item_is_enabled};
@@ -455,31 +455,16 @@ impl AppModel {
                 let visible = panel_item_is_enabled(&self.settings, id);
                 let show_order_controls = !self.settings.panel_multiline
                     || panel_order_group_leader(&visible_panel_order_ids, id, true);
-                let mut controls = widget::Row::new()
-                    .spacing(spacing.space_xs)
-                    .width(cosmic::iced::Length::Shrink)
-                    .align_y(cosmic::iced::Alignment::Center);
-                for (up, icon, label) in [
-                    (true, "go-up-symbolic", "Move up"),
-                    (false, "go-down-symbolic", "Move down"),
-                ] {
-                    if show_order_controls && panel_order_move_available(
-                        &self.settings.panel_order,
-                        id,
-                        up,
-                        self.settings.panel_multiline,
-                    ) {
-                        controls = controls.push(icon_action_button(
-                            icon,
-                            tr(label),
-                            Message::MovePanelItem(id, up),
-                        ));
-                    } else {
-                        // Reserve the same space so reorder controls and switches
-                        // never move horizontally when items change position.
-                        controls = controls.push(widget::Space::new().width(36));
-                    }
-                }
+                // Unavailable directions stay visible but disabled, so the
+                // switches never move when items change position.
+                let can_move = |up| show_order_controls && panel_order_move_available(
+                    &self.settings.panel_order, id, up, self.settings.panel_multiline,
+                );
+                let mut controls = reorderable_row(
+                    widget::Row::new().width(cosmic::iced::Length::Shrink),
+                    &self.settings.language, (can_move(true), can_move(false)),
+                    |up| Message::MovePanelItem(id, up),
+                );
                 controls = controls.push(
                     widget::toggler(visible)
                         .width(cosmic::iced::Length::Shrink)
@@ -1025,24 +1010,20 @@ impl AppModel {
             for (row_index, items) in self.settings.dashboard_rows.iter().enumerate() {
                 let mut row_controls = widget::Row::new()
                     .width(cosmic::iced::Length::Shrink)
-                    .spacing(spacing.space_xs)
-                    .align_y(cosmic::iced::Alignment::Center)
                     .push(widget::text::body(format!("{} {}", tr("Row"), row_index + 1)));
-                row_controls = row_controls
-                    .push(icon_action_button("go-up-symbolic", tr("Move up"), Message::MoveDashboardRow(row_index, true)))
-                    .push(icon_action_button("go-down-symbolic", tr("Move down"), Message::MoveDashboardRow(row_index, false)))
+                row_controls = reorderable_row(row_controls, &self.settings.language,
+                    reorder_position(row_index, self.settings.dashboard_rows.len()),
+                    |up| Message::MoveDashboardRow(row_index, up))
                     .push(icon_action_button("list-remove-symbolic", tr("Remove row"), Message::RemoveDashboardRow(row_index)));
                 section = section.add(widget::settings::item::builder(format!("{} {}", tr("Row"), row_index + 1)).control(row_controls));
 
-                for id in items {
+                for (item_index, id) in items.iter().enumerate() {
                     let Some(id) = crate::fritz::DASHBOARD_ITEM_IDS.iter().copied().find(|candidate| *candidate == id.as_str()) else { continue };
                     let label = crate::i18n::tr(&self.settings.language, dashboard_item_label(id, has_input_device));
-                    let controls = widget::Row::new()
-                        .width(cosmic::iced::Length::Shrink)
-                        .spacing(spacing.space_xs)
-                        .align_y(cosmic::iced::Alignment::Center)
-                        .push(icon_action_button("go-up-symbolic", tr("Move up"), Message::MoveDashboardItem(row_index, id, true)))
-                        .push(icon_action_button("go-down-symbolic", tr("Move down"), Message::MoveDashboardItem(row_index, id, false)))
+                    let controls = reorderable_row(
+                        widget::Row::new().width(cosmic::iced::Length::Shrink), &self.settings.language,
+                        reorder_position(item_index, items.len()),
+                        |up| Message::MoveDashboardItem(row_index, id, up))
                         .push(icon_action_button("list-remove-symbolic", tr("Remove item"), Message::RemoveDashboardItem(row_index, id)));
                     section = section.add(widget::settings::item::builder(label).control(controls));
                 }
@@ -1117,21 +1098,14 @@ impl AppModel {
                 .push(widget::button::text(tr("Add group")).on_press(Message::AddGroup)));
             for (index, group) in self.settings.device_groups.iter().enumerate() {
                 let old = group.clone();
-                let mut row = widget::Row::new().spacing(spacing.space_xs)
+                let row = widget::Row::new()
                     .push(widget::text_input(tr("Group name"), self.group_rename_drafts.get(group).unwrap_or(group))
                         .on_input(move |name| Message::GroupRenameChanged(old.clone(), name)))
                     .push(widget::button::text(tr("Rename group")).on_press(Message::RenameGroup(group.clone())))
                     .push(widget::button::text(tr("Delete group")).on_press(Message::DeleteGroup(group.clone())));
-                if index > 0 {
-                    row = row.push(icon_action_button("go-up-symbolic", tr("Move up"), Message::MoveGroup(group.clone(), true)));
-                } else {
-                    row = row.push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
-                }
-                if index + 1 < self.settings.device_groups.len() {
-                    row = row.push(icon_action_button("go-down-symbolic", tr("Move down"), Message::MoveGroup(group.clone(), false)));
-                } else {
-                    row = row.push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
-                }
+                let row = reorderable_row(row, &self.settings.language,
+                    reorder_position(index, self.settings.device_groups.len()),
+                    |up| Message::MoveGroup(group.clone(), up));
                 groups = groups.add(row);
             }
             content = content.push(groups);
@@ -1146,21 +1120,12 @@ impl AppModel {
                 let mut labels = options.clone();
                 labels[0] = tr("Unassigned").to_owned();
                 let assignment_id = id.clone();
-                let mut row = widget::Row::new().spacing(spacing.space_xs)
-                    .align_y(cosmic::iced::Alignment::Center)
+                let row = widget::Row::new()
                     .push(widget::text::body(name).width(cosmic::iced::Length::Fill))
                     .push(widget::dropdown::dropdown(labels, Some(selected), move |index| Message::AssignGroup(assignment_id.clone(), options[index].clone()))
                         .width(cosmic::iced::Length::Fixed(150.0)));
-                if index > 0 {
-                    row = row.push(icon_action_button("go-up-symbolic", tr("Move up"), Message::MoveTemperatureDevice(id.clone(), true)));
-                } else {
-                    row = row.push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
-                }
-                if index + 1 < device_count {
-                    row = row.push(icon_action_button("go-down-symbolic", tr("Move down"), Message::MoveTemperatureDevice(id.clone(), false)));
-                } else {
-                    row = row.push(widget::Space::new().width(cosmic::iced::Length::Fixed(36.0)));
-                }
+                let row = reorderable_row(row, &self.settings.language, reorder_position(index, device_count),
+                    |up| Message::MoveTemperatureDevice(id.clone(), up));
                 assignments = assignments.add(row);
             }
             content = content.push(assignments);
@@ -1273,7 +1238,11 @@ impl AppModel {
                         "No devices match your search",
                     )));
                 }
+                // Positions follow the complete saved order, also while searching.
+                let saved_order = self.ordered_device_ids();
                 for entry in ordered_devices {
+                    let position = reorder_position(
+                        device_order_position(&saved_order, &entry.device_id()), saved_order.len());
                     let expanded = self.expanded_device_settings.contains(&crate::fritz::canonical_device_key(&entry.device_id()));
                     match entry {
                         SettingsDeviceEntry::Metered(device) => {
@@ -1285,7 +1254,7 @@ impl AppModel {
                             let row = device_settings_header(
                                 &ain, expanded, &self.settings.language,
                                 widget::checkbox(selected).label(device.name.clone()).on_toggle({ let ain = ain.clone(); move |checked| Message::ToggleDevice(ain.clone(), checked) }).into(),
-                                true,
+                                true, position,
                             );
                             if !expanded {
                                 content = content.push(surface_card(row.into(), 8));
@@ -1374,6 +1343,7 @@ impl AppModel {
                                 &self.settings.language,
                                 Some(light_control),
                                 Some(location),
+                                position,
                             ));
                         }
                         SettingsDeviceEntry::Blink(camera) => {
@@ -1383,7 +1353,7 @@ impl AppModel {
                             let row = device_settings_header(
                                 &id, expanded, &self.settings.language,
                                 widget::checkbox(visible).label(camera.name.clone()).on_toggle(move |value| Message::ToggleBlinkVisible(check_id.clone(), value)).into(),
-                                false,
+                                false, position,
                             );
                             if !expanded {
                                 content = content.push(surface_card(row.into(), 8));
@@ -1406,7 +1376,7 @@ impl AppModel {
                             let row = device_settings_header(
                                 &id, expanded, &self.settings.language,
                                 widget::checkbox(visible).label(sensor.name.clone()).on_toggle(move |value| Message::ToggleNetatmoVisible(check_id.clone(), value)).into(),
-                                false,
+                                false, position,
                             );
                             if !expanded {
                                 content = content.push(surface_card(row.into(), 8));
@@ -1525,6 +1495,7 @@ impl AppModel {
                                         &self.settings.language,
                                         &self.settings.temperature_unit,
                                     )).into()),
+                                position,
                             ));
                         }
                     }
@@ -1574,7 +1545,7 @@ impl AppModel {
                     .push(action_button("edit-copy-symbolic", tr("Copy"), Message::CopyDiagnostic(reason)))
             };
             let readings_button = |provider: &'static str| action_button(
-                if self.expanded_diagnostic_readings.contains(provider) { "pan-up-symbolic" } else { "pan-down-symbolic" },
+                disclosure_glyph(self.expanded_diagnostic_readings.contains(provider)),
                 tr("Live device data"), Message::ToggleDiagnosticReadings(provider));
             content = content
                 .push(action_button("view-refresh-symbolic", tr("Reload now"), Message::Refresh));

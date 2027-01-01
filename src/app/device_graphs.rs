@@ -2,6 +2,7 @@
 use super::{AppModel, Message, device_list::hue_device_id, environment::{temperature_in_unit, temperature_unit_label}};
 use crate::device_graph::{self, DeviceGraph, Kind, Metric, Values};
 use super::daily_graphs::{self, DailyMetric};
+use super::widgets::{COMPACT_BUTTON_WIDTH, PreviewSlot, ReorderAction, compact_icon_button, reorderable_previews};
 use chrono::{Local, TimeZone};
 use cosmic::{iced::{Alignment, Color, Length, Pixels, Point, Rectangle, Size, mouse}, widget::{self, canvas}};
 use std::hash::{Hash, Hasher};
@@ -589,15 +590,6 @@ fn title(config: &DeviceGraph, language: &str) -> String {
     config.metrics.iter().map(|metric| crate::i18n::tr(language, metric.label())).collect::<Vec<_>>().join(" / ")
 }
 
-fn arrow(language: &str, id: &str, index: usize, up: bool) -> cosmic::Element<'static, Message> {
-    let label = crate::i18n::tr(language, if up { "Move up · Hold: toggle graph width" } else { "Move down · Hold: toggle graph width" });
-    widget::tooltip(widget::button::custom(widget::icon::from_name(if up { "go-up-symbolic" } else { "go-down-symbolic" }).size(16))
-        .width(24).height(24).padding(4).class(cosmic::theme::Button::Icon).name(label)
-        .on_press_down(Message::DeviceGraphPressed(id.to_owned(), index, up))
-        .on_press(Message::DeviceGraphReleased(id.to_owned(), index, up)),
-        widget::text::caption(label), widget::tooltip::Position::Top).into()
-}
-
 impl AppModel {
     pub(super) fn graph_device(&self, id: &str) -> (String, Values) {
         if device_graph::measurement_section(id) {
@@ -899,18 +891,15 @@ impl AppModel {
         let id = device_graph::graph_key(id);
         let label = crate::i18n::tr(&self.settings.language, "Add graph");
         if self.graph_metrics(&id).is_empty() {
-            return widget::Space::new().width(24).into();
+            return widget::Space::new().width(COMPACT_BUTTON_WIDTH).into();
         }
-        widget::button::icon(widget::icon::from_name("list-add-symbolic").size(16))
-            .name(label).tooltip(label).width(24).height(24).padding(4)
-            .on_press(Message::OpenDeviceGraph(id, None)).into()
+        compact_icon_button("list-add-symbolic", label, Message::OpenDeviceGraph(id, None))
     }
 
     pub(super) fn device_graph_previews(&self, raw_id: &str) -> Option<cosmic::Element<'static, Message>> {
         let id = device_graph::graph_key(raw_id);
         let graphs = self.settings.device_graphs.get(&id)?;
         if graphs.is_empty() { return None; }
-        let spacing = cosmic::theme::spacing();
         let section = format!("graphs:{id}");
         let collapsed = self.settings.collapsed_menu_sections.contains(&section);
         let heading = super::widgets::popup_section_heading(
@@ -918,10 +907,11 @@ impl AppModel {
             collapsed,
             Message::ToggleMenuSection(section),
         );
-        let mut rows = widget::Column::new().spacing(spacing.space_xs).width(Length::Fill).push(heading);
-        if collapsed { return Some(rows.into()); }
-        let mut index = 0;
-        let preview = |index: usize| {
+        let section = widget::Column::new().width(Length::Fill).push(heading);
+        if collapsed { return Some(section.into()); }
+        let slots: Vec<_> = graphs.iter()
+            .map(|graph| PreviewSlot { full_width: graph.full_width, fill_when_alone: false }).collect();
+        let preview = |index: usize, _wide: bool| -> cosmic::Element<'static, Message> {
             let config = graphs[index].clone();
             let data = self.graph_data(&id, &config);
             let language = self.settings.language.clone();
@@ -929,7 +919,7 @@ impl AppModel {
             let currency = self.settings.energy_currency.clone();
             widget::container(widget::lazy((id.clone(), index, config, data, language, unit, currency),
                 |(id, index, config, data, language, unit, currency)| -> cosmic::Element<'static, Message> {
-                    let card = widget::button::custom(widget::Column::new().spacing(4).width(Length::Fill)
+                    widget::button::custom(widget::Column::new().spacing(4).width(Length::Fill)
                         .push(widget::Row::new().align_y(Alignment::Center)
                             .push(widget::Column::new().spacing(0).width(Length::Fill)
                                 .push(widget::text::caption(title(config, language)))
@@ -937,26 +927,14 @@ impl AppModel {
                             .push(widget::icon::from_name("view-fullscreen-symbolic").size(16)))
                         .push(chart(data, config, language, unit, currency, false)))
                         .padding(cosmic::theme::spacing().space_xs).width(Length::Fill).class(cosmic::theme::Button::Text)
-                        .on_press(Message::OpenDeviceGraph(id.clone(), Some(*index)));
-                    widget::Row::new().width(Length::Fill).align_y(Alignment::Start).push(card)
-                        .push(widget::Column::new().width(Length::Fixed(24.0)).align_x(Alignment::Center)
-                            .padding([cosmic::theme::spacing().space_xs, 0, 0, 0])
-                            .push(arrow(language, id, *index, true)).push(arrow(language, id, *index, false))).into()
-                })).width(Length::Fill)
+                        .on_press(Message::OpenDeviceGraph(id.clone(), Some(*index))).into()
+                })).width(Length::Fill).into()
         };
-        while index < graphs.len() {
-            if graphs[index].full_width {
-                rows = rows.push(preview(index));
-                index += 1;
-            } else if index + 1 < graphs.len() && !graphs[index + 1].full_width {
-                rows = rows.push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill).push(preview(index)).push(preview(index + 1)));
-                index += 2;
-            } else {
-                rows = rows.push(widget::Row::new().spacing(spacing.space_xs).width(Length::Fill).push(preview(index)).push(widget::Space::new().width(Length::Fill)));
-                index += 1;
-            }
-        }
-        Some(rows.into())
+        let action = |index: usize, up: bool, _wide: bool| ReorderAction::MoveOrToggleWidth {
+            pressed: Message::DeviceGraphPressed(id.clone(), index, up),
+            released: Message::DeviceGraphReleased(id.clone(), index, up),
+        };
+        Some(section.push(reorderable_previews(&self.settings.language, &slots, preview, action)).into())
     }
 
     pub(super) fn device_graph_title(&self, editor: &Editor) -> String {

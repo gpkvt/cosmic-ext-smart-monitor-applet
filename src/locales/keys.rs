@@ -335,8 +335,6 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Motion", "motion"),
     ("Motion detected", "motion-detected"),
     ("Motion unavailable", "motion-unavailable"),
-    ("Move device down", "move-device-down"),
-    ("Move device up", "move-device-up"),
     ("Move down", "move-down"),
     ("Move sections up or down. Changes are saved automatically.", "move-sections-up-or-down-changes-are-saved-automatically"),
     ("Move up", "move-up"),
