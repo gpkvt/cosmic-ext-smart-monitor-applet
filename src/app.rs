@@ -95,6 +95,7 @@ pub struct AppModel {
     hue_color_hue: f32,
     hue_color_saturation: f32,
     hue_last_room_scene: HashMap<String, String>,
+    hue_room_scene_revision: HashMap<String, u64>,
     hue_next_refresh_at: Option<Instant>,
     forecast_next_refresh_at: Option<Instant>,
     blink_cameras: Vec<crate::blink::BlinkCamera>,
@@ -163,6 +164,7 @@ pub struct AppModel {
     pending_hue_power_targets: HashMap<String, bool>,
     pending_hue_motion_targets: HashMap<String, bool>,
     pending_hue_attribute_targets: HashMap<String, (Option<f64>, Option<(f64, f64)>)>,
+    pending_hue_scene_revisions: HashMap<String, u64>,
     latest_version: Option<Result<String, String>>,
     latest_version_loading: bool,
     update_installing: bool,
@@ -229,6 +231,8 @@ pub enum Message {
     LocalHueMotionConfirmationTimedOut(String, bool),
     LocalHueAttributesCommandFinished(Vec<String>, Option<f64>, Option<(f64, f64)>, Result<(), String>),
     LocalHueAttributesConfirmationTimedOut(Vec<String>, Option<f64>, Option<(f64, f64)>),
+    LocalHueSceneCommandFinished(String, u64, Result<(), String>),
+    LocalHueSceneConfirmationTimedOut(String, u64),
     ToggleSettings,
     SetupNext,
     SetupBack,
@@ -649,6 +653,7 @@ impl AppModel {
             input_ains: self.settings.input_ains.iter().map(|id| id.as_str().to_owned()).collect(),
             hue_lights: self.hue_lights.clone(),
             hue_sensors: self.hue_sensors.clone(),
+            hue_room_scene_revision: self.hue_room_scene_revision.clone(),
             blink_cameras: self.blink_cameras.clone(),
             blink_up: self.blink_up,
             netatmo_sensors: self.netatmo_sensors.clone(),
@@ -1365,6 +1370,7 @@ impl cosmic::Application for AppModel {
         let fresh_power = matches!(&message, Message::Updated(result) if result.is_ok())
             || matches!(&message, Message::RemoteSnapshotLoaded(Ok(_)));
         let source_update = matches!(&message, Message::StartupReadings(_) | Message::RemoteSnapshotLoaded(_) | Message::Updated(_) | Message::HueSnapshotLoaded(_)
+            | Message::HueGroupSwitchFinished(..) | Message::HueSceneCycleFinished(..)
             | Message::NetatmoLoaded(..) | Message::BlinkLoaded(..));
         let fresh_source = fresh_power
             || matches!(&message, Message::HueSnapshotLoaded(Ok(_)))
