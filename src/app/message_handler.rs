@@ -692,9 +692,10 @@ impl AppModel {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
                 if self.pending_power_targets.get(&key) == Some(&on) {
                     self.pending_power_targets.remove(&key);
-                    self.error = Some(format!(
-                        "The monitoring master accepted the power command, but {ain} did not confirm the requested state"
-                    ));
+                    self.error = Some(crate::i18n::tr(
+                        &self.settings.language,
+                        "Power command accepted, but device state was not confirmed",
+                    ).to_owned());
                 }
             }
             Message::PowerCommandFinished(ain, on, result) => {
