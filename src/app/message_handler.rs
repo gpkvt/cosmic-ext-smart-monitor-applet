@@ -741,7 +741,9 @@ impl AppModel {
             }
             Message::RemoteSnapshotLoaded(result) => {
                 self.remote_loading = false;
-                self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(10));
+                self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
+                    if self.pending_power_targets.is_empty() { 10 } else { 1 },
+                ));
                 match result {
                     Ok(snapshot) => {
                         let snapshot_stale = chrono::Utc::now().timestamp().saturating_sub(snapshot.timestamp) > 60;
