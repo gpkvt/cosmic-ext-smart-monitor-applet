@@ -28,12 +28,7 @@ pub(super) fn netatmo_co2_alert_state(
 }
 
 pub(super) fn notify_netatmo_co2_alert(name: &str, ppm: f64, threshold: u16) {
-    let _ = notify_rust::Notification::new()
-        .summary(&format!("High CO₂: {name}"))
-        .body(&format!(
-            "{ppm:.0} ppm (limit: {threshold} ppm). Ventilate the room."
-        ))
-        .show();
+    crate::notifications::show(&format!("High CO₂: {name}"), &format!("{ppm:.0} ppm (limit: {threshold} ppm). Ventilate the room."));
 }
 
 pub(super) fn temperature_outside_limits(temperature: f64, thresholds: TemperatureAlertThresholds) -> bool {
@@ -158,14 +153,7 @@ pub(super) fn notify_new_devices(names: &[String]) {
         return;
     }
     let body = names.join("\n");
-    let _ = notify_rust::Notification::new()
-        .summary(if names.len() == 1 {
-            "New device discovered"
-        } else {
-            "New devices discovered"
-        })
-        .body(&body)
-        .show();
+    crate::notifications::show(if names.len() == 1 { "New device discovered" } else { "New devices discovered" }, &body);
 }
 
 pub(super) fn notify_missing_devices(names: &[String], language: &str) {
@@ -173,14 +161,8 @@ pub(super) fn notify_missing_devices(names: &[String], language: &str) {
         return;
     }
     let body = names.join("\n");
-    let _ = notify_rust::Notification::new()
-        .summary(if names.len() == 1 {
-            crate::i18n::tr(language, "Device moved to inactive list")
-        } else {
-            crate::i18n::tr(language, "Devices moved to inactive list")
-        })
-        .body(&body)
-        .show();
+    let summary = if names.len() == 1 { crate::i18n::tr(language, "Device moved to inactive list") } else { crate::i18n::tr(language, "Devices moved to inactive list") };
+    crate::notifications::show(&summary, &body);
 }
 
 pub(super) fn notify_recovered_devices(names: &[String], language: &str) {
@@ -188,14 +170,8 @@ pub(super) fn notify_recovered_devices(names: &[String], language: &str) {
         return;
     }
     let body = names.join("\n");
-    let _ = notify_rust::Notification::new()
-        .summary(if names.len() == 1 {
-            crate::i18n::tr(language, "Device restored to active list")
-        } else {
-            crate::i18n::tr(language, "Devices restored to active list")
-        })
-        .body(&body)
-        .show();
+    let summary = if names.len() == 1 { crate::i18n::tr(language, "Device restored to active list") } else { crate::i18n::tr(language, "Devices restored to active list") };
+    crate::notifications::show(&summary, &body);
 }
 
 /// Recheck inactive devices at least every minute, independent of the normal refresh setting.
@@ -232,8 +208,5 @@ pub(super) fn notify_temperature_alert(
         )
     };
     // A missing notification service must never interrupt data refreshes.
-    let _ = notify_rust::Notification::new()
-        .summary(&summary)
-        .body(&body)
-        .show();
+    crate::notifications::show(&summary, &body);
 }

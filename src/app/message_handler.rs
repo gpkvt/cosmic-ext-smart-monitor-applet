@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 
 async fn pair_hue_with_notification(address: String, language: String) -> Result<String, String> {
     let _ = tokio::task::spawn_blocking(move || {
-        let _ = notify_rust::Notification::new()
-            .summary(crate::i18n::tr(&language, "Pair Hue Bridge"))
-            .body(crate::i18n::tr(&language, "Press the physical link button on the Hue Bridge now. Pairing waits for up to 30 seconds."))
-            .show();
+        crate::notifications::show(
+            &crate::i18n::tr(&language, "Pair Hue Bridge"),
+            &crate::i18n::tr(&language, "Press the physical link button on the Hue Bridge now. Pairing waits for up to 30 seconds."),
+        );
     }).await;
     crate::hue::pair(address).await
 }
@@ -222,7 +222,7 @@ impl AppModel {
                 pending.1 = true;
                 let body = crate::i18n::tr(&self.settings.language, "An integration needs attention. See Settings → Diagnostics for details.").to_owned();
                 tokio::task::spawn_blocking(move || {
-                    let _ = notify_rust::Notification::new().summary(source).body(&body).show();
+                    crate::notifications::show(&source, &body);
                 });
             }
         }
@@ -944,16 +944,10 @@ impl AppModel {
                     &mut self.diagnostic_events,
                     "Desktop notification test requested.",
                 );
-                let _ = notify_rust::Notification::new()
-                    .summary(crate::i18n::tr(
-                        &self.settings.language,
-                        "COSMIC SmartEnergy Monitor notification test",
-                    ))
-                    .body(crate::i18n::tr(
-                        &self.settings.language,
-                        "Notifications are working correctly.",
-                    ))
-                    .show();
+                crate::notifications::show(
+                    &crate::i18n::tr(&self.settings.language, "COSMIC SmartEnergy Monitor notification test"),
+                    &crate::i18n::tr(&self.settings.language, "Notifications are working correctly."),
+                );
             }
             Message::CheckLatestVersion => {
                 if self.latest_version_loading {
@@ -1849,10 +1843,10 @@ impl AppModel {
                                             && allow_notification(self.settings.notifications_muted, &mut self.notification_times, format!("netatmo-battery:{}", sensor.id), Instant::now())
                                         {
                                             let tr = |key| crate::i18n::tr(&self.settings.language, key);
-                                            let _ = notify_rust::Notification::new()
-                                                .summary(&format!("{}: {}", tr("Low battery"), sensor.name))
-                                                .body(&format!("Netatmo · {}: {percent:.0}% · {}", tr("Battery"), tr("Replace batteries")))
-                                                .show();
+                                            crate::notifications::show(
+                                                &format!("{}: {}", tr("Low battery"), sensor.name),
+                                                &format!("Netatmo · {}: {percent:.0}% · {}", tr("Battery"), tr("Replace batteries")),
+                                            );
                                             self.netatmo_battery_alerted.insert(sensor.id.clone());
                                         }
                                     }

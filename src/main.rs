@@ -16,6 +16,7 @@ mod kasa;
 mod i18n;
 mod netatmo;
 mod monitoring;
+mod notifications;
 mod mqtt;
 mod prometheus;
 mod remote;
