@@ -854,3 +854,4 @@ battery-discharging = Discharging
 local-power-state-unconfirmed = Power command accepted, but device state was not confirmed
 local-hue-motion-unconfirmed = Motion command accepted, but sensor state was not confirmed
 local-hue-attributes-unconfirmed = Light settings accepted, but device state was not confirmed
+local-hue-scene-unconfirmed = Scene change accepted, but the new scene was not confirmed
