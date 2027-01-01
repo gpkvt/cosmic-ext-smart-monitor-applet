@@ -861,3 +861,5 @@ monitoring-master-reports-a-device-integration-error = Der Monitoring-Master mel
 monitoring-master-reports-a-hue-integration-error = Der Monitoring-Master meldet einen Hue-Integrationsfehler
 monitoring-master-reports-a-netatmo-integration-error = Der Monitoring-Master meldet einen Netatmo-Integrationsfehler
 monitoring-master-reports-a-weather-integration-error = Der Monitoring-Master meldet einen Wetterintegrationsfehler
+
+monitoring-master = Monitoring-Master
