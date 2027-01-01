@@ -268,6 +268,21 @@ impl AppModel {
                     cosmic::Action::App(Message::LocalCommandFinished(String::new(), false, result))
                 });
             }
+            let power_target = match &message {
+                Message::SetHueLightPower(id, on) => Some((vec![id.clone()], *on)),
+                Message::LightOff(super::LightTarget::Light(id)) => Some((vec![id.clone()], false)),
+                Message::SetGroupLightsPower(name, on) => {
+                    let ids = self.target_lights(&super::LightTarget::Room(name.clone()))
+                        .into_iter().map(|light| light.id.clone()).collect();
+                    Some((ids, *on))
+                }
+                Message::LightOff(super::LightTarget::Room(name)) => {
+                    let ids = self.target_lights(&super::LightTarget::Room(name.clone()))
+                        .into_iter().map(|light| light.id.clone()).collect();
+                    Some((ids, false))
+                }
+                _ => None,
+            };
             let command = match &message {
                 Message::SetHueLightPower(id, on) => Some(crate::remote::LocalCommand::SetHueLightPower { id: id.clone(), on: *on }),
                 Message::SetHueMotionEnabled(id, enabled) => Some(crate::remote::LocalCommand::SetHueMotionEnabled { id: id.clone(), enabled: *enabled }),
@@ -278,8 +293,27 @@ impl AppModel {
                 _ => None,
             };
             if let Some(command) = command {
+                if let Some((mut ids, on)) = power_target {
+                    // Only wait for a state transition. If the current snapshot
+                    // already shows the requested state, an older snapshot cannot
+                    // be mistaken for confirmation of this command.
+                    ids.retain(|id| self.hue_lights.iter().any(|light| {
+                        light.id == *id && light.on != Some(on)
+                    }));
+                    if !ids.is_empty() {
+                        if ids.iter().any(|id| self.pending_hue_power_targets.contains_key(id)) {
+                            return Task::none();
+                        }
+                        for id in &ids {
+                            self.pending_hue_power_targets.insert(id.clone(), on);
+                        }
+                        return Task::perform(crate::remote::send_local_command(command), move |result| {
+                            cosmic::Action::App(Message::LocalHueCommandFinished(ids, on, result))
+                        });
+                    }
+                }
                 return Task::perform(crate::remote::send_local_command(command), |result| {
-                    if let Err(error) = result {
+                    if let Err(error) = &result {
                         crate::diagnostics::warn(format!("Could not forward local device action to master: {error}"));
                     }
                     cosmic::Action::App(Message::LocalCommandFinished(String::new(), false, result))
@@ -698,6 +732,45 @@ impl AppModel {
                     ).to_owned());
                 }
             }
+            Message::LocalHueCommandFinished(ids, on, result) => {
+                match result {
+                    Ok(()) => {
+                        self.error = None;
+                        self.remote_loading = false;
+                        self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                        return Task::perform(
+                            tokio::time::sleep(Duration::from_secs(8)),
+                            move |_| cosmic::Action::App(
+                                Message::LocalHuePowerConfirmationTimedOut(ids, on)
+                            ),
+                        );
+                    }
+                    Err(error) => {
+                        for id in &ids {
+                            if self.pending_hue_power_targets.get(id) == Some(&on) {
+                                self.pending_hue_power_targets.remove(id);
+                            }
+                        }
+                        self.error = Some(format!(
+                            "Could not send Hue power command to monitoring master: {error}"
+                        ));
+                    }
+                }
+            }
+            Message::LocalHuePowerConfirmationTimedOut(ids, on) => {
+                let unconfirmed = ids.iter().any(|id| self.pending_hue_power_targets.get(id) == Some(&on));
+                for id in &ids {
+                    if self.pending_hue_power_targets.get(id) == Some(&on) {
+                        self.pending_hue_power_targets.remove(id);
+                    }
+                }
+                if unconfirmed {
+                    self.error = Some(crate::i18n::tr(
+                        &self.settings.language,
+                        "Power command accepted, but device state was not confirmed",
+                    ).to_owned());
+                }
+            }
             Message::PowerCommandFinished(ain, on, result) => {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
                 match result {
@@ -742,7 +815,7 @@ impl AppModel {
             Message::RemoteSnapshotLoaded(result) => {
                 self.remote_loading = false;
                 self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
-                    if self.pending_power_targets.is_empty() { 10 } else { 1 },
+                    if self.pending_power_targets.is_empty() && self.pending_hue_power_targets.is_empty() { 10 } else { 1 },
                 ));
                 match result {
                     Ok(snapshot) => {
@@ -761,6 +834,10 @@ impl AppModel {
                             &snapshot.devices,
                         );
                         self.readings = snapshot.devices;
+                        clear_confirmed_hue_power_changes(
+                            &mut self.pending_hue_power_targets,
+                            &snapshot.hue_lights,
+                        );
                         self.hue_lights = snapshot.hue_lights;
                         self.hue_sensors = snapshot.hue_sensors;
                         self.blink_cameras = snapshot.blink_cameras;
@@ -3468,4 +3545,16 @@ impl AppModel {
         }
         self.refresh_menu_energy()
     }
+}
+
+
+fn clear_confirmed_hue_power_changes(
+    pending: &mut std::collections::HashMap<String, bool>,
+    lights: &[crate::hue::HueLight],
+) {
+    pending.retain(|id, expected| {
+        !lights.iter().any(|light| {
+            light.id == *id && light.on == Some(*expected)
+        })
+    });
 }
