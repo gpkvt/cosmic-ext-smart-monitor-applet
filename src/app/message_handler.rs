@@ -260,7 +260,38 @@ impl AppModel {
                     .filter(|light| if color.is_some() { light.color_supported } else { light.brightness.is_some() })
                     .map(|light| light.id.clone()).collect();
                 if ids.is_empty() { return Task::none(); }
+                let expected_brightness = brightness.map(|value| f64::from(value.clamp(1.0, 100.0)));
+                let pending_ids: Vec<_> = ids.iter().filter(|id| {
+                    self.hue_lights.iter().find(|light| light.id == ***id).is_some_and(|light| {
+                        match (expected_brightness, color) {
+                            (Some(expected), _) => light.brightness
+                                .is_none_or(|actual| (actual - expected).abs() > 0.5),
+                            (None, Some((x, y))) => light.color_xy
+                                .is_none_or(|(actual_x, actual_y)| {
+                                    (actual_x - x).abs() > 0.002 || (actual_y - y).abs() > 0.002
+                                }),
+                            (None, None) => false,
+                        }
+                    })
+                }).cloned().collect();
+                if pending_ids.iter().any(|id| self.pending_hue_attribute_targets.contains_key(id)) {
+                    return Task::none();
+                }
                 let command = crate::remote::LocalCommand::SetHueLightAttributes { ids, brightness, color };
+                if !pending_ids.is_empty() {
+                    for id in &pending_ids {
+                        self.pending_hue_attribute_targets.insert(
+                            id.clone(),
+                            (expected_brightness, color),
+                        );
+                    }
+                    return Task::perform(
+                        crate::remote::send_local_command(command),
+                        move |result| cosmic::Action::App(Message::LocalHueAttributesCommandFinished(
+                            pending_ids, expected_brightness, color, result
+                        )),
+                    );
+                }
                 return Task::perform(crate::remote::send_local_command(command), |result| {
                     if let Err(error) = &result {
                         crate::diagnostics::warn(format!("Could not forward Hue attributes to master: {error}"));
