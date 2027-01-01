@@ -853,3 +853,4 @@ simulated-battery-status = Status des simulierten Speichers
 battery-idle = Leerlauf
 battery-charging = Lädt
 battery-discharging = Entlädt
+local-power-state-unconfirmed = Schaltbefehl angenommen, aber der Gerätezustand wurde nicht bestätigt

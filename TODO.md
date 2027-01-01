@@ -57,6 +57,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - [x] Bound command frame size and the overall frame deadline; reject malformed frames and unknown protocol versions. The listener processes one accepted connection at a time (concurrency is therefore capped at one). Remaining: return correlated provider-completion results.
 - [x] Refuse to replace unexpected or live local command socket paths; remove only stale same-UID sockets. Remove the socket on shutdown only when its device/inode still matches the socket created by this master.
 - [x] Local snapshot readers reject symlinks, non-regular files, files owned by another UID, and files accessible by group/other; enforce the 4 MiB read limit after opening with `O_NOFOLLOW`.
+- [x] FRITZ power controls on local clients remain pending until a master snapshot confirms the requested state; an 8-second confirmation deadline reports an unconfirmed operation instead of treating socket queue acceptance as success. Hue controls still need equivalent completion feedback.
 - Keep runtime snapshot publication paths owned by the current UID and mode 0600.
 
 ### 5. Runtime verification on multi-monitor COSMIC

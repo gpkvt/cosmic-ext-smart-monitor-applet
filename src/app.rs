@@ -219,6 +219,7 @@ pub enum Message {
     SetDevicePower(String, bool),
     PowerCommandFinished(String, bool, Result<(), String>),
     LocalCommandFinished(String, bool, Result<(), String>),
+    LocalPowerConfirmationTimedOut(String, bool),
     ToggleSettings,
     SetupNext,
     SetupBack,

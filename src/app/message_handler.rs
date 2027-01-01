@@ -659,20 +659,43 @@ impl AppModel {
                     },
                 );
             }
-            Message::LocalCommandFinished(ain, _on, result) => {
+            Message::LocalCommandFinished(ain, on, result) => {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
-                self.pending_power_targets.remove(&key);
                 match result {
                     Ok(()) => {
                         self.error = None;
                         self.remote_loading = false;
                         self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                        if key.is_empty() {
+                            self.pending_power_targets.remove(&key);
+                        } else {
+                            // Socket acceptance only means the master queued the
+                            // operation. Keep the control pending until a master
+                            // snapshot reports the requested device state.
+                            return Task::perform(
+                                tokio::time::sleep(Duration::from_secs(8)),
+                                move |_| cosmic::Action::App(
+                                    Message::LocalPowerConfirmationTimedOut(ain, on)
+                                ),
+                            );
+                        }
                     }
                     Err(error) => {
+                        self.pending_power_targets.remove(&key);
                         self.error = Some(format!(
                             "Could not send power command to monitoring master: {error}"
                         ));
                     }
+                }
+            }
+            Message::LocalPowerConfirmationTimedOut(ain, on) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                if self.pending_power_targets.get(&key) == Some(&on) {
+                    self.pending_power_targets.remove(&key);
+                    self.error = Some(crate::i18n::tr(
+                        &self.settings.language,
+                        "Power command accepted, but device state was not confirmed",
+                    ).to_owned());
                 }
             }
             Message::PowerCommandFinished(ain, on, result) => {
@@ -718,7 +741,9 @@ impl AppModel {
             }
             Message::RemoteSnapshotLoaded(result) => {
                 self.remote_loading = false;
-                self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(10));
+                self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
+                    if self.pending_power_targets.is_empty() { 10 } else { 1 },
+                ));
                 match result {
                     Ok(snapshot) => {
                         let snapshot_stale = chrono::Utc::now().timestamp().saturating_sub(snapshot.timestamp) > 60;
@@ -731,6 +756,10 @@ impl AppModel {
                         self.settings.blink_enabled = snapshot.blink_enabled;
                         self.settings.weather_temperature_ain = snapshot.weather_temperature_ain;
                         self.settings.outdoor_temperature_devices = snapshot.outdoor_temperature_devices;
+                        clear_confirmed_power_changes(
+                            &mut self.pending_power_targets,
+                            &snapshot.devices,
+                        );
                         self.readings = snapshot.devices;
                         self.hue_lights = snapshot.hue_lights;
                         self.hue_sensors = snapshot.hue_sensors;
