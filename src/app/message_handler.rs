@@ -791,6 +791,14 @@ impl AppModel {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
                 if self.pending_power_targets.get(&key) == Some(&on) {
                     self.pending_power_targets.remove(&key);
+                    let another_command_pending = !self.pending_power_targets.is_empty()
+                        || !self.pending_hue_power_targets.is_empty()
+                        || !self.pending_hue_motion_targets.is_empty()
+                        || !self.pending_hue_attribute_targets.is_empty()
+                        || !self.pending_hue_scene_revisions.is_empty();
+                    self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
+                        if another_command_pending { 1 } else { 10 },
+                    ));
                     self.error = Some(crate::i18n::tr(
                         &self.settings.language,
                         "Power command accepted, but device state was not confirmed",
@@ -830,6 +838,14 @@ impl AppModel {
                     }
                 }
                 if unconfirmed {
+                    let another_command_pending = !self.pending_power_targets.is_empty()
+                        || !self.pending_hue_power_targets.is_empty()
+                        || !self.pending_hue_motion_targets.is_empty()
+                        || !self.pending_hue_attribute_targets.is_empty()
+                        || !self.pending_hue_scene_revisions.is_empty();
+                    self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
+                        if another_command_pending { 1 } else { 10 },
+                    ));
                     self.error = Some(crate::i18n::tr(
                         &self.settings.language,
                         "Power command accepted, but device state was not confirmed",
@@ -863,6 +879,14 @@ impl AppModel {
                 let unconfirmed = self.pending_hue_motion_targets.get(&id) == Some(&enabled);
                 if unconfirmed {
                     self.pending_hue_motion_targets.remove(&id);
+                    let another_command_pending = !self.pending_power_targets.is_empty()
+                        || !self.pending_hue_power_targets.is_empty()
+                        || !self.pending_hue_motion_targets.is_empty()
+                        || !self.pending_hue_attribute_targets.is_empty()
+                        || !self.pending_hue_scene_revisions.is_empty();
+                    self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
+                        if another_command_pending { 1 } else { 10 },
+                    ));
                     self.error = Some(crate::i18n::tr(
                         &self.settings.language,
                         "Motion command accepted, but sensor state was not confirmed",
