@@ -246,6 +246,28 @@ impl AppModel {
             });
         }
         if self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL) {
+            if matches!(message, Message::ApplyLightBrightness | Message::ApplyLightColor) {
+                let Some((target, brightness)) = &self.hue_controls else { return Task::none(); };
+                let (brightness, color) = match message {
+                    Message::ApplyLightBrightness => (Some(brightness.clamp(0.0, 100.0)), None),
+                    Message::ApplyLightColor => (None, Some(crate::hue::hs_to_xy(
+                        self.hue_color_hue.clamp(0.0, 360.0),
+                        self.hue_color_saturation.clamp(0.0, 100.0),
+                    ))),
+                    _ => unreachable!(),
+                };
+                let ids: Vec<_> = self.target_lights(target).into_iter()
+                    .filter(|light| if color.is_some() { light.color_supported } else { light.brightness.is_some() })
+                    .map(|light| light.id.clone()).collect();
+                if ids.is_empty() { return Task::none(); }
+                let command = crate::remote::LocalCommand::SetHueLightAttributes { ids, brightness, color };
+                return Task::perform(crate::remote::send_local_command(command), |result| {
+                    if let Err(error) = &result {
+                        crate::diagnostics::warn(format!("Could not forward Hue attributes to master: {error}"));
+                    }
+                    cosmic::Action::App(Message::LocalCommandFinished(String::new(), false, result))
+                });
+            }
             let command = match &message {
                 Message::SetHueLightPower(id, on) => Some(crate::remote::LocalCommand::SetHueLightPower { id: id.clone(), on: *on }),
                 Message::SetHueMotionEnabled(id, enabled) => Some(crate::remote::LocalCommand::SetHueMotionEnabled { id: id.clone(), enabled: *enabled }),
@@ -2427,6 +2449,40 @@ impl AppModel {
                     }
                 }
                 return task;
+            }
+            Message::SetHueLightAttributes(ids, brightness, color) => {
+                if self.hue_loading || !self.hue_pending.is_empty()
+                    || brightness.is_some() == color.is_some()
+                    || brightness.is_some_and(|value| !value.is_finite() || !(0.0..=100.0).contains(&value))
+                    || color.is_some_and(|(x, y)| !x.is_finite() || !y.is_finite() || !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y))
+                {
+                    return Task::none();
+                }
+                let mut ids: Vec<_> = ids.into_iter().filter(|id| {
+                    self.hue_lights.iter().any(|light| light.id == *id && light.reachable
+                        && if color.is_some() { light.color_supported } else { light.brightness.is_some() })
+                }).collect();
+                ids.sort();
+                ids.dedup();
+                if ids.is_empty() { return Task::none(); }
+                self.hue_pending.extend(ids.iter().cloned());
+                self.hue_loading = true;
+                self.hue_next_refresh_at = None;
+                let address = self.settings.hue_bridge_ip.clone();
+                let key = self.settings.hue_application_key.clone();
+                let pending = ids.clone();
+                return Task::perform(async move {
+                    let mut errors = Vec::new();
+                    for id in ids {
+                        if let Err(error) = crate::hue::set_light_attributes(address.clone(), key.clone(), id, brightness, color).await {
+                            errors.push(error);
+                        }
+                    }
+                    let snapshot = crate::hue::fetch_snapshot(address, key, true).await;
+                    ((!errors.is_empty()).then(|| errors.join("; ")), snapshot)
+                }, move |(error, snapshot)| cosmic::Action::App(
+                    Message::HueGroupSwitchFinished(pending, error, snapshot)
+                ));
             }
             Message::SetHueLightPower(id, on) => {
                 if self.hue_loading || self.hue_pending.contains(&id)
