@@ -282,10 +282,17 @@ pub async fn fetch_snapshot(base_url: String) -> Result<Snapshot, String> {
             use std::io::Read;
             let mut file = fs::OpenOptions::new()
                 .read(true)
-                .custom_flags(libc::O_NOFOLLOW)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
                 .open(local_snapshot_path())
                 .map_err(|error| format!("Cannot read local monitoring master snapshot: {error}"))?;
-            if file.metadata().map_err(|error| error.to_string())?.len() > 4 * 1024 * 1024 {
+            let metadata = file.metadata().map_err(|error| error.to_string())?;
+            if !metadata.file_type().is_file()
+                || metadata.uid() != unsafe { libc::geteuid() }
+                || metadata.mode() & 0o077 != 0
+            {
+                return Err("Local monitoring master snapshot has unexpected ownership or permissions".to_owned());
+            }
+            if metadata.len() > 4 * 1024 * 1024 {
                 return Err("Local monitoring master snapshot exceeds the 4 MiB limit".to_owned());
             }
             let mut bytes = Vec::new();
