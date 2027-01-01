@@ -74,6 +74,7 @@ pub enum LocalCommand {
     SetHueMotionEnabled { id: String, enabled: bool },
     SetGroupLightsPower { name: String, on: bool },
     CycleGroupLightScene { name: String },
+    SetHueLightAttributes { ids: Vec<String>, brightness: Option<f32>, color: Option<(f64, f64)> },
 }
 
 fn local_command_path() -> PathBuf {
@@ -156,6 +157,8 @@ pub async fn serve_local_commands(
                         LocalCommand::SetHueMotionEnabled { id, enabled } => crate::app::Message::SetHueMotionEnabled(id, enabled),
                         LocalCommand::SetGroupLightsPower { name, on } => crate::app::Message::SetGroupLightsPower(name, on),
                         LocalCommand::CycleGroupLightScene { name } => crate::app::Message::CycleGroupLightScene(name),
+                        LocalCommand::SetHueLightAttributes { ids, brightness, color } =>
+                            crate::app::Message::SetHueLightAttributes(ids, brightness, color),
                     };
                     if output.send(message).await.is_ok() { "ok" } else { "master unavailable" }
                 }
