@@ -6,6 +6,8 @@ use crate::weather::WeatherData;
 use std::sync::{OnceLock, atomic::{AtomicU64, Ordering}};
 use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use futures::SinkExt;
 
 static CLIENT_URL: OnceLock<String> = OnceLock::new();
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -63,6 +65,98 @@ pub struct Snapshot {
 }
 
 pub const LOCAL_CLIENT_URL: &str = "local://master";
+
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub enum LocalCommand {
+    SetDevicePower { ain: String, on: bool },
+}
+
+fn local_command_path() -> PathBuf {
+    if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        PathBuf::from(runtime_dir).join("cosmic-smartenergy-monitor.sock")
+    } else {
+        std::env::temp_dir().join(format!(
+            "cosmic-smartenergy-monitor-{}.sock",
+            unsafe { libc::geteuid() }
+        ))
+    }
+}
+
+pub async fn send_local_command(command: LocalCommand) -> Result<(), String> {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let mut stream = tokio::net::UnixStream::connect(local_command_path())
+            .await.map_err(|error| format!("Cannot reach local monitoring master: {error}"))?;
+        let mut payload = serde_json::to_vec(&command).map_err(|error| error.to_string())?;
+        payload.push(10);
+        stream.write_all(&payload).await.map_err(|error| error.to_string())?;
+        let mut response = Vec::new();
+        let mut byte = [0_u8; 1];
+        while response.len() < 32 {
+            let count = stream.read(&mut byte).await.map_err(|error| error.to_string())?;
+            if count == 0 || byte[0] == 10 { break; }
+            response.push(byte[0]);
+        }
+        if response == b"ok" { Ok(()) }
+        else { Err(String::from_utf8_lossy(&response).into_owned()) }
+    }).await.map_err(|_| "Local monitoring master command timed out".to_owned())?
+}
+
+pub async fn serve_local_commands(
+    output: &mut futures::channel::mpsc::Sender<crate::app::Message>,
+) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = local_command_path();
+    let _ = fs::remove_file(&path);
+    let listener = match tokio::net::UnixListener::bind(&path) {
+        Ok(listener) => listener,
+        Err(error) => {
+            crate::diagnostics::error(format!("Could not start local command socket: {error}"));
+            return;
+        }
+    };
+    if let Err(error) = fs::set_permissions(&path, fs::Permissions::from_mode(0o600)) {
+        crate::diagnostics::error(format!("Could not secure local command socket: {error}"));
+        return;
+    }
+    loop {
+        let (mut stream, _) = match listener.accept().await {
+            Ok(connection) => connection,
+            Err(error) => {
+                crate::diagnostics::warn(format!("Local command socket accept failed: {error}"));
+                continue;
+            }
+        };
+        let mut payload = Vec::with_capacity(128);
+        let mut chunk = [0_u8; 512];
+        let mut complete = false;
+        while payload.len() < 4096 {
+            let count = match stream.read(&mut chunk).await {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(_) => break,
+            };
+            if let Some(end) = chunk[..count].iter().position(|byte| *byte == 10) {
+                payload.extend_from_slice(&chunk[..end]);
+                complete = true;
+                break;
+            }
+            payload.extend_from_slice(&chunk[..count]);
+        }
+        let response = if complete {
+            match serde_json::from_slice::<LocalCommand>(&payload) {
+                Ok(LocalCommand::SetDevicePower { ain, on }) => {
+                    if output.send(crate::app::Message::SetDevicePower(ain, on)).await.is_ok() {
+                        "ok"
+                    } else { "master unavailable" }
+                }
+                Err(_) => "invalid command",
+            }
+        } else { "invalid command" };
+        let _ = stream.write_all(response.as_bytes()).await;
+        let _ = stream.write_all(&[10]).await;
+    }
+}
 
 fn local_snapshot_path() -> PathBuf {
     if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {

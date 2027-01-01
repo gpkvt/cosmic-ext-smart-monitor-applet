@@ -230,6 +230,21 @@ impl AppModel {
     }
 
     fn handle_message_inner(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
+        if let Message::SetDevicePower(ain, on) = &message
+            && self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL)
+        {
+            let key = crate::fritz::normalize_ain_for_selection(ain);
+            if key.is_empty() || self.pending_power_targets.contains_key(&key) {
+                return Task::none();
+            }
+            self.pending_power_targets.insert(key, *on);
+            let ain = ain.clone();
+            let on = *on;
+            let command = crate::remote::LocalCommand::SetDevicePower { ain: ain.clone(), on };
+            return Task::perform(crate::remote::send_local_command(command), move |result| {
+                cosmic::Action::App(Message::LocalCommandFinished(ain, on, result))
+            });
+        }
         if self.remote_client_url.is_some() && matches!(&message,
             Message::SetDevicePower(..) | Message::SetHueLightPower(..) | Message::LightOff(..)
             | Message::ApplyLightBrightness | Message::ApplyLightColor | Message::SetGroupLightsPower(..)
@@ -602,6 +617,22 @@ impl AppModel {
                         cosmic::Action::App(Message::PowerCommandFinished(ain, on, result))
                     },
                 );
+            }
+            Message::LocalCommandFinished(ain, _on, result) => {
+                let key = crate::fritz::normalize_ain_for_selection(&ain);
+                self.pending_power_targets.remove(&key);
+                match result {
+                    Ok(()) => {
+                        self.error = None;
+                        self.remote_loading = false;
+                        self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                    }
+                    Err(error) => {
+                        self.error = Some(format!(
+                            "Could not send power command to monitoring master: {error}"
+                        ));
+                    }
+                }
             }
             Message::PowerCommandFinished(ain, on, result) => {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
