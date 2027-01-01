@@ -268,6 +268,13 @@ impl AppModel {
                     cosmic::Action::App(Message::LocalCommandFinished(String::new(), false, result))
                 });
             }
+            let motion_target = match &message {
+                Message::SetHueMotionEnabled(id, enabled) => self.hue_sensors.iter()
+                    .find(|sensor| sensor.motion_id.as_deref() == Some(id.as_str()))
+                    .filter(|sensor| sensor.motion_enabled != Some(*enabled))
+                    .map(|_| (id.clone(), *enabled)),
+                _ => None,
+            };
             let power_target = match &message {
                 Message::SetHueLightPower(id, on) => Some((vec![id.clone()], *on)),
                 Message::LightOff(super::LightTarget::Light(id)) => Some((vec![id.clone()], false)),
@@ -293,6 +300,18 @@ impl AppModel {
                 _ => None,
             };
             if let Some(command) = command {
+                if let Some((id, enabled)) = motion_target {
+                    if self.pending_hue_motion_targets.contains_key(&id) {
+                        return Task::none();
+                    }
+                    self.pending_hue_motion_targets.insert(id.clone(), enabled);
+                    return Task::perform(
+                        crate::remote::send_local_command(command),
+                        move |result| cosmic::Action::App(
+                            Message::LocalHueMotionCommandFinished(id, enabled, result)
+                        ),
+                    );
+                }
                 if let Some((mut ids, on)) = power_target {
                     // Only wait for a state transition. If the current snapshot
                     // already shows the requested state, an older snapshot cannot
@@ -771,6 +790,39 @@ impl AppModel {
                     ).to_owned());
                 }
             }
+            Message::LocalHueMotionCommandFinished(id, enabled, result) => {
+                match result {
+                    Ok(()) => {
+                        self.error = None;
+                        self.remote_loading = false;
+                        self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                        return Task::perform(
+                            tokio::time::sleep(Duration::from_secs(8)),
+                            move |_| cosmic::Action::App(
+                                Message::LocalHueMotionConfirmationTimedOut(id, enabled)
+                            ),
+                        );
+                    }
+                    Err(error) => {
+                        if self.pending_hue_motion_targets.get(&id) == Some(&enabled) {
+                            self.pending_hue_motion_targets.remove(&id);
+                        }
+                        self.error = Some(format!(
+                            "Could not send Hue motion command to monitoring master: {error}"
+                        ));
+                    }
+                }
+            }
+            Message::LocalHueMotionConfirmationTimedOut(id, enabled) => {
+                let unconfirmed = self.pending_hue_motion_targets.get(&id) == Some(&enabled);
+                if unconfirmed {
+                    self.pending_hue_motion_targets.remove(&id);
+                    self.error = Some(crate::i18n::tr(
+                        &self.settings.language,
+                        "Motion command accepted, but sensor state was not confirmed",
+                    ).to_owned());
+                }
+            }
             Message::PowerCommandFinished(ain, on, result) => {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
                 match result {
@@ -815,7 +867,9 @@ impl AppModel {
             Message::RemoteSnapshotLoaded(result) => {
                 self.remote_loading = false;
                 self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
-                    if self.pending_power_targets.is_empty() && self.pending_hue_power_targets.is_empty() { 10 } else { 1 },
+                    if self.pending_power_targets.is_empty()
+                        && self.pending_hue_power_targets.is_empty()
+                        && self.pending_hue_motion_targets.is_empty() { 10 } else { 1 },
                 ));
                 match result {
                     Ok(snapshot) => {
@@ -839,6 +893,10 @@ impl AppModel {
                             &snapshot.hue_lights,
                         );
                         self.hue_lights = snapshot.hue_lights;
+                        clear_confirmed_hue_motion_changes(
+                            &mut self.pending_hue_motion_targets,
+                            &snapshot.hue_sensors,
+                        );
                         self.hue_sensors = snapshot.hue_sensors;
                         self.blink_cameras = snapshot.blink_cameras;
                         self.blink_up = snapshot.blink_up;
@@ -3555,6 +3613,19 @@ fn clear_confirmed_hue_power_changes(
     pending.retain(|id, expected| {
         !lights.iter().any(|light| {
             light.id == *id && light.on == Some(*expected)
+        })
+    });
+}
+
+
+fn clear_confirmed_hue_motion_changes(
+    pending: &mut std::collections::HashMap<String, bool>,
+    sensors: &[crate::hue::HueSensor],
+) {
+    pending.retain(|motion_id, expected| {
+        !sensors.iter().any(|sensor| {
+            sensor.motion_id.as_deref() == Some(motion_id.as_str())
+                && sensor.motion_enabled == Some(*expected)
         })
     });
 }
