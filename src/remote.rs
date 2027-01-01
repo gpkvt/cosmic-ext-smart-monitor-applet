@@ -45,6 +45,8 @@ pub struct Snapshot {
     pub input_ains: Vec<String>,
     pub hue_lights: Vec<HueLight>,
     pub hue_sensors: Vec<HueSensor>,
+    #[serde(default)]
+    pub hue_room_scene_revision: std::collections::HashMap<String, u64>,
     pub blink_cameras: Vec<crate::blink::BlinkCamera>,
     pub blink_up: bool,
     pub netatmo_sensors: Vec<NetatmoSensor>,
