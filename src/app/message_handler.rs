@@ -639,6 +639,11 @@ impl AppModel {
                     self.readings.extend(readings.into_iter().filter(|reading| self.settings.ains.contains(&reading.ain)));
                 }
             }
+            Message::LocalSnapshotPublished(result) => {
+                if let Err(error) = result {
+                    crate::diagnostics::warn(format!("Could not publish local monitoring snapshot: {error}"));
+                }
+            }
             Message::RemoteSnapshotLoaded(result) => {
                 self.remote_loading = false;
                 self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(10));
