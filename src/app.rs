@@ -647,6 +647,7 @@ impl AppModel {
     fn remote_snapshot(&self) -> crate::remote::Snapshot {
         crate::remote::Snapshot {
             timestamp: chrono::Utc::now().timestamp(),
+            refresh_interval_seconds: crate::monitoring::device_refresh_delay(self.settings.refresh_interval_seconds, false).as_secs(),
             devices: self.readings.clone(),
             known_devices: self.settings.known_devices.clone(),
             ains: self.settings.ains.clone(),

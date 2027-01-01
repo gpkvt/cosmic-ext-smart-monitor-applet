@@ -1031,9 +1031,7 @@ impl AppModel {
                 match result {
                     Ok(snapshot) => {
                         let local_master = self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL);
-                        let now = chrono::Utc::now().timestamp();
-                        let snapshot_stale = snapshot.timestamp > now.saturating_add(60)
-                            || now.saturating_sub(snapshot.timestamp) > 60;
+                        let snapshot_stale = snapshot.is_stale(chrono::Utc::now().timestamp());
                         self.settings.ains = snapshot.ains;
                         self.settings.known_devices = snapshot.known_devices;
                         self.settings.input_ains = snapshot.input_ains.iter()
@@ -1076,28 +1074,28 @@ impl AppModel {
                         self.error = (snapshot.fritz_error || snapshot_stale).then(|| {
                             if snapshot_stale {
                                 if local_master { crate::i18n::tr(&self.settings.language, "Monitoring master snapshot is stale") }
-                                else { "Headless snapshot is stale".into() }
+                                else { "Headless snapshot is stale" }
                             } else if local_master {
                                 crate::i18n::tr(&self.settings.language, "Monitoring master reports a device integration error")
                             } else {
-                                "Headless source reports a device integration error".into()
+                                "Headless source reports a device integration error"
                             }
-                        });
+                        }).map(str::to_owned);
                         self.hue_error = snapshot.hue_error.then(|| if local_master {
                             crate::i18n::tr(&self.settings.language, "Monitoring master reports a Hue integration error")
                         } else {
-                            "Headless source reports a Hue integration error".into()
-                        });
+                            "Headless source reports a Hue integration error"
+                        }).map(str::to_owned);
                         self.netatmo_error = snapshot.netatmo_error.then(|| if local_master {
                             crate::i18n::tr(&self.settings.language, "Monitoring master reports a Netatmo integration error")
                         } else {
-                            "Headless source reports a Netatmo integration error".into()
-                        });
+                            "Headless source reports a Netatmo integration error"
+                        }).map(str::to_owned);
                         self.weather_error = snapshot.weather_error.then(|| if local_master {
                             crate::i18n::tr(&self.settings.language, "Monitoring master reports a weather integration error")
                         } else {
-                            "Headless source reports a weather integration error".into()
-                        });
+                            "Headless source reports a weather integration error"
+                        }).map(str::to_owned);
                         if let Some(ledger) = snapshot.energy_ledger {
                             *self.energy_ledger.write().unwrap_or_else(|error| error.into_inner()) = ledger;
                             self.menu_energy_cache.expire(self.settings.refresh_interval_seconds);
@@ -1112,7 +1110,7 @@ impl AppModel {
                         let source = if self.remote_client_url.as_deref() == Some(crate::remote::LOCAL_CLIENT_URL) {
                             crate::i18n::tr(&self.settings.language, "Monitoring master")
                         } else {
-                            "Headless client".into()
+                            "Headless client"
                         };
                         self.error = Some(format!("{source}: {error}"));
                         crate::diagnostics::warn(format!("{source} refresh failed: {error}"));
