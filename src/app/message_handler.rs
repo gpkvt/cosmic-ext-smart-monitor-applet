@@ -854,6 +854,47 @@ impl AppModel {
                     ).to_owned());
                 }
             }
+            Message::LocalHueAttributesCommandFinished(ids, brightness, color, result) => {
+                match result {
+                    Ok(()) => {
+                        self.error = None;
+                        self.remote_loading = false;
+                        self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
+                        return Task::perform(
+                            tokio::time::sleep(Duration::from_secs(8)),
+                            move |_| cosmic::Action::App(
+                                Message::LocalHueAttributesConfirmationTimedOut(ids, brightness, color)
+                            ),
+                        );
+                    }
+                    Err(error) => {
+                        for id in &ids {
+                            if self.pending_hue_attribute_targets.get(id) == Some(&(brightness, color)) {
+                                self.pending_hue_attribute_targets.remove(id);
+                            }
+                        }
+                        self.error = Some(format!(
+                            "Could not send Hue light settings to monitoring master: {error}"
+                        ));
+                    }
+                }
+            }
+            Message::LocalHueAttributesConfirmationTimedOut(ids, brightness, color) => {
+                let unconfirmed = ids.iter().any(|id| {
+                    self.pending_hue_attribute_targets.get(id) == Some(&(brightness, color))
+                });
+                for id in &ids {
+                    if self.pending_hue_attribute_targets.get(id) == Some(&(brightness, color)) {
+                        self.pending_hue_attribute_targets.remove(id);
+                    }
+                }
+                if unconfirmed {
+                    self.error = Some(crate::i18n::tr(
+                        &self.settings.language,
+                        "Light settings accepted, but device state was not confirmed",
+                    ).to_owned());
+                }
+            }
             Message::PowerCommandFinished(ain, on, result) => {
                 let key = crate::fritz::normalize_ain_for_selection(&ain);
                 match result {
@@ -900,7 +941,8 @@ impl AppModel {
                 self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(
                     if self.pending_power_targets.is_empty()
                         && self.pending_hue_power_targets.is_empty()
-                        && self.pending_hue_motion_targets.is_empty() { 10 } else { 1 },
+                        && self.pending_hue_motion_targets.is_empty()
+                        && self.pending_hue_attribute_targets.is_empty() { 10 } else { 1 },
                 ));
                 match result {
                     Ok(snapshot) => {
@@ -921,6 +963,10 @@ impl AppModel {
                         self.readings = snapshot.devices;
                         clear_confirmed_hue_power_changes(
                             &mut self.pending_hue_power_targets,
+                            &snapshot.hue_lights,
+                        );
+                        clear_confirmed_hue_attribute_changes(
+                            &mut self.pending_hue_attribute_targets,
                             &snapshot.hue_lights,
                         );
                         self.hue_lights = snapshot.hue_lights;
@@ -3657,6 +3703,29 @@ fn clear_confirmed_hue_motion_changes(
         !sensors.iter().any(|sensor| {
             sensor.motion_id.as_deref() == Some(motion_id.as_str())
                 && sensor.motion_enabled == Some(*expected)
+        })
+    });
+}
+
+
+fn clear_confirmed_hue_attribute_changes(
+    pending: &mut std::collections::HashMap<String, (Option<f64>, Option<(f64, f64)>)>,
+    lights: &[crate::hue::HueLight],
+) {
+    pending.retain(|id, (brightness, color)| {
+        !lights.iter().any(|light| {
+            if light.id != *id {
+                return false;
+            }
+            match (*brightness, *color) {
+                (Some(expected), _) => light.brightness
+                    .is_some_and(|actual| (actual - expected).abs() <= 0.5),
+                (None, Some((x, y))) => light.color_xy
+                    .is_some_and(|(actual_x, actual_y)| {
+                        (actual_x - x).abs() <= 0.002 && (actual_y - y).abs() <= 0.002
+                    }),
+                (None, None) => false,
+            }
         })
     });
 }
