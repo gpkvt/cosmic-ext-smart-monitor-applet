@@ -3,12 +3,13 @@ use crate::fritz::{FritzBoxSystemInfo, FritzDevice, FritzInternetBandwidth, Frit
 use crate::hue::{HueLight, HueSensor};
 use crate::netatmo::NetatmoSensor;
 use crate::weather::WeatherData;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, atomic::{AtomicU64, Ordering}};
 use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 use std::time::Duration;
 
 static CLIENT_URL: OnceLock<String> = OnceLock::new();
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+static SNAPSHOT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 pub fn set_client_url(url: String) {
     let _ = CLIENT_URL.set(url);
@@ -74,7 +75,8 @@ fn local_snapshot_path() -> PathBuf {
 /// Atomically publish the latest in-memory monitoring state for local applet clients.
 pub fn publish_local_snapshot(snapshot: &Snapshot) -> Result<(), String> {
     let path = local_snapshot_path();
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let sequence = SNAPSHOT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_extension(format!("{}.{}.tmp", std::process::id(), sequence));
     let payload = serde_json::to_vec(snapshot).map_err(|error| error.to_string())?;
     let mut file = fs::OpenOptions::new()
         .write(true)
@@ -97,8 +99,18 @@ pub fn publish_local_snapshot(snapshot: &Snapshot) -> Result<(), String> {
 pub async fn fetch_snapshot(base_url: String) -> Result<Snapshot, String> {
     if base_url == LOCAL_CLIENT_URL {
         return tokio::task::spawn_blocking(|| {
-            let bytes = fs::read(local_snapshot_path())
+            use std::io::Read;
+            let mut file = fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(local_snapshot_path())
                 .map_err(|error| format!("Cannot read local monitoring master snapshot: {error}"))?;
+            if file.metadata().map_err(|error| error.to_string())?.len() > 4 * 1024 * 1024 {
+                return Err("Local monitoring master snapshot exceeds the 4 MiB limit".to_owned());
+            }
+            let mut bytes = Vec::new();
+            file.take(4 * 1024 * 1024 + 1).read_to_end(&mut bytes)
+                .map_err(|error| error.to_string())?;
             serde_json::from_slice(&bytes)
                 .map_err(|_| "Local monitoring master returned an invalid snapshot".to_owned())
         }).await.map_err(|error| error.to_string())?;
