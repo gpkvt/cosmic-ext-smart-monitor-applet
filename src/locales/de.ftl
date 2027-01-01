@@ -854,6 +854,7 @@ battery-discharging = Entlädt
 local-power-state-unconfirmed = Schaltbefehl angenommen, aber der Gerätezustand wurde nicht bestätigt
 local-hue-motion-unconfirmed = Bewegungsbefehl angenommen, aber der Sensorzustand wurde nicht bestätigt
 local-hue-attributes-unconfirmed = Lichteinstellungen angenommen, aber der Gerätezustand wurde nicht bestätigt
+settings-were-not-saved = Einstellungen wurden nicht gespeichert
 local-hue-scene-unconfirmed = Szenenwechsel angenommen, aber die neue Szene wurde nicht bestätigt
 
 monitoring-master-snapshot-is-stale = Snapshot des Monitoring-Masters ist veraltet

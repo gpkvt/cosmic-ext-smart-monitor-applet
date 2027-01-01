@@ -188,6 +188,7 @@ fn publish(state: &Shared, settings: &FritzSettings, address: &str) {
         netatmo_error: state.netatmo_error,
         weather_error: state.weather_error,
         energy_ledger: None,
+        settings: None,
     };
     match serde_json::to_string(&snapshot) {
         Ok(payload) => crate::prometheus::publish_snapshot(true, address, payload),

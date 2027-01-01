@@ -10,6 +10,7 @@ mod temperature_graph;
 mod weather_forecast_graph;
 mod solar_heatmap;
 mod message_handler;
+mod settings_sync;
 mod popup;
 mod panel;
 mod panel_cache;
@@ -134,6 +135,9 @@ pub struct AppModel {
     home_assistant_entities_error: Option<String>,
     mqtt_test: Option<Result<String, String>>,
     settings_save_at: Option<Instant>,
+    /// Saved settings this panel last synchronized with; `None` adopts the next ones unchanged.
+    settings_baseline: Option<crate::fritz::SettingsEntries>,
+    settings_update_in_flight: bool,
 
     energy_ledger: Arc<RwLock<crate::energy_ledger::EnergyLedger>>,
     temperature_history_dirty: bool,
@@ -220,6 +224,9 @@ pub enum Message {
     StartupReadings(Vec<crate::fritz::FritzReading>),
     RemoteSnapshotLoaded(Result<crate::remote::Snapshot, String>),
     LocalSnapshotPublished(Result<(), String>),
+    /// Changed settings received by the master from another local panel.
+    UpdateSettingsFromPanel(crate::fritz::SettingsEntries, crate::remote::CommandReply),
+    SettingsUpdateFinished(Result<(), String>),
     Updated(Box<Result<FritzFetchResult, String>>),
     SetDevicePower(String, bool),
     PowerCommandFinished(String, bool, Result<(), String>),
@@ -670,6 +677,7 @@ impl AppModel {
             netatmo_error: self.netatmo_error.is_some(),
             weather_error: self.weather_error.is_some(),
             energy_ledger: Some(self.energy_ledger.read().unwrap_or_else(|error| error.into_inner()).clone()),
+            settings: None,
         }
     }
 
@@ -938,6 +946,12 @@ impl AppModel {
     }
 
     fn persist_settings(&mut self) {
+        if self.uses_local_master() {
+            // Only the master writes shared settings. Send them once the user
+            // pauses instead of on every keystroke.
+            self.schedule_settings_save();
+            return;
+        }
         self.settings_save_at = None;
         match self.settings.save() {
             Ok(()) => {
@@ -948,6 +962,16 @@ impl AppModel {
             }
         }
     }
+}
+
+fn set_popup_auto_blur(core: &mut cosmic::Core, strength: u8) {
+    let mut auto_blur = core.auto_blur();
+    if strength == 0 {
+        auto_blur.remove(cosmic::core::Auto::Popup);
+    } else {
+        auto_blur.insert(cosmic::core::Auto::Popup);
+    }
+    core.set_auto_blur(auto_blur);
 }
 
 fn refresh_spinner_frame(started_at: Instant) -> String {
@@ -1099,13 +1123,8 @@ impl cosmic::Application for AppModel {
         let remote_url = crate::remote::client_url().map(str::to_owned).or_else(|| {
             settings.client_mode_enabled.then(|| crate::remote::normalize_client_url(&settings.client_mode_url)).flatten()
         }).or_else(|| (!crate::master::is_master()).then(|| crate::remote::LOCAL_CLIENT_URL.to_owned()));
-        let mut auto_blur = core.auto_blur();
-        if settings.popup_blur == 0 {
-            auto_blur.remove(cosmic::core::Auto::Popup);
-        } else {
-            auto_blur.insert(cosmic::core::Auto::Popup);
-        }
-        core.set_auto_blur(auto_blur);
+        let settings_baseline = settings.entries().ok();
+        set_popup_auto_blur(&mut core, settings.popup_blur);
         let setup_assistant = !settings.setup_completed && remote_url.is_none();
         if setup_assistant && settings.url.trim().is_empty() {
             settings.url = "http://fritz.box".into();
@@ -1241,6 +1260,7 @@ impl cosmic::Application for AppModel {
                 weather_forecast_loading: restore_forecast,
                 refresh_started_at: remote_url.is_none().then(Instant::now),
                 remote_client_url: remote_url.clone(),
+                settings_baseline,
                 remote_loading: remote_url.is_some(),
                 remote_next_refresh_at: remote_url.as_ref().map(|_| Instant::now() + Duration::from_secs(10)),
                 ..Default::default()
@@ -1352,7 +1372,8 @@ impl cosmic::Application for AppModel {
             | Message::SetTemperatureDeviceOutdoor(..)
             | Message::MoveGroup(..) | Message::MoveTemperatureDevice(..) | Message::DevicesLoaded(_)
             | Message::AddGroup | Message::RenameGroup(..) | Message::DeleteGroup(..) | Message::AssignGroup(..)
-            | Message::AssignDeviceParent(..) | Message::RemoveDevice(_) | Message::RemoveInactiveDevices);
+            | Message::AssignDeviceParent(..) | Message::RemoveDevice(_) | Message::RemoveInactiveDevices
+            | Message::UpdateSettingsFromPanel(..));
         let publish_metrics = refresh_live || matches!(&message,
             Message::PrometheusEnabledChanged(_) | Message::PrometheusBindChanged(_));
         let weather_only = matches!(&message, Message::WeatherUpdated(_) | Message::WeatherEnabledChanged(_) | Message::OpenWeatherMapApiKeyChanged(_) | Message::WeatherLocationChanged(_));
@@ -1417,10 +1438,11 @@ impl cosmic::Application for AppModel {
                 self.observe_device_graph_values(key, values);
             }
         }
+        let local_client = self.uses_local_master();
         if std::mem::take(&mut self.temperature_history_dirty) {
             let mut ledger = self.energy_ledger.write().unwrap_or_else(|error| error.into_inner());
             ledger.prune_device_samples(chrono::Utc::now().timestamp());
-            ledger.queue_save();
+            if !local_client { ledger.queue_save(); }
         }
         if publish_metrics && !self.startup_power_pending { self.publish_metrics(); }
         let sources_pending = self.refresh_started_at.is_some() || self.hue_loading
@@ -1429,7 +1451,7 @@ impl cosmic::Application for AppModel {
             self.startup_pending = false;
             self.startup_panel_cache = None;
         }
-        let cache_task = if fresh_source && !self.startup_pending && !sources_pending && self.settings.setup_completed
+        let cache_task = if fresh_source && !local_client && !self.startup_pending && !sources_pending && self.settings.setup_completed
             && !self.panel_cache_saving
             && self.panel_cache_last_saved.is_none_or(|at| at.elapsed() >= Duration::from_secs(120))
             && let Some(snapshot) = panel_cache::Snapshot::capture(self)
