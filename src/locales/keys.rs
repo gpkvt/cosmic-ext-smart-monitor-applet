@@ -736,4 +736,5 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Remove item", "remove-item"),
     ("Power command accepted, but device state was not confirmed", "local-power-state-unconfirmed"),
     ("Motion command accepted, but sensor state was not confirmed", "local-hue-motion-unconfirmed"),
+    ("Light settings accepted, but device state was not confirmed", "local-hue-attributes-unconfirmed"),
 ];
