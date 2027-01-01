@@ -3682,6 +3682,12 @@ impl AppModel {
                 thresholds.low_c = low_c.clamp(-10, 30).min(thresholds.high_c - 1);
                 self.schedule_settings_save();
             }
+            Message::MonitorHeightChanged { output, height } => {
+                if output == self.core.applet.output_name {
+                    self.monitor_height = Some(height);
+                }
+                return Task::none();
+            }
             Message::OpenPopup => {
                 // A compositor-dismissed XDG popup may already be gone even if
                 // its close notification was not delivered to the applet.
@@ -3706,8 +3712,8 @@ impl AppModel {
                 // that window's monitor works only for one output in a
                 // multi-monitor panel setup and can leave other applets
                 // waiting forever without ever creating their popup.
-                // Let the Wayland popup positioner constrain the surface to
-                // the source output instead of querying the parent window.
+                // Use the height announced for the source output instead, and
+                // let the Wayland popup positioner constrain the surface.
                 let mut settings =
                     self.core
                         .applet
@@ -3718,12 +3724,13 @@ impl AppModel {
                 } else {
                     0.0
                 };
-                let max_height = popup_available_height(None, source_panel_height);
+                let max_height = popup_available_height(self.monitor_height, source_panel_height);
                 self.popup_max_height = Some(max_height);
                 let width = 720;
                 crate::diagnostics::popup(format!(
-                    "creating popup on output {:?}: monitor_height=unknown, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
+                    "creating popup on output {:?}: monitor_height={:?}, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
                     self.core.applet.output_name,
+                    self.monitor_height,
                     self.core.applet.is_horizontal(),
                     settings.positioner.anchor_rect.x, settings.positioner.anchor_rect.y,
                     settings.positioner.anchor_rect.width, settings.positioner.anchor_rect.height,

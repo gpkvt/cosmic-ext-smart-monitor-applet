@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use the full monitor height for the popup on screens taller than 1080 px instead of stopping at 1080 px.
+
 - Fix build errors in the monitoring master status messages.
 
 - Fix a permanent "Connection error" on additional monitors and headless clients when any device reports no temperature, which made the whole shared snapshot unreadable.
