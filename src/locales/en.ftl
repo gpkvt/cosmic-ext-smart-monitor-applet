@@ -851,3 +851,4 @@ simulated-battery-status = Simulated battery status
 battery-idle = Idle
 battery-charging = Charging
 battery-discharging = Discharging
+local-power-state-unconfirmed = Power command accepted, but device state was not confirmed
