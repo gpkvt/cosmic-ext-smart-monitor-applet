@@ -143,8 +143,11 @@ pub async fn serve_local_commands(
         let mut payload = Vec::with_capacity(128);
         let mut chunk = [0_u8; 512];
         let mut complete = false;
+        // Apply one deadline to the entire frame, not a fresh timeout for
+        // every read; a peer must not keep the master occupied by drip-feeding.
+        let frame_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
         while payload.len() < 4096 {
-            let count = match tokio::time::timeout(Duration::from_secs(3), stream.read(&mut chunk)).await {
+            let count = match tokio::time::timeout_at(frame_deadline, stream.read(&mut chunk)).await {
                 Ok(Ok(0)) => break,
                 Ok(Ok(count)) => count,
                 _ => break,
