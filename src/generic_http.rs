@@ -22,7 +22,7 @@ async fn limited_json(mut response: Response) -> Result<Value, String> {
     serde_json::from_slice(&body).map_err(|_| "Generic HTTP endpoint returned invalid JSON".into())
 }
 
-fn number(value: &Value, pointer: &str) -> Option<f64> {
+pub(crate) fn number(value: &Value, pointer: &str) -> Option<f64> {
     let pointer = pointer.trim();
     if pointer.is_empty() { return None; }
     value.pointer(pointer).and_then(|value| {

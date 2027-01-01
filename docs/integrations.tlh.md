@@ -10,8 +10,8 @@
 | Netatmo Weather Stations | read-only station/module sensor; power data Hutlh | Netatmo cloud HTTPS API, OAuth read_station |
 | Generic HTTP(S) JSON | mapped power/environment from many JSON endpoint | configured HTTP(S) GET |
 | OpenWeatherMap | weather, outdoor pollutant, AQI 1–5, forecast | Internet API key |
-| Home Assistant | read-only mapped power/environment entity | REST API, long-lived token |
-| MQTT | live numeric power/environment measurement | MQTT broker, optional credential, exact topic |
+| Home Assistant | read-only device law'; mapped power/environment entity | REST API, long-lived token |
+| MQTT | device law'; live numeric/JSON power/environment measurement | MQTT broker, optional credential, exact topic |
 
 Actual measurement device firmware/API depend. Hue scene, dimming, rooms/groups implementbe'. Netatmo Weather Station je supported module neH; thermostat, camera, other family Hutlh.
 
@@ -56,7 +56,7 @@ GET-only; TLS certificate validate; 10-second timeout; 256 KiB response limit. A
 
 Read-only GET /api/states REST endpoint Daq configured entity yIread. Home Assistant user profile Daq long-lived access token yIchenmoH; URL, token, entity ID Settings → Connection → Home Assistant Daq configure. Entered entity ID neH map; other state ignore.
 
-Optional power, temperature, humidity, CO₂, pressure, noise, illuminance entity yImap. unit_of_measurement attribute yIlo'; supported unit convert (kW→W, °F→°C, Pa→hPa, K→°C). Unavailable, unknown, nonnumeric, unsupported-unit state omit. Mapped power normal live power/energy Daq chel; environment other sensor Daq. Virtual Home Assistant device other device rur selectlaH.
+Optional power, temperature, humidity, CO₂, pressure, noise, illuminance entity yImap. unit_of_measurement attribute yIlo'; supported unit convert (kW→W, °F→°C, Pa→hPa, K→°C). Unavailable, unknown, nonnumeric, unsupported-unit state omit. Mapped power normal live power/energy Daq chel; environment other sensor Daq. Each device: **Add Home Assistant device** yIwIv. Each device device list Daq nargh. Version 1.15 pa' mapping: first device moj; history pol.
 
 Read-only: service/control endpoint callbe'. Each normal device refresh /api/states list wa'logh fetch; timeout 10s, response 4 MiB limit. TLS validate; redirect disable, bearer token forwardbe'. Untrusted network HTTPS prefer. Token owner-only settings file Daq save.
 
@@ -66,8 +66,8 @@ Headless: cosmic-smartenergy-monitor --headless --setup; wizard URL/token/entity
 
 Persistent read-only broker subscription. Settings → Connection → MQTT sensor integration pagh terminal headless setup Daq configure. Plain TCP mqtt://broker:1883; TLS mqtts://broker:8883 certificate validation. Broker credential owner-only settings file Daq save; untrusted network credential/measurement crosschugh mqtts:// prefer. Plain mqtt:// encryptbe'.
 
-Each measurement exact topic: power (W), temperature (°C), humidity (%), CO₂ (ppm), pressure (hPa), noise (dB), illuminance (lx). Payload plain numeric value indicated unit. Unused topic blank. Wildcard filter/JSON payload supportedbe'. Client QoS 1 subscription request, delivered message acknowledge. Retained MQTT message recommend; latest value subscription pIq immediately qem.
+Each measurement exact topic: power (W), temperature (°C), humidity (%), CO₂ (ppm), pressure (hPa), noise (dB), illuminance (lx). Value numeric, indicated unit. Unused topic blank. Wildcard filter supportedbe'. JSON message: topic, `#`, JSON Pointer yIghItlh: `zigbee2mqtt/plug#/power`, `tele/plug/SENSOR#/ENERGY/Power`. Client QoS 1 subscription request, delivered message acknowledge. Retained MQTT message recommend; latest value subscription pIq immediately qem.
 
-One aggregate MQTT sensors device create. Incoming message cached reading immediately update; five minutes pIq value unavailable. Persistent connection reconnect automatically; same cached device/energy/Prometheus path desktop applet rur. Headless incoming update Prometheus Daq publish; next poll waitbe'.
+Each device: **Add MQTT device** yIwIv. Version 1.15 pa' device, history je pol. Incoming message cached reading immediately update; five minutes pIq value unavailable. Persistent connection reconnect automatically; same cached device/energy/Prometheus path desktop applet rur. Headless incoming update Prometheus Daq publish; next poll waitbe'.
 
 Headless: cosmic-smartenergy-monitor --headless --setup, MQTT enable, broker URL, optional credential, topic mapping yIchel. cosmic-smartenergy-monitor --headless service yIstart; graphical session poQbe'.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Support any number of Home Assistant and MQTT devices, each with its own name, measurements, group, role and history. Existing single mappings become the first device and keep their history.
+
+- Read measurements from JSON MQTT messages by appending `#` and a JSON Pointer to the topic, for example `zigbee2mqtt/plug#/power`.
+
+- Keep monitoring the remaining MQTT topics when the broker refuses some of them.
+
+- Fix the corrupted label of unnamed HTTP devices.
+
 - Use the full monitor height for the popup on screens taller than 1080 px instead of stopping at 1080 px.
 
 - Fix build errors in the monitoring master status messages.

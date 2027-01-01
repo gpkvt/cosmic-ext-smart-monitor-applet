@@ -16,8 +16,8 @@ Nutzen Sie eine Integration oder kombinieren Sie mehrere. Verfügbare Messwerte 
 | Philips Hue | Kompatible Lampen sowie Umwelt- und Bewegungssensoren | Lokale Bridge |
 | Netatmo | Wetterstation und unterstützte Modulwerte | Cloud |
 | Blink | Zuletzt gemeldete Kamera-/Türklingeltemperatur, Batterie und Bewegungskonfiguration, sofern verfügbar | Experimentelle Cloud-Integration |
-| Home Assistant | Zugeordnete Sensor-Entitäten für Leistungs- und Umgebungswerte; Einheitenumrechnung wird unterstützt | Home-Assistant-REST-API |
-| MQTT | Leistungs- und Umgebungswerte aus konfigurierten Topics; QoS-1-Abonnements und TLS werden unterstützt | MQTT- oder MQTT-over-TLS-Broker |
+| Home Assistant | Mehrere Geräte mit zugeordneten Sensor-Entitäten für Leistungs- und Umgebungswerte; Einheitenumrechnung wird unterstützt | Home-Assistant-REST-API |
+| MQTT | Mehrere Geräte mit Leistungs- und Umgebungswerten aus numerischen oder JSON-Nachrichten; QoS-1-Abonnements und TLS werden unterstützt | MQTT- oder MQTT-over-TLS-Broker |
 | Generisches HTTP(S)-JSON | Mehrere unabhängige Endpunkte; JSON-Pointer-Zuordnung für Leistung, Temperatur, Luftfeuchtigkeit, CO₂, Druck, Geräuschpegel und Beleuchtungsstärke | HTTP- oder HTTPS-JSON-Endpunkt |
 | OpenWeatherMap | Aktuelle Bedingungen, Vorhersagen und Außenluftbelastung | Internet-API |
 

@@ -16,8 +16,8 @@ Use one integration or combine several. Available readings and controls depend o
 | Philips Hue | Compatible lights and environmental or motion sensors | Local bridge |
 | Netatmo | Weather Station and supported module readings | Cloud |
 | Blink | Last-reported camera or doorbell temperature, battery and motion configuration where available | Experimental cloud integration |
-| Home Assistant | Mapped sensor entities for power and environmental measurements; unit conversion is supported | Home Assistant REST API |
-| MQTT | Power and environmental sensor readings published to configured topics; QoS 1 subscriptions and TLS are supported | MQTT or MQTT over TLS broker |
+| Home Assistant | Multiple devices with mapped sensor entities for power and environmental measurements; unit conversion is supported | Home Assistant REST API |
+| MQTT | Multiple devices with power and environmental readings from numeric or JSON messages; QoS 1 subscriptions and TLS are supported | MQTT or MQTT over TLS broker |
 | Generic HTTP(S) JSON | Multiple independent endpoints; JSON Pointer mapping for power, temperature, humidity, CO₂, pressure, noise and illuminance | HTTP or HTTPS JSON endpoint |
 | OpenWeatherMap | Current conditions, forecasts and outdoor air pollution | Internet API |
 

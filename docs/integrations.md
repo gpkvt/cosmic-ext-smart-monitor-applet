@@ -10,8 +10,8 @@
 | **Netatmo Weather Stations** | Read-only station/module readings and sensor readings; no power data | Netatmo cloud HTTPS API, OAuth `read_station` |
 | **Generic HTTP(S) JSON** | User-mapped power and environmental measurements from any number of JSON endpoints | Configured HTTP(S) GET endpoints |
 | **OpenWeatherMap** | Conditions, outdoor pollutant concentrations and 1–5 air pollution index, plus forecast | Internet API key |
-| **Home Assistant** | Read-only power and environmental sensor entities, mapped by entity ID | Home Assistant REST API, long-lived access token |
-| **MQTT** | Live power and environmental measurements from numeric MQTT topics | MQTT broker URL; optional username/password; exact topic per measurement |
+| **Home Assistant** | Any number of read-only devices with power and environmental sensor entities, mapped by entity ID | Home Assistant REST API, long-lived access token |
+| **MQTT** | Any number of devices with live power and environmental measurements from numeric or JSON MQTT messages | MQTT broker URL; optional username/password; exact topic per measurement |
 
 Actual measurements depend on each device and its firmware/API. Hue scenes, dimming, rooms and groups are not implemented. The Netatmo integration is limited to Weather Stations and their supported modules, not thermostats, cameras or other Netatmo product families.
 
@@ -62,9 +62,9 @@ Requests are GET-only, use normal TLS certificate validation, time out after 10 
 
 The Home Assistant integration reads configured entities through the read-only `GET /api/states` REST endpoint. Create a long-lived access token in your Home Assistant user profile, then configure the instance URL, token and entity IDs under **Settings → Connection → Home Assistant**. Only the entity IDs you enter are mapped; other Home Assistant states are ignored.
 
-Map optional entities for power, temperature, humidity, CO₂, pressure, noise and illuminance. The integration uses each entity's `unit_of_measurement` attribute and converts supported values to the applet's units (including kW to W, °F to °C, Pa to hPa and K to °C). Unavailable, unknown, non-numeric or unsupported-unit states are omitted. The mapped power sensor contributes to normal live power and energy calculations; environmental readings appear with other device sensors. The virtual **Home Assistant** device can be selected like other devices.
+Choose **Add Home Assistant device** for each device you want to monitor, then map optional entities for power, temperature, humidity, CO₂, pressure, noise and illuminance. Use **Fetch Home Assistant entities** to pick them from a list. The integration uses each entity's `unit_of_measurement` attribute and converts supported values to the applet's units (including kW to W, °F to °C, Pa to hPa and K to °C). Unavailable, unknown, non-numeric or unsupported-unit states are omitted. Mapped power sensors contribute to normal live power and energy calculations; environmental readings appear with other device sensors. Each device appears separately in the device list, so you can assign it to a group, mark it as an input device or link it to a parent meter. A mapping from a version before 1.15 becomes the first device and keeps its history.
 
-Home Assistant is read-only: the applet does not call service or control endpoints. It fetches the state list once per normal device refresh, with a 10-second timeout and 4 MiB response limit. TLS certificates are verified normally and redirects are disabled so the bearer token is not forwarded. Prefer HTTPS when crossing an untrusted network. The long-lived token is stored in the owner-only settings file.
+Home Assistant is read-only: the applet does not call service or control endpoints. It fetches the state list once per normal device refresh, regardless of the number of devices, with a 10-second timeout and 4 MiB response limit. TLS certificates are verified normally and redirects are disabled so the bearer token is not forwarded. Prefer HTTPS when crossing an untrusted network. The long-lived token is stored in the owner-only settings file.
 
 For a headless installation, configure it with `cosmic-smartenergy-monitor --headless --setup`; the wizard prompts for the URL, token and entity IDs without echoing the token. The same saved configuration is used by `cosmic-smartenergy-monitor --headless`, so no desktop session is required. Enable the Prometheus exporter as part of the headless setup to publish the cached Home Assistant readings.
 
@@ -72,9 +72,21 @@ For a headless installation, configure it with `cosmic-smartenergy-monitor --hea
 
 The MQTT integration maintains a persistent, read-only subscription to a broker. Configure it under **Settings → Connection → MQTT sensor integration** or through the terminal-only headless setup. Use `mqtt://broker:1883` for plain TCP or `mqtts://broker:8883` for TLS with broker certificate validation. Broker credentials are stored in the owner-only settings file; prefer `mqtts://` whenever credentials or measurements cross an untrusted network. Plain `mqtt://` does not encrypt credentials or payloads.
 
-Enter an exact topic for each measurement you want to use: power (W), temperature (°C), humidity (%), CO₂ (ppm), pressure (hPa), noise (dB) and illuminance (lx). Each message payload must be a plain numeric value in the indicated unit. Leave unused topic fields empty. Wildcard topic filters and JSON payloads are not supported. The client requests QoS 1 subscriptions and acknowledges delivered messages. Retained MQTT messages are recommended so the latest value is delivered immediately after subscription.
+Choose **Add MQTT device** for each device you want to monitor and give it a name. Enter an exact topic for each measurement you want to use: power (W), temperature (°C), humidity (%), CO₂ (ppm), pressure (hPa), noise (dB) and illuminance (lx). Values must be numeric and in the indicated unit. Leave unused topic fields empty. Wildcard topic filters are not supported.
 
-The integration creates one aggregate **MQTT sensors** device. Incoming messages update its cached readings immediately; values older than five minutes are treated as unavailable. The persistent connection reconnects automatically and uses the same cached device, energy and Prometheus paths as the desktop applet. The headless process also publishes incoming MQTT updates to Prometheus without waiting for the next polling interval.
+For JSON messages, append `#` and a JSON Pointer (RFC 6901) to the topic. Several measurements can use the same topic:
+
+| Source | Example |
+| --- | --- |
+| Plain number | `home/power` |
+| Zigbee2MQTT | `zigbee2mqtt/plug#/power` |
+| Tasmota telemetry | `tele/plug/SENSOR#/ENERGY/Power` |
+
+A JSON message without the mapped field keeps the previous value until it becomes stale.
+
+The client requests QoS 1 subscriptions and acknowledges delivered messages. Retained MQTT messages are recommended so the latest value is delivered immediately after subscription.
+
+Each device appears separately in the device list. The single device from a version before 1.15 is kept together with its history. Incoming messages update the cached readings immediately; values older than five minutes are treated as unavailable. The persistent connection reconnects automatically and uses the same cached device, energy and Prometheus paths as the desktop applet. The headless process also publishes incoming MQTT updates to Prometheus without waiting for the next polling interval.
 
 For headless use, run `cosmic-smartenergy-monitor --headless --setup` and enable MQTT when prompted. Enter the broker URL, optional credentials and topic mappings. Start the service with `cosmic-smartenergy-monitor --headless`; no graphical session is required.
 

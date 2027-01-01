@@ -1,6 +1,8 @@
 //! Interactive, terminal-only headless setup. Reuse the applet's existing
 //! configuration and never persist partially completed/aborted prompts.
+use crate::device::Provider;
 use crate::fritz::{FritzDevice, FritzSettings};
+use crate::mapped_device::Measurement;
 use std::collections::HashSet;
 use std::io::{self, IsTerminal, Write};
 use std::net::IpAddr;
@@ -149,6 +151,44 @@ fn confirm(prompt: &str, default: bool) -> Result<bool, String> {
         }
         println!("Please type yes or no.");
     }
+}
+
+/// Review the devices of a mapped provider, then offer to add more.
+fn prompt_mapped_devices(settings: &mut FritzSettings, provider: Provider) -> Result<(), String> {
+    let (kind, source) = if provider == Provider::Mqtt { ("MQTT", "topic") } else { ("Home Assistant", "entity ID") };
+    println!("Each {kind} device maps one {source} per measurement. Leave unused measurements empty.");
+    if provider == Provider::Mqtt {
+        println!("Use exact topics; for JSON payloads append # and a JSON Pointer, e.g. zigbee2mqtt/plug#/power");
+    }
+    let existing: Vec<_> = settings.mapped_devices(provider).iter()
+        .map(|device| (device.id.clone(), device.display_name().to_owned())).collect();
+    for (id, name) in existing {
+        if !confirm(&format!("Keep {kind} device \"{name}\"?"), true)? {
+            settings.remove_mapped_device(&id);
+        } else if confirm(&format!("Edit \"{name}\"?"), false)? {
+            prompt_mapped_device(settings, &id, source)?;
+        }
+    }
+    while confirm(&format!("Add {}{kind} device?", if settings.mapped_devices(provider).is_empty() { "" } else { "another " }),
+        settings.mapped_devices(provider).is_empty())?
+    {
+        if let Some(id) = settings.add_mapped_device(provider, &format!("{kind} device")) {
+            prompt_mapped_device(settings, &id, source)?;
+        }
+    }
+    Ok(())
+}
+
+fn prompt_mapped_device(settings: &mut FritzSettings, id: &str, source: &str) -> Result<(), String> {
+    let Some(device) = settings.mapped_device_mut(id) else { return Ok(()) };
+    device.name = prompt_value("Device name", &device.name)?;
+    for (measurement, label) in Measurement::ALL.into_iter().zip([
+        "Power (W)", "Temperature (C)", "Humidity (%)", "CO2 (ppm)", "Pressure (hPa)", "Noise (dB)", "Illuminance (lx)",
+    ]) {
+        let value = prompt_value(&format!("{label} {source}"), device.mapping(measurement))?;
+        device.set_mapping(measurement, value);
+    }
+    Ok(())
 }
 
 fn prompt_cloud_refresh(provider: &str, current: u16) -> Result<u16, String> {
@@ -400,36 +440,9 @@ pub fn run() -> Result<(), String> {
             "Home Assistant long-lived access token",
             &settings.home_assistant_token,
         )?;
-        println!("Enter optional entity IDs. Leave unused measurements empty.");
-        settings.home_assistant_power_entity = prompt_value("Power entity (W/kW)", &settings.home_assistant_power_entity)?;
-        settings.home_assistant_temperature_entity = prompt_value("Temperature entity", &settings.home_assistant_temperature_entity)?;
-        settings.home_assistant_humidity_entity = prompt_value("Humidity entity", &settings.home_assistant_humidity_entity)?;
-        settings.home_assistant_co2_entity = prompt_value("CO2 entity", &settings.home_assistant_co2_entity)?;
-        settings.home_assistant_pressure_entity = prompt_value("Pressure entity", &settings.home_assistant_pressure_entity)?;
-        settings.home_assistant_noise_entity = prompt_value("Noise entity", &settings.home_assistant_noise_entity)?;
-        settings.home_assistant_illuminance_entity = prompt_value("Illuminance entity", &settings.home_assistant_illuminance_entity)?;
-        if crate::home_assistant::configured(&settings) {
-            let id = crate::home_assistant::DEVICE_ID_KEY;
-            let capability = Some(!settings.home_assistant_power_entity.trim().is_empty());
-            if let Some(device) = settings.known_devices.iter_mut().find(|device| {
-                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
-            }) {
-                device.name = "Home Assistant".into();
-                device.power_meter_capability = capability;
-            } else {
-                settings.known_devices.push(FritzDevice {
-                    name: "Home Assistant".into(),
-                    ain: id.into(),
-                    power_meter_capability: capability,
-                });
-            }
-            if !settings.ains.iter().any(|ain| crate::device::is_home_assistant(ain)) {
-                settings.ains.push(id.into());
-            }
-        }
-    } else {
-        settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
+        prompt_mapped_devices(&mut settings, Provider::HomeAssistant)?;
     }
+    settings.sync_mapped_devices(Provider::HomeAssistant, &HashSet::new());
 
     settings.mqtt_enabled = confirm("Enable MQTT sensor integration?", settings.mqtt_enabled)?;
     if settings.mqtt_enabled {
@@ -440,41 +453,12 @@ pub fn run() -> Result<(), String> {
         settings.mqtt_username = prompt_value("MQTT username (optional)", &settings.mqtt_username)?;
         settings.mqtt_password = prompt_secret("MQTT password (optional)", &settings.mqtt_password)?;
         settings.mqtt_client_id = prompt_value("MQTT client ID", &settings.mqtt_client_id)?;
-        settings.mqtt_name = prompt_value("MQTT device name", &settings.mqtt_name)?;
-        println!("Enter exact MQTT topics for numeric payloads; leave unused measurements empty.");
-        settings.mqtt_power_topic = prompt_value("Power topic (W)", &settings.mqtt_power_topic)?;
-        settings.mqtt_temperature_topic = prompt_value("Temperature topic (C)", &settings.mqtt_temperature_topic)?;
-        settings.mqtt_humidity_topic = prompt_value("Humidity topic (%)", &settings.mqtt_humidity_topic)?;
-        settings.mqtt_co2_topic = prompt_value("CO2 topic (ppm)", &settings.mqtt_co2_topic)?;
-        settings.mqtt_pressure_topic = prompt_value("Pressure topic (hPa)", &settings.mqtt_pressure_topic)?;
-        settings.mqtt_noise_topic = prompt_value("Noise topic (dB)", &settings.mqtt_noise_topic)?;
-        settings.mqtt_illuminance_topic = prompt_value("Illuminance topic (lx)", &settings.mqtt_illuminance_topic)?;
-        if crate::mqtt::configured(&settings) {
-            let id = crate::mqtt::DEVICE_ID_KEY;
-            let name = if settings.mqtt_name.trim().is_empty() { "MQTT sensors" } else { settings.mqtt_name.trim() };
-            let capability = Some(!settings.mqtt_power_topic.trim().is_empty());
-            if let Some(device) = settings.known_devices.iter_mut().find(|device| {
-                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
-            }) {
-                device.name = name.to_owned();
-                device.power_meter_capability = capability;
-            } else {
-                settings.known_devices.push(FritzDevice {
-                    name: name.to_owned(),
-                    ain: id.into(),
-                    power_meter_capability: capability,
-                });
-            }
-            if !settings.ains.iter().any(|ain| crate::device::is_mqtt(ain)) {
-                settings.ains.push(id.into());
-            }
-        } else {
-            println!("MQTT is enabled but not fully configured; the device will not be selected.");
-            settings.ains.retain(|ain| !crate::device::is_mqtt(ain));
+        prompt_mapped_devices(&mut settings, Provider::Mqtt)?;
+        if !settings.has_active_mapped_devices(Provider::Mqtt) {
+            println!("MQTT is enabled but not fully configured; no device will be selected.");
         }
-    } else {
-        settings.ains.retain(|ain| !crate::device::is_mqtt(ain));
     }
+    settings.sync_mapped_devices(Provider::Mqtt, &HashSet::new());
 
     settings.blink_enabled = confirm("Enable Blink (after running packaging/blink-login.py)?", settings.blink_enabled)?;
     if settings.blink_enabled {
@@ -548,11 +532,11 @@ pub fn run() -> Result<(), String> {
     );
     println!(
         "  Home Assistant: {}",
-        if crate::home_assistant::configured(&settings) { "enabled" } else { "not configured" }
+        if settings.has_active_mapped_devices(Provider::HomeAssistant) { "enabled" } else { "not configured" }
     );
     println!(
         "  MQTT: {}",
-        if crate::mqtt::configured(&settings) { "enabled" } else { "not configured" }
+        if settings.has_active_mapped_devices(Provider::Mqtt) { "enabled" } else { "not configured" }
     );
     println!(
         "  Weather: {}",
