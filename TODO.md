@@ -7,7 +7,7 @@ This file tracks the remaining work required for multiple COSMIC panel instances
 - Applet instances elect one master with an advisory per-user `flock` in `src/master.rs`.
 - The master owns polling, notifications and the optional Prometheus exporter.
 - The master atomically publishes a private runtime JSON snapshot; local clients read it every 10 seconds through `src/remote.rs`.
-- Local clients can currently forward FRITZ/Tasmota device power commands through a mode-0600 Unix socket.
+- Local clients can forward FRITZ/Tasmota power and core Hue power/motion/group/scene commands through a mode-0600 Unix socket.
 - The snapshot already contains the serialized `EnergyLedger`. That ledger includes battery simulation, daily energy, temperature history and device graph samples; `RemoteSnapshotLoaded` applies it to clients. **Energy/battery/graph state synchronization is implemented in the current code**, not an outstanding feature.
 - The external HTTP headless client protocol remains intentionally read-only.
 
