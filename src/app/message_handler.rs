@@ -1075,26 +1075,26 @@ impl AppModel {
                         self.fritzbox_system_info = snapshot.router;
                         self.error = (snapshot.fritz_error || snapshot_stale).then(|| {
                             if snapshot_stale {
-                                if local_master { "Monitoring master snapshot is stale".into() }
+                                if local_master { crate::i18n::tr(&self.settings.language, "Monitoring master snapshot is stale") }
                                 else { "Headless snapshot is stale".into() }
                             } else if local_master {
-                                "Monitoring master reports a device integration error".into()
+                                crate::i18n::tr(&self.settings.language, "Monitoring master reports a device integration error")
                             } else {
                                 "Headless source reports a device integration error".into()
                             }
                         });
                         self.hue_error = snapshot.hue_error.then(|| if local_master {
-                            "Monitoring master reports a Hue integration error".into()
+                            crate::i18n::tr(&self.settings.language, "Monitoring master reports a Hue integration error")
                         } else {
                             "Headless source reports a Hue integration error".into()
                         });
                         self.netatmo_error = snapshot.netatmo_error.then(|| if local_master {
-                            "Monitoring master reports a Netatmo integration error".into()
+                            crate::i18n::tr(&self.settings.language, "Monitoring master reports a Netatmo integration error")
                         } else {
                             "Headless source reports a Netatmo integration error".into()
                         });
                         self.weather_error = snapshot.weather_error.then(|| if local_master {
-                            "Monitoring master reports a weather integration error".into()
+                            crate::i18n::tr(&self.settings.language, "Monitoring master reports a weather integration error")
                         } else {
                             "Headless source reports a weather integration error".into()
                         });
