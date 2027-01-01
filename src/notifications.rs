@@ -13,6 +13,10 @@ const DEDUPLICATION_WINDOW: Duration = Duration::from_secs(10);
 
 /// Deliver each identical notification only once across all applet instances.
 pub(crate) fn show(summary: &str, body: &str) {
+    // Only the elected process owns user-facing monitoring notifications.
+    if !crate::master::is_master() {
+        return;
+    }
     let Some(mut lock) = open_lock_file() else {
         show_uncoordinated(summary, body);
         return;
