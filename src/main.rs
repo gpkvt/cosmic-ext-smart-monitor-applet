@@ -118,15 +118,20 @@ fn main() -> cosmic::iced::Result {
                 }
             });
     }
-    // The lock is held until the applet exits. Secondary panel instances
-    // remain clients and must not emit monitoring notifications.
-    let _master = master::Guard::acquire();
-    // The listener uses the configured bind address only when explicitly enabled.
+    // Explicit remote clients must never compete for the monitoring lock.
     let configured_client_mode = crate::fritz::FritzSettings::load()
         .ok()
         .is_some_and(|settings| settings.client_mode_enabled
             && remote::normalize_client_url(&settings.client_mode_url).is_some());
-    let _exporter = if master::is_master() && remote::client_url().is_none() && !configured_client_mode {
+    // The lock is held until the applet exits. Secondary panel instances
+    // remain clients and must not emit monitoring notifications.
+    let _master = if remote::client_url().is_none() && !configured_client_mode {
+        Some(master::Guard::acquire())
+    } else {
+        None
+    };
+    // The listener uses the configured bind address only when explicitly enabled.
+    let _exporter = if master::is_master() {
         Some(std::thread::Builder::new()
             .name("fritz-monitor-prometheus".to_string())
             .spawn(prometheus::serve))
