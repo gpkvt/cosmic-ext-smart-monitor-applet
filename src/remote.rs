@@ -129,6 +129,7 @@ pub enum LocalCommand {
     SetHueLightAttributes { ids: Vec<String>, brightness: Option<f32>, color: Option<(f64, f64)> },
     /// Changed settings only; may contain credentials, so commands are never logged.
     UpdateSettings { changes: crate::fritz::SettingsEntries },
+    SetBatteryLevel { percent: f64 },
 }
 
 fn local_command_path() -> PathBuf {
@@ -284,6 +285,11 @@ pub async fn serve_local_commands(
                             let (reply, receiver) = CommandReply::new();
                             processed = Some(receiver);
                             crate::app::Message::UpdateSettingsFromPanel(changes, reply)
+                        }
+                        LocalCommand::SetBatteryLevel { percent } => {
+                            let (reply, receiver) = CommandReply::new();
+                            processed = Some(receiver);
+                            crate::app::Message::SetBatteryLevelFromPanel(percent, reply)
                         }
                     };
                     if output.send(message).await.is_err() {

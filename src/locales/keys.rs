@@ -741,6 +741,11 @@ pub(super) const KEYS: &[(&str, &str)] = &[
     ("Power command accepted, but device state was not confirmed", "local-power-state-unconfirmed"),
     ("Motion command accepted, but sensor state was not confirmed", "local-hue-motion-unconfirmed"),
     ("Light settings accepted, but device state was not confirmed", "local-hue-attributes-unconfirmed"),
+    ("Current charge level (%)", "current-charge-level-percent"),
+    ("Applied once when you press Set. The simulation continues from this level.", "battery-level-once-help"),
+    ("Set", "set-action"),
+    ("Charge level set", "charge-level-set"),
+    ("Charge level was not set", "charge-level-not-set"),
     ("Settings were not saved", "settings-were-not-saved"),
     ("Scene change accepted, but the new scene was not confirmed", "local-hue-scene-unconfirmed"),
 ];

@@ -138,6 +138,10 @@ pub struct AppModel {
     /// Saved settings this panel last synchronized with; `None` adopts the next ones unchanged.
     settings_baseline: Option<crate::fritz::SettingsEntries>,
     settings_update_in_flight: bool,
+    battery_level_draft: String,
+    battery_level_result: Option<Result<(), String>>,
+    /// When the published measurements were last updated by a source.
+    measured_at: i64,
 
     energy_ledger: Arc<RwLock<crate::energy_ledger::EnergyLedger>>,
     temperature_history_dirty: bool,
@@ -227,6 +231,11 @@ pub enum Message {
     /// Changed settings received by the master from another local panel.
     UpdateSettingsFromPanel(crate::fritz::SettingsEntries, crate::remote::CommandReply),
     SettingsUpdateFinished(Result<(), String>),
+    BatteryLevelDraftChanged(String),
+    /// Apply the entered charge level once; it is not a stored setting.
+    SetBatteryLevel,
+    SetBatteryLevelFromPanel(f64, crate::remote::CommandReply),
+    BatteryLevelSet(Result<(), String>),
     Updated(Box<Result<FritzFetchResult, String>>),
     SetDevicePower(String, bool),
     PowerCommandFinished(String, bool, Result<(), String>),
@@ -653,7 +662,7 @@ fn settings_section_title(section: &str) -> &'static str {
 impl AppModel {
     fn remote_snapshot(&self) -> crate::remote::Snapshot {
         crate::remote::Snapshot {
-            timestamp: chrono::Utc::now().timestamp(),
+            timestamp: self.measured_at,
             refresh_interval_seconds: crate::monitoring::device_refresh_delay(self.settings.refresh_interval_seconds, false).as_secs(),
             devices: self.readings.clone(),
             known_devices: self.settings.known_devices.clone(),
@@ -1411,10 +1420,13 @@ impl cosmic::Application for AppModel {
             self.startup_power_pending = false;
             self.startup_panel_cache = None;
         }
+        let battery_level_set = matches!(&message, Message::SetBatteryLevel | Message::SetBatteryLevelFromPanel(..));
         let fresh_weather = matches!(&message, Message::WeatherUpdated(result) if result.is_ok());
         let task = self.handle_message(message);
         if weather_only { self.refresh_weather_live_value(); } else if refresh_live { self.refresh_live_values(); }
-        let snapshot_task = if crate::master::is_master() && source_update {
+        if source_update { self.measured_at = chrono::Utc::now().timestamp(); }
+        // Publishing a corrected battery level must not make older readings look new.
+        let snapshot_task = if crate::master::is_master() && (source_update || battery_level_set && self.measured_at > 0) {
             let snapshot = self.remote_snapshot();
             Some(Task::perform(async move {
                 tokio::task::spawn_blocking(move || crate::remote::publish_local_snapshot(&snapshot))

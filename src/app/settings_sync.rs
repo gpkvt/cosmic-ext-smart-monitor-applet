@@ -67,6 +67,23 @@ impl AppModel {
         Ok(self.react_to_settings(&previous, &changes))
     }
 
+    /// The entered charge level, if the battery limits permit it.
+    pub(super) fn entered_battery_level(&self) -> Option<f64> {
+        let (low, high) = crate::battery::level_range(
+            self.settings.battery_max_charge_percent, self.settings.battery_max_discharge_percent);
+        let enabled = self.settings.battery_capacity_kwh.trim().parse::<f64>()
+            .is_ok_and(|capacity| capacity.is_finite() && capacity > 0.0);
+        self.battery_level_draft.trim().trim_end_matches('%').trim_end().replace(',', ".").parse::<f64>().ok()
+            .filter(|percent| enabled && (low..=high).contains(percent))
+    }
+
+    pub(super) fn set_battery_level(&mut self, percent: f64) -> Result<(), String> {
+        let mut ledger = self.energy_ledger.write().unwrap_or_else(|error| error.into_inner());
+        ledger.set_battery_level(percent, &self.settings)?;
+        ledger.queue_save();
+        Ok(())
+    }
+
     fn replace_settings(&mut self, mut settings: FritzSettings) -> FritzSettings {
         settings.settings_section.clone_from(&self.settings.settings_section);
         if settings.popup_blur != self.settings.popup_blur {

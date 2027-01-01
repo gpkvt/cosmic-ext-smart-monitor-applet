@@ -854,6 +854,11 @@ battery-discharging = Entlädt
 local-power-state-unconfirmed = Schaltbefehl angenommen, aber der Gerätezustand wurde nicht bestätigt
 local-hue-motion-unconfirmed = Bewegungsbefehl angenommen, aber der Sensorzustand wurde nicht bestätigt
 local-hue-attributes-unconfirmed = Lichteinstellungen angenommen, aber der Gerätezustand wurde nicht bestätigt
+current-charge-level-percent = Aktueller Ladezustand (%)
+battery-level-once-help = Wird einmalig mit „Setzen“ übernommen. Die Simulation läuft ab diesem Ladezustand weiter.
+set-action = Setzen
+charge-level-set = Ladezustand gesetzt
+charge-level-not-set = Ladezustand wurde nicht gesetzt
 settings-were-not-saved = Einstellungen wurden nicht gespeichert
 local-hue-scene-unconfirmed = Szenenwechsel angenommen, aber die neue Szene wurde nicht bestätigt
 

@@ -1031,6 +1031,29 @@ impl AppModel {
                 reply.send(result);
                 return task;
             }
+            Message::BatteryLevelDraftChanged(value) => {
+                self.battery_level_draft = value.chars().take(8).collect();
+                self.battery_level_result = None;
+            }
+            Message::SetBatteryLevel => {
+                let Some(percent) = self.entered_battery_level() else { return Task::none(); };
+                if self.uses_local_master() {
+                    return Task::perform(
+                        crate::remote::send_local_command(crate::remote::LocalCommand::SetBatteryLevel { percent }),
+                        |result| cosmic::Action::App(Message::BatteryLevelSet(result)),
+                    );
+                }
+                let result = self.set_battery_level(percent);
+                return self.handle_message(Message::BatteryLevelSet(result));
+            }
+            Message::SetBatteryLevelFromPanel(percent, reply) => {
+                reply.send(self.set_battery_level(percent));
+            }
+            Message::BatteryLevelSet(result) => {
+                if result.is_ok() { self.battery_level_draft.clear(); }
+                self.battery_level_result = Some(result);
+                if self.uses_local_master() { self.remote_next_refresh_at = Some(Instant::now() + Duration::from_secs(1)); }
+            }
             Message::SettingsUpdateFinished(result) => {
                 self.settings_update_in_flight = false;
                 if let Err(error) = result {
