@@ -3,7 +3,7 @@ use super::device_list::{toggle_collapsible_state, hue_device_id};
 use super::panel_layout::{move_panel_order, set_panel_item_visibility};
 use super::lifecycle::{netatmo_co2_alert_state, notify_netatmo_co2_alert, allow_notification, should_notify_temperature_alert, update_missing_device_state, expire_missing_devices, inactive_saved_device_ids, clear_confirmed_power_changes, notify_new_devices, notify_missing_devices, notify_recovered_devices, refresh_interval_with_inactive_devices, OFFLINE_GRACE_PERIOD};
 use super::debug_report::{record_diagnostic_event, build_debug_report};
-use crate::device::DeviceId;
+use crate::device::{DeviceId, Provider};
 use crate::fritz::{FritzDevice, collect_fritzbox_debug_dump, discover_devices, fetch_fritz_data};
 use std::collections::HashSet;
 use crate::weather::{fetch_weather, fetch_weather_forecast};
@@ -82,92 +82,42 @@ async fn copy_summary_with_wayland_tools(text: &str) -> bool {
 }
 
 impl AppModel {
-    fn sync_home_assistant_device(&mut self) {
-        let id = crate::home_assistant::DEVICE_ID_KEY;
-        if crate::home_assistant::configured(&self.settings) {
-            let capability = Some(!self.settings.home_assistant_power_entity.trim().is_empty());
-            if let Some(device) = self.settings.known_devices.iter_mut().find(|device| {
-                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
-            }) {
-                device.name = "Home Assistant".into();
-                device.power_meter_capability = capability;
-            } else {
-                self.settings.known_devices.push(FritzDevice {
-                    name: "Home Assistant".into(),
-                    ain: id.into(),
-                    power_meter_capability: capability,
-                });
-            }
+    /// Change Home Assistant or MQTT settings and keep the devices, readings and
+    /// subscriptions derived from them consistent.
+    fn update_mapped_settings(&mut self, provider: Provider, change: impl FnOnce(&mut crate::fritz::FritzSettings)) {
+        let previously_active = self.settings.active_mapped_ids(provider);
+        change(&mut self.settings);
+        self.settings.sync_mapped_devices(provider, &previously_active);
+        let active = self.settings.active_mapped_ids(provider);
+        for id in previously_active.difference(&active) {
+            self.forget_device_state(id);
+        }
+        if provider == Provider::Mqtt {
+            self.mqtt_test = None;
+            crate::mqtt::configure(&self.settings);
         } else {
-            self.settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
-            self.readings.retain(|reading| !crate::device::is_home_assistant(&reading.ain));
-            self.missing_device_ains.retain(|ain| !crate::device::is_home_assistant(ain));
-            let key = crate::fritz::canonical_device_key(id);
-            self.pending_missing_devices.remove(&key);
-            self.pending_integration_notifications.remove(&key);
-            self.temperature_alert_state.remove(&DeviceId::parse(id));
+            self.home_assistant_test = None;
+        }
+        self.schedule_settings_save();
+        if !active.is_empty() || !previously_active.is_empty() {
             self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
         }
     }
 
-    fn home_assistant_configuration_changed(&mut self, was_configured: bool) {
-        let configured = crate::home_assistant::configured(&self.settings);
-        self.sync_home_assistant_device();
-        if configured && !was_configured
-            && !self.settings.ains.iter().any(|ain| crate::device::is_home_assistant(ain))
-        {
-            self.settings.ains.push(crate::home_assistant::DEVICE_ID_KEY.into());
-        }
-        self.home_assistant_test = None;
-        self.schedule_settings_save();
-        if configured {
-            self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
-        }
+    fn update_mapped_device(&mut self, id: &str, change: impl FnOnce(&mut crate::mapped_device::MappedDevice)) {
+        self.update_mapped_settings(DeviceId::parse(id).provider, |settings| {
+            if let Some(device) = settings.mapped_device_mut(id) { change(device); }
+        });
     }
 
-    fn sync_mqtt_device(&mut self) {
-        let id = crate::mqtt::DEVICE_ID_KEY;
-        if crate::mqtt::configured(&self.settings) {
-            let name = if self.settings.mqtt_name.trim().is_empty() { "MQTT sensors" } else { self.settings.mqtt_name.trim() };
-            let capability = Some(!self.settings.mqtt_power_topic.trim().is_empty());
-            if let Some(device) = self.settings.known_devices.iter_mut().find(|device| {
-                crate::fritz::canonical_device_key(&device.ain) == crate::fritz::canonical_device_key(id)
-            }) {
-                device.name = name.to_owned();
-                device.power_meter_capability = capability;
-            } else {
-                self.settings.known_devices.push(FritzDevice {
-                    name: name.to_owned(),
-                    ain: id.into(),
-                    power_meter_capability: capability,
-                });
-            }
-        } else {
-            self.settings.ains.retain(|ain| !crate::device::is_mqtt(ain));
-            self.readings.retain(|reading| !crate::device::is_mqtt(&reading.ain));
-            self.missing_device_ains.retain(|ain| !crate::device::is_mqtt(ain));
-            let key = crate::fritz::canonical_device_key(id);
-            self.pending_missing_devices.remove(&key);
-            self.pending_integration_notifications.remove(&key);
-            self.temperature_alert_state.remove(&DeviceId::parse(id));
-            self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
-        }
-    }
-
-    fn mqtt_configuration_changed(&mut self, was_configured: bool) {
-        let configured = crate::mqtt::configured(&self.settings);
-        self.sync_mqtt_device();
-        if configured && !was_configured
-            && !self.settings.ains.iter().any(|ain| crate::device::is_mqtt(ain))
-        {
-            self.settings.ains.push(crate::mqtt::DEVICE_ID_KEY.into());
-        }
-        self.mqtt_test = None;
-        crate::mqtt::configure(&self.settings);
-        self.schedule_settings_save();
-        if configured {
-            self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
-        }
+    /// Drop live state of a device that is no longer monitored; its history is kept.
+    fn forget_device_state(&mut self, id: &str) {
+        let key = crate::fritz::canonical_device_key(id);
+        self.readings.retain(|reading| crate::fritz::canonical_device_key(&reading.ain) != key);
+        self.missing_device_ains.retain(|ain| crate::fritz::canonical_device_key(ain) != key);
+        self.pending_missing_devices.remove(&key);
+        self.pending_integration_notifications.remove(&key);
+        self.temperature_alert_state.remove(&DeviceId::parse(id));
     }
 
     fn finish_daily_summary_copy(&mut self, started: Instant, matches: bool) -> Task<cosmic::Action<Message>> {
@@ -1141,20 +1091,15 @@ impl AppModel {
                                 && crate::device::selection_key(&device.device_id()) == crate::device::selection_key(id)
                                 && self.settings.ains.iter().any(|selected| crate::device::selection_key(selected) == crate::device::selection_key(id))
                         });
-                        let home_assistant_selected = crate::home_assistant::configured(&self.settings)
-                            && self.settings.ains.iter().any(|id| crate::device::is_home_assistant(id));
+                        // The configuration may have changed while the request was running.
+                        let is_current = |id: &str| (!crate::device::is_generic_http(id) || generic_is_selected(id))
+                            && (!(crate::device::is_home_assistant(id) || crate::device::is_mqtt(id))
+                                || (self.settings.mapped_device_is_active(id)
+                                    && self.settings.ains.iter().any(|selected| crate::device::selection_key(selected) == crate::device::selection_key(id))));
                         let readings: Vec<_> = result.readings.into_iter()
-                            .filter(|reading| (!crate::device::is_generic_http(&reading.ain) || generic_is_selected(&reading.ain))
-                                && (!crate::device::is_home_assistant(&reading.ain) || home_assistant_selected)
-                                && (!crate::device::is_mqtt(&reading.ain) || (crate::mqtt::configured(&self.settings)
-                                    && self.settings.ains.iter().any(|selected| crate::device::is_mqtt(selected)))))
-                            .collect();
+                            .filter(|reading| is_current(&reading.ain)).collect();
                         let missing_devices: Vec<_> = result.missing_devices.into_iter()
-                            .filter(|(id, _)| (!crate::device::is_generic_http(id) || generic_is_selected(id))
-                                && (!crate::device::is_home_assistant(id) || home_assistant_selected)
-                                && (!crate::device::is_mqtt(id) || (crate::mqtt::configured(&self.settings)
-                                    && self.settings.ains.iter().any(|selected| crate::device::is_mqtt(selected)))))
-                            .collect();
+                            .filter(|(id, _)| is_current(id)).collect();
                         let (newly_inactive, recovered) = update_missing_device_state(
                             &mut self.pending_missing_devices,
                             &mut self.missing_device_ains,
@@ -2976,33 +2921,36 @@ impl AppModel {
                 self.generic_http_test = Some(result);
             }
             Message::HomeAssistantEnabledChanged(value) => {
-                let was_configured = crate::home_assistant::configured(&self.settings);
-                self.settings.home_assistant_enabled = value;
-                self.home_assistant_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::HomeAssistant, |settings| settings.home_assistant_enabled = value);
             }
             Message::HomeAssistantUrlChanged(value) => {
-                let was_configured = crate::home_assistant::configured(&self.settings);
-                self.settings.home_assistant_url = value;
-                self.home_assistant_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::HomeAssistant, |settings| settings.home_assistant_url = value);
             }
             Message::HomeAssistantTokenChanged(value) => {
-                let was_configured = crate::home_assistant::configured(&self.settings);
-                self.settings.home_assistant_token = value;
-                self.home_assistant_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::HomeAssistant, |settings| settings.home_assistant_token = value);
             }
-            Message::HomeAssistantEntityChanged(field, value) => {
-                let was_configured = crate::home_assistant::configured(&self.settings);
-                match field {
-                    "power" => self.settings.home_assistant_power_entity = value,
-                    "temperature" => self.settings.home_assistant_temperature_entity = value,
-                    "humidity" => self.settings.home_assistant_humidity_entity = value,
-                    "co2" => self.settings.home_assistant_co2_entity = value,
-                    "pressure" => self.settings.home_assistant_pressure_entity = value,
-                    "noise" => self.settings.home_assistant_noise_entity = value,
-                    "illuminance" => self.settings.home_assistant_illuminance_entity = value,
-                    _ => return Task::none(),
+            Message::MappedDeviceAdded(provider) => {
+                let name = if provider == Provider::Mqtt { "MQTT device" } else { "Home Assistant device" };
+                let name = crate::i18n::tr(&self.settings.language, name);
+                self.update_mapped_settings(provider, |settings| { settings.add_mapped_device(provider, name); });
+            }
+            Message::MappedDeviceRemoved(id) => {
+                self.update_mapped_settings(DeviceId::parse(&id).provider, |settings| settings.remove_mapped_device(&id));
+            }
+            Message::MappedDeviceEnabledChanged(id, enabled) => {
+                self.update_mapped_device(&id, |device| device.enabled = enabled);
+            }
+            Message::MappedDeviceNameChanged(id, name) => {
+                self.update_mapped_device(&id, |device| device.name = name);
+            }
+            Message::MappedDeviceMappingChanged(id, measurement, value) => {
+                self.update_mapped_device(&id, |device| device.set_mapping(measurement, value));
+            }
+            Message::HomeAssistantEntitySelected(id, measurement, index) => {
+                if let Some(entity) = self.home_assistant_entities.get(index) {
+                    let value = entity.entity_id.clone();
+                    self.update_mapped_device(&id, |device| device.set_mapping(measurement, value));
                 }
-                self.home_assistant_configuration_changed(was_configured);
             }
             Message::FetchHomeAssistantEntities => {
                 self.home_assistant_entities_loading = true;
@@ -3017,7 +2965,8 @@ impl AppModel {
             Message::HomeAssistantEntitiesFetched(result) => {
                 self.home_assistant_entities_loading = false;
                 match result {
-                    Ok(entities) => {
+                    Ok(mut entities) => {
+                        entities.insert(0, crate::home_assistant::Entity::unset(crate::i18n::tr(&self.settings.language, "Not set")));
                         self.home_assistant_entities = entities;
                         self.home_assistant_entities_error = None;
                     }
@@ -3030,7 +2979,11 @@ impl AppModel {
             Message::TestHomeAssistant => {
                 self.home_assistant_test = None;
                 let settings = self.settings.clone();
-                return Task::perform(async move { crate::home_assistant::fetch(&settings).await }, |result| {
+                let devices: Vec<_> = settings.home_assistant_devices.iter().filter(|device| device.enabled).cloned().collect();
+                return Task::perform(async move {
+                    let readings = crate::home_assistant::fetch(&settings, &devices).await?;
+                    Ok(devices.iter().map(|device| device.display_name().to_owned()).zip(readings).collect())
+                }, |result| {
                     cosmic::Action::App(Message::HomeAssistantTested(result))
                 });
             }
@@ -3038,48 +2991,19 @@ impl AppModel {
                 self.home_assistant_test = Some(result);
             }
             Message::MqttEnabledChanged(value) => {
-                let was_configured = crate::mqtt::configured(&self.settings);
-                self.settings.mqtt_enabled = value;
-                self.mqtt_configuration_changed(was_configured);
-            }
-            Message::MqttNameChanged(value) => {
-                let was_configured = crate::mqtt::configured(&self.settings);
-                self.settings.mqtt_name = value;
-                self.mqtt_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::Mqtt, |settings| settings.mqtt_enabled = value);
             }
             Message::MqttBrokerUrlChanged(value) => {
-                let was_configured = crate::mqtt::configured(&self.settings);
-                self.settings.mqtt_broker_url = value;
-                self.mqtt_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::Mqtt, |settings| settings.mqtt_broker_url = value);
             }
             Message::MqttUsernameChanged(value) => {
-                let was_configured = crate::mqtt::configured(&self.settings);
-                self.settings.mqtt_username = value;
-                self.mqtt_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::Mqtt, |settings| settings.mqtt_username = value);
             }
             Message::MqttPasswordChanged(value) => {
-                let was_configured = crate::mqtt::configured(&self.settings);
-                self.settings.mqtt_password = value;
-                self.mqtt_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::Mqtt, |settings| settings.mqtt_password = value);
             }
             Message::MqttClientIdChanged(value) => {
-                let was_configured = crate::mqtt::configured(&self.settings);
-                self.settings.mqtt_client_id = value;
-                self.mqtt_configuration_changed(was_configured);
-            }
-            Message::MqttTopicChanged(field, value) => {
-                let was_configured = crate::mqtt::configured(&self.settings);
-                match field {
-                    "power" => self.settings.mqtt_power_topic = value,
-                    "temperature" => self.settings.mqtt_temperature_topic = value,
-                    "humidity" => self.settings.mqtt_humidity_topic = value,
-                    "co2" => self.settings.mqtt_co2_topic = value,
-                    "pressure" => self.settings.mqtt_pressure_topic = value,
-                    "noise" => self.settings.mqtt_noise_topic = value,
-                    "illuminance" => self.settings.mqtt_illuminance_topic = value,
-                    _ => return Task::none(),
-                }
-                self.mqtt_configuration_changed(was_configured);
+                self.update_mapped_settings(Provider::Mqtt, |settings| settings.mqtt_client_id = value);
             }
             Message::TestMqttConnection => {
                 self.mqtt_test = None;
@@ -3598,7 +3522,6 @@ impl AppModel {
                 let normalized = crate::fritz::normalize_ain_for_selection(&ain);
                 let canonical = crate::fritz::canonical_device_key(&ain);
                 let mqtt_device = crate::device::is_mqtt(&ain);
-                let device_identity = DeviceId::parse(&ain);
                 self.settings.ains.retain(|existing| {
                     crate::fritz::normalize_ain_for_selection(existing) != normalized
                 });
@@ -3619,10 +3542,7 @@ impl AppModel {
                     if selected {
                         self.next_refresh_at = Some(Instant::now() + Duration::from_secs(1));
                     } else {
-                        self.readings.retain(|reading| !crate::device::is_mqtt(&reading.ain));
-                        self.pending_missing_devices.remove(&canonical);
-                        self.pending_integration_notifications.remove(&canonical);
-                        self.temperature_alert_state.remove(&device_identity);
+                        self.forget_device_state(&canonical);
                         self.next_refresh_at = if self.settings.ains.is_empty() { None } else { Some(Instant::now() + Duration::from_secs(1)) };
                     }
                 }
@@ -3682,6 +3602,12 @@ impl AppModel {
                 thresholds.low_c = low_c.clamp(-10, 30).min(thresholds.high_c - 1);
                 self.schedule_settings_save();
             }
+            Message::MonitorHeightChanged { output, height } => {
+                if output == self.core.applet.output_name {
+                    self.monitor_height = Some(height);
+                }
+                return Task::none();
+            }
             Message::OpenPopup => {
                 // A compositor-dismissed XDG popup may already be gone even if
                 // its close notification was not delivered to the applet.
@@ -3706,8 +3632,8 @@ impl AppModel {
                 // that window's monitor works only for one output in a
                 // multi-monitor panel setup and can leave other applets
                 // waiting forever without ever creating their popup.
-                // Let the Wayland popup positioner constrain the surface to
-                // the source output instead of querying the parent window.
+                // Use the height announced for the source output instead, and
+                // let the Wayland popup positioner constrain the surface.
                 let mut settings =
                     self.core
                         .applet
@@ -3718,12 +3644,13 @@ impl AppModel {
                 } else {
                     0.0
                 };
-                let max_height = popup_available_height(None, source_panel_height);
+                let max_height = popup_available_height(self.monitor_height, source_panel_height);
                 self.popup_max_height = Some(max_height);
                 let width = 720;
                 crate::diagnostics::popup(format!(
-                    "creating popup on output {:?}: monitor_height=unknown, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
+                    "creating popup on output {:?}: monitor_height={:?}, horizontal_panel={}, anchor=({}, {}, {}x{}), offset=({}, {}), size={}x{:.0}",
                     self.core.applet.output_name,
+                    self.monitor_height,
                     self.core.applet.is_horizontal(),
                     settings.positioner.anchor_rect.x, settings.positioner.anchor_rect.y,
                     settings.positioner.anchor_rect.width, settings.positioner.anchor_rect.height,

@@ -1,6 +1,7 @@
 //! Persisted monitor settings and configuration parsing.
 use super::{FritzDevice, canonical_device_key, normalize_ain_for_selection};
-use crate::device::DeviceId;
+use crate::device::{DeviceId, Provider};
+use crate::mapped_device::MappedDevice;
 use std::{collections::{HashMap, HashSet}, env, fs, io::Write};
 
 /// One independently configured read-only HTTP(S) JSON sensor.
@@ -112,26 +113,13 @@ pub struct FritzSettings {
     pub home_assistant_enabled: bool,
     pub home_assistant_url: String,
     pub home_assistant_token: String,
-    pub home_assistant_power_entity: String,
-    pub home_assistant_temperature_entity: String,
-    pub home_assistant_humidity_entity: String,
-    pub home_assistant_co2_entity: String,
-    pub home_assistant_pressure_entity: String,
-    pub home_assistant_noise_entity: String,
-    pub home_assistant_illuminance_entity: String,
+    pub(crate) home_assistant_devices: Vec<MappedDevice>,
     pub mqtt_enabled: bool,
-    pub mqtt_name: String,
     pub mqtt_broker_url: String,
     pub mqtt_username: String,
     pub mqtt_password: String,
     pub mqtt_client_id: String,
-    pub mqtt_power_topic: String,
-    pub mqtt_temperature_topic: String,
-    pub mqtt_humidity_topic: String,
-    pub mqtt_co2_topic: String,
-    pub mqtt_pressure_topic: String,
-    pub mqtt_noise_topic: String,
-    pub mqtt_illuminance_topic: String,
+    pub(crate) mqtt_devices: Vec<MappedDevice>,
     pub hue_bridge_ip: String,
     pub hue_application_key: String,
     pub blink_enabled: bool,
@@ -246,26 +234,13 @@ impl Default for FritzSettings {
             home_assistant_enabled: false,
             home_assistant_url: String::new(),
             home_assistant_token: String::new(),
-            home_assistant_power_entity: String::new(),
-            home_assistant_temperature_entity: String::new(),
-            home_assistant_humidity_entity: String::new(),
-            home_assistant_co2_entity: String::new(),
-            home_assistant_pressure_entity: String::new(),
-            home_assistant_noise_entity: String::new(),
-            home_assistant_illuminance_entity: String::new(),
+            home_assistant_devices: Vec::new(),
             mqtt_enabled: false,
-            mqtt_name: "MQTT sensors".into(),
             mqtt_broker_url: "mqtt://localhost:1883".into(),
             mqtt_username: String::new(),
             mqtt_password: String::new(),
             mqtt_client_id: String::new(),
-            mqtt_power_topic: String::new(),
-            mqtt_temperature_topic: String::new(),
-            mqtt_humidity_topic: String::new(),
-            mqtt_co2_topic: String::new(),
-            mqtt_pressure_topic: String::new(),
-            mqtt_noise_topic: String::new(),
-            mqtt_illuminance_topic: String::new(),
+            mqtt_devices: Vec::new(),
             hue_bridge_ip: String::new(),
             hue_application_key: String::new(),
             blink_enabled: false,
@@ -794,26 +769,21 @@ impl FritzSettings {
             home_assistant_enabled: get("HOME_ASSISTANT_ENABLED").eq_ignore_ascii_case("true"),
             home_assistant_url: get("HOME_ASSISTANT_URL"),
             home_assistant_token: get("HOME_ASSISTANT_TOKEN"),
-            home_assistant_power_entity: get("HOME_ASSISTANT_POWER_ENTITY"),
-            home_assistant_temperature_entity: get("HOME_ASSISTANT_TEMPERATURE_ENTITY"),
-            home_assistant_humidity_entity: get("HOME_ASSISTANT_HUMIDITY_ENTITY"),
-            home_assistant_co2_entity: get("HOME_ASSISTANT_CO2_ENTITY"),
-            home_assistant_pressure_entity: get("HOME_ASSISTANT_PRESSURE_ENTITY"),
-            home_assistant_noise_entity: get("HOME_ASSISTANT_NOISE_ENTITY"),
-            home_assistant_illuminance_entity: get("HOME_ASSISTANT_ILLUMINANCE_ENTITY"),
+            home_assistant_devices: if values.contains_key("HOME_ASSISTANT_DEVICES") {
+                serde_json::from_str(&get("HOME_ASSISTANT_DEVICES")).unwrap_or_default()
+            } else {
+                MappedDevice::from_legacy("HOMEASSISTANT", "Home Assistant".into(), |measurement| get(&format!("HOME_ASSISTANT_{}_ENTITY", format!("{measurement:?}").to_ascii_uppercase())))
+            },
             mqtt_enabled: get("MQTT_ENABLED").eq_ignore_ascii_case("true"),
-            mqtt_name: { let value = get("MQTT_NAME"); if value.trim().is_empty() { "MQTT sensors".into() } else { value } },
             mqtt_broker_url: { let value = get("MQTT_BROKER_URL"); if value.trim().is_empty() { "mqtt://localhost:1883".into() } else { value } },
             mqtt_username: get("MQTT_USERNAME"),
             mqtt_password: get("MQTT_PASSWORD"),
             mqtt_client_id: get("MQTT_CLIENT_ID"),
-            mqtt_power_topic: get("MQTT_POWER_TOPIC"),
-            mqtt_temperature_topic: get("MQTT_TEMPERATURE_TOPIC"),
-            mqtt_humidity_topic: get("MQTT_HUMIDITY_TOPIC"),
-            mqtt_co2_topic: get("MQTT_CO2_TOPIC"),
-            mqtt_pressure_topic: get("MQTT_PRESSURE_TOPIC"),
-            mqtt_noise_topic: get("MQTT_NOISE_TOPIC"),
-            mqtt_illuminance_topic: get("MQTT_ILLUMINANCE_TOPIC"),
+            mqtt_devices: if values.contains_key("MQTT_DEVICES") {
+                serde_json::from_str(&get("MQTT_DEVICES")).unwrap_or_default()
+            } else {
+                MappedDevice::from_legacy("MQTT:SENSORS", { let name = get("MQTT_NAME"); if name.trim().is_empty() { "MQTT sensors".into() } else { name } }, |measurement| get(&format!("MQTT_{}_TOPIC", format!("{measurement:?}").to_ascii_uppercase())))
+            },
             hue_bridge_ip: get("HUE_BRIDGE_IP"),
             hue_application_key: get("HUE_APPLICATION_KEY"),
             blink_enabled: get("BLINK_ENABLED").eq_ignore_ascii_case("true"),
@@ -1002,44 +972,9 @@ impl FritzSettings {
             !crate::device::is_generic_http(ain)
                 || active_generic_ids.contains(&canonical_device_key(ain))
         });
-        if crate::home_assistant::configured(&settings) {
-            let id = crate::home_assistant::DEVICE_ID_KEY;
-            let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
-            if let Some(device) = settings.known_devices.iter_mut().find(|device| canonical_device_key(&device.ain) == canonical_device_key(id)) {
-                device.name = "Home Assistant".into();
-                device.power_meter_capability = Some(!settings.home_assistant_power_entity.trim().is_empty());
-            } else {
-                settings.known_devices.push(FritzDevice {
-                    name: "Home Assistant".into(),
-                    ain: id.into(),
-                    power_meter_capability: Some(!settings.home_assistant_power_entity.trim().is_empty()),
-                });
-            }
-            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
-                settings.ains.push(id.into());
-            }
-        } else {
-            settings.ains.retain(|ain| !crate::device::is_home_assistant(ain));
-        }
-        if crate::mqtt::configured(&settings) {
-            let id = crate::mqtt::DEVICE_ID_KEY;
-            let name = if settings.mqtt_name.trim().is_empty() { "MQTT sensors" } else { settings.mqtt_name.trim() };
-            let already_known = settings.known_devices.iter().any(|device| canonical_device_key(&device.ain) == canonical_device_key(id));
-            if let Some(device) = settings.known_devices.iter_mut().find(|device| canonical_device_key(&device.ain) == canonical_device_key(id)) {
-                device.name = name.to_owned();
-                device.power_meter_capability = Some(!settings.mqtt_power_topic.trim().is_empty());
-            } else {
-                settings.known_devices.push(FritzDevice {
-                    name: name.to_owned(),
-                    ain: id.into(),
-                    power_meter_capability: Some(!settings.mqtt_power_topic.trim().is_empty()),
-                });
-            }
-            if !already_known && !settings.ains.iter().any(|ain| canonical_device_key(ain) == canonical_device_key(id)) {
-                settings.ains.push(id.into());
-            }
-        } else {
-            settings.ains.retain(|ain| !crate::device::is_mqtt(ain));
+        let known: HashSet<_> = settings.known_devices.iter().map(|device| device.ain.clone()).collect();
+        for provider in [Provider::HomeAssistant, Provider::Mqtt] {
+            settings.sync_mapped_devices(provider, &known);
         }
         Ok(settings)
     }
@@ -1059,25 +994,10 @@ impl FritzSettings {
             &self.ca_cert_path,
             &self.home_assistant_url,
             &self.home_assistant_token,
-            &self.home_assistant_power_entity,
-            &self.home_assistant_temperature_entity,
-            &self.home_assistant_humidity_entity,
-            &self.home_assistant_co2_entity,
-            &self.home_assistant_pressure_entity,
-            &self.home_assistant_noise_entity,
-            &self.home_assistant_illuminance_entity,
-            &self.mqtt_name,
             &self.mqtt_broker_url,
             &self.mqtt_username,
             &self.mqtt_password,
             &self.mqtt_client_id,
-            &self.mqtt_power_topic,
-            &self.mqtt_temperature_topic,
-            &self.mqtt_humidity_topic,
-            &self.mqtt_co2_topic,
-            &self.mqtt_pressure_topic,
-            &self.mqtt_noise_topic,
-            &self.mqtt_illuminance_topic,
             &self.openweathermap_api_key,
             &self.weather_location,
             &self.weather_temperature_ain,
@@ -1096,6 +1016,8 @@ impl FritzSettings {
         let temporary = parent.join(format!(".cosmic_smartenergy_monitor.cfg.{}.tmp", std::process::id()));
         let known_devices = serde_json::to_string(&self.known_devices)
             .map_err(|error| format!("Cannot serialize saved device inventory: {error}"))?;
+        let mapped_devices = |devices: &Vec<MappedDevice>| serde_json::to_string(devices)
+            .map_err(|error| format!("Cannot serialize mapped devices: {error}"));
         let selected_ains = self.ains.join(",");
         let mut temperature_alerts: Vec<String> = self
             .temperature_alerts
@@ -1299,8 +1221,8 @@ impl FritzSettings {
         contents.push_str(&format!("FRITZ_ENABLED={}\nTASMOTA_ENABLED={}\nHUE_ENABLED={}\nNETATMO_ENABLED={}\nGENERIC_HTTP_SOURCE_ENABLED={}\n", self.fritz_enabled, self.tasmota_enabled, self.hue_enabled, self.netatmo_enabled, self.generic_http_enabled));
         contents.push_str(&format!("KASA_ENABLED={}\n", self.kasa_enabled));
         contents.push_str(&format!("GENERIC_HTTP_DEVICES={}\n", serde_json::to_string(&self.generic_http_devices).unwrap_or_default()));
-        contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_POWER_ENTITY={}\nHOME_ASSISTANT_TEMPERATURE_ENTITY={}\nHOME_ASSISTANT_HUMIDITY_ENTITY={}\nHOME_ASSISTANT_CO2_ENTITY={}\nHOME_ASSISTANT_PRESSURE_ENTITY={}\nHOME_ASSISTANT_NOISE_ENTITY={}\nHOME_ASSISTANT_ILLUMINANCE_ENTITY={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, self.home_assistant_power_entity, self.home_assistant_temperature_entity, self.home_assistant_humidity_entity, self.home_assistant_co2_entity, self.home_assistant_pressure_entity, self.home_assistant_noise_entity, self.home_assistant_illuminance_entity));
-        contents.push_str(&format!("MQTT_ENABLED={}\nMQTT_NAME={}\nMQTT_BROKER_URL={}\nMQTT_USERNAME={}\nMQTT_PASSWORD={}\nMQTT_CLIENT_ID={}\nMQTT_POWER_TOPIC={}\nMQTT_TEMPERATURE_TOPIC={}\nMQTT_HUMIDITY_TOPIC={}\nMQTT_CO2_TOPIC={}\nMQTT_PRESSURE_TOPIC={}\nMQTT_NOISE_TOPIC={}\nMQTT_ILLUMINANCE_TOPIC={}\n", self.mqtt_enabled, self.mqtt_name, self.mqtt_broker_url, self.mqtt_username, self.mqtt_password, self.mqtt_client_id, self.mqtt_power_topic, self.mqtt_temperature_topic, self.mqtt_humidity_topic, self.mqtt_co2_topic, self.mqtt_pressure_topic, self.mqtt_noise_topic, self.mqtt_illuminance_topic));
+        contents.push_str(&format!("HOME_ASSISTANT_ENABLED={}\nHOME_ASSISTANT_URL={}\nHOME_ASSISTANT_TOKEN={}\nHOME_ASSISTANT_DEVICES={}\n", self.home_assistant_enabled, self.home_assistant_url, self.home_assistant_token, mapped_devices(&self.home_assistant_devices)?));
+        contents.push_str(&format!("MQTT_ENABLED={}\nMQTT_BROKER_URL={}\nMQTT_USERNAME={}\nMQTT_PASSWORD={}\nMQTT_CLIENT_ID={}\nMQTT_DEVICES={}\n", self.mqtt_enabled, self.mqtt_broker_url, self.mqtt_username, self.mqtt_password, self.mqtt_client_id, mapped_devices(&self.mqtt_devices)?));
         contents.push_str(&format!("BLINK_ENABLED={}\nBLINK_REFRESH_INTERVAL_MINUTES={}\nBLINK_HIDDEN_DEVICES={}\n", self.blink_enabled, self.blink_refresh_interval_minutes.clamp(5, 1440), self.hidden_blink_devices.join(",")));
         // Keep rotating Netatmo OAuth refresh tokens in the same owner-only
         // atomic settings file as the existing Hue and router credentials.

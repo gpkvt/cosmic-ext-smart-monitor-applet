@@ -116,7 +116,7 @@ Connect the devices and services you already use. Each integration can be config
 | Blink *(experimental)* | Last-reported camera/doorbell temperature, battery and motion-detection configuration; no video or camera control |
 | Generic HTTP(S) JSON | Multiple read-only endpoints with configurable JSON Pointer mappings |
 | Home Assistant | Read-only mapped sensor entities through the REST API |
-| MQTT | Live numeric power and environmental readings from configured broker topics |
+| MQTT | Live power and environmental readings from numeric or JSON messages on configured broker topics |
 | OpenWeatherMap / Open-Meteo | Current conditions, air pollution and weather forecasts |
 
 [Integration setup and limitations](integrations.md) · [Supported devices](compatibility.md)

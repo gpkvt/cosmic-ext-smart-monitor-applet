@@ -762,7 +762,7 @@ mqtt-optional-username = Optional username
 mqtt-password = MQTT password
 mqtt-optional-password = Optional password
 mqtt-client-id = MQTT client ID
-mqtt-topic-help = Enter one exact topic per measurement. Payloads must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.
+mqtt-topic-help = Enter one exact topic per measurement. For JSON messages, append # and a JSON Pointer, for example zigbee2mqtt/plug#/power. Values must be numeric and use the units shown. Retained MQTT messages are recommended so values are available immediately after connecting.
 mqtt-power-topic = Power topic (W)
 mqtt-temperature-topic = Temperature topic (°C)
 mqtt-humidity-topic = Humidity topic (%)
@@ -778,7 +778,7 @@ mqtt-connected = Connected to MQTT broker
 
 generic-http-devices-description = Configure any number of read-only HTTP(S) JSON sensors. Each device has independent JSON Pointer mappings.
 generic-http-add-device = Add HTTP device
-generic-http-device = HTTP devicegeneric-http-remove-device = Remove device
+generic-http-device = HTTP device
 
 headless-client = Headless client
 use-a-headless-instance-as-data-source = Use a headless instance as data source
@@ -803,7 +803,10 @@ tasmota-devices-are-discovered-automatically = Tasmota devices are discovered au
 kasa-devices-are-discovered-automatically = Kasa devices are discovered automatically on the local network. Uses local network access; no TP-Link account is required.
 philips-hue-bridge = Philips Hue Bridge
 map-json-fields-using-json-pointer-paths = Map JSON fields using JSON Pointer paths (RFC 6901), for example /sensor/temperature. Leave unused fields empty.
-mqtt-sensors = MQTT sensors
+mqtt-add-device = Add MQTT device
+mqtt-device = MQTT device
+home-assistant-add-device = Add Home Assistant device
+home-assistant-device = Home Assistant device
 weather-is-independent-of-device-monitoring = Weather is independent of device monitoring. You can skip this and configure it later.
 enabled-integrations = Enabled integrations
 generic-http-remove-device = Remove device

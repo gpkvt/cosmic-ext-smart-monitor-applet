@@ -22,7 +22,8 @@ use device_list::is_device_expanded;
 use lifecycle::{temperature_outside_limits, allow_notification, should_notify_temperature_alert, notify_temperature_alert};
 
 
-use crate::device::DeviceId;
+use crate::device::{DeviceId, Provider};
+use crate::mapped_device::Measurement;
 use crate::energy::has_input_device;
 use crate::fritz::{
     FritzBoxSystemInfo, FritzDevice, FritzFetchResult, FritzInternetBandwidth, FritzReading,
@@ -75,6 +76,8 @@ pub struct AppModel {
     daily_summary_copy: Option<(Instant, Option<bool>)>,
     flow_animation_frame: u8,
     popup_max_height: Option<f32>,
+    /// Logical height of the monitor that hosts this applet's panel.
+    monitor_height: Option<f32>,
     readings: Vec<FritzReading>,
     remote_client_url: Option<String>,
     remote_loading: bool,
@@ -128,7 +131,7 @@ pub struct AppModel {
     group_rename_drafts: HashMap<String, String>,
     settings_status: Option<String>,
     generic_http_test: Option<Result<FritzReading, String>>,
-    home_assistant_test: Option<Result<FritzReading, String>>,
+    home_assistant_test: Option<Result<Vec<(String, Result<FritzReading, String>)>, String>>,
     home_assistant_entities: Vec<crate::home_assistant::Entity>,
     home_assistant_entities_loading: bool,
     home_assistant_entities_error: Option<String>,
@@ -202,6 +205,7 @@ pub enum LightTarget { Room(String), Light(String) }
 #[derive(Debug, Clone)]
 pub enum Message {
     OpenPopup,
+    MonitorHeightChanged { output: String, height: f32 },
     SelectDailyEnergyDate(chrono::NaiveDate),
     OpenWeatherImageSource(u8),
     WeatherImageSourceOpened(Result<(), String>),
@@ -267,18 +271,22 @@ pub enum Message {
     HomeAssistantEnabledChanged(bool),
     HomeAssistantUrlChanged(String),
     HomeAssistantTokenChanged(String),
-    HomeAssistantEntityChanged(&'static str, String),
+    MappedDeviceAdded(Provider),
+    MappedDeviceRemoved(String),
+    MappedDeviceEnabledChanged(String, bool),
+    MappedDeviceNameChanged(String, String),
+    MappedDeviceMappingChanged(String, Measurement, String),
+    /// Choose an entry of the fetched Home Assistant entity list.
+    HomeAssistantEntitySelected(String, Measurement, usize),
     TestHomeAssistant,
-    HomeAssistantTested(Result<FritzReading, String>),
+    HomeAssistantTested(Result<Vec<(String, Result<FritzReading, String>)>, String>),
     FetchHomeAssistantEntities,
     HomeAssistantEntitiesFetched(Result<Vec<crate::home_assistant::Entity>, String>),
     MqttEnabledChanged(bool),
-    MqttNameChanged(String),
     MqttBrokerUrlChanged(String),
     MqttUsernameChanged(String),
     MqttPasswordChanged(String),
     MqttClientIdChanged(String),
-    MqttTopicChanged(&'static str, String),
     TestMqttConnection,
     MqttConnectionTested(Result<String, String>),
     TasmotaSubnetScanChanged(bool),
@@ -955,14 +963,30 @@ fn refresh_spinner_frame(started_at: Instant) -> String {
     format!("refresh-rotating-{angle}")
 }
 
-/// Keep the popup within libcosmic's native 1080 px maximum when monitor
-/// geometry is unavailable. A larger guessed surface can be rejected by
-/// compositors before their resize constraint is applied.
+/// Use the full logical monitor height beside the source panel. Fall back to
+/// libcosmic's native 1080 px maximum while monitor geometry is unavailable: a
+/// larger guessed surface can be rejected by compositors before their resize
+/// constraint is applied.
 fn popup_available_height(monitor_height: Option<f32>, source_panel_height: f32) -> f32 {
     let monitor_height = monitor_height
         .filter(|height| height.is_finite() && *height > 0.0)
         .unwrap_or(1080.0);
-    (monitor_height.min(1080.0) - source_panel_height.max(0.0)).max(1.0)
+    (monitor_height - source_panel_height.max(0.0)).max(1.0)
+}
+
+/// Report the logical height of each monitor announced by the panel.
+fn monitor_height_event(
+    event: cosmic::iced::Event,
+    _status: cosmic::iced::event::Status,
+    _id: Id,
+) -> Option<Message> {
+    use cosmic::iced::event::{PlatformSpecific, wayland::{Event as WaylandEvent, OutputEvent}};
+    let cosmic::iced::Event::PlatformSpecific(PlatformSpecific::Wayland(WaylandEvent::Output(
+        OutputEvent::Created(Some(info)) | OutputEvent::InfoUpdate(info), _,
+    ))) = event else {
+        return None;
+    };
+    Some(Message::MonitorHeightChanged { output: info.name?, height: info.logical_size?.1 as f32 })
 }
 
 fn clock_ticks(interval_duration: Duration) -> impl futures::Stream<Item = Message> {
@@ -1297,7 +1321,7 @@ impl cosmic::Application for AppModel {
             && (battery_flow_active || self.live.flow.is_some_and(|flow| {
                 flow.solar_to_home_w > 0 || flow.grid_import_w > 0 || flow.grid_export_w > 0
             }));
-        let mut subscriptions = vec![clock];
+        let mut subscriptions = vec![clock, cosmic::iced::event::listen_with(monitor_height_event)];
         if animate_flow {
             subscriptions.push(Subscription::run(flow_animation_ticks));
         }

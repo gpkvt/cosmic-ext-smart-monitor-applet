@@ -764,7 +764,7 @@ mqtt-optional-username = Optionaler Benutzername
 mqtt-password = MQTT-Passwort
 mqtt-optional-password = Optionales Passwort
 mqtt-client-id = MQTT-Client-ID
-mqtt-topic-help = Tragen Sie für jede Messgröße ein exaktes Topic ein. Die Payloads müssen numerisch sein und die angezeigten Einheiten verwenden. Gespeicherte MQTT-Nachrichten (Retain) werden empfohlen, damit Werte direkt nach dem Verbindungsaufbau verfügbar sind.
+mqtt-topic-help = Tragen Sie für jede Messgröße ein exaktes Topic ein. Hängen Sie bei JSON-Nachrichten # und einen JSON-Pointer an, zum Beispiel zigbee2mqtt/plug#/power. Die Werte müssen numerisch sein und die angezeigten Einheiten verwenden. Gespeicherte MQTT-Nachrichten (Retain) werden empfohlen, damit Werte direkt nach dem Verbindungsaufbau verfügbar sind.
 mqtt-power-topic = Leistungstopic (W)
 mqtt-temperature-topic = Temperaturtopic (°C)
 mqtt-humidity-topic = Luftfeuchtigkeitstopic (%)
@@ -780,7 +780,7 @@ mqtt-connected = Mit MQTT-Broker verbunden
 
 generic-http-devices-description = Beliebig viele schreibgeschützte HTTP(S)-JSON-Sensoren konfigurieren. Jedes Gerät hat eigene JSON-Pointer-Zuordnungen.
 generic-http-add-device = HTTP-Gerät hinzufügen
-generic-http-device = HTTP-Gerätgeneric-http-remove-device = Gerät entfernen
+generic-http-device = HTTP-Gerät
 
 headless-client = Headless-Client
 use-a-headless-instance-as-data-source = Eine Headless-Instanz als Datenquelle verwenden
@@ -805,7 +805,10 @@ tasmota-devices-are-discovered-automatically = Tasmota-Geräte werden automatisc
 kasa-devices-are-discovered-automatically = Kasa-Geräte werden automatisch im lokalen Netzwerk gefunden. Der Zugriff erfolgt lokal; ein TP-Link-Konto ist nicht erforderlich.
 philips-hue-bridge = Philips-Hue-Bridge
 map-json-fields-using-json-pointer-paths = Ordne JSON-Felder über JSON-Pointer-Pfade (RFC 6901) zu, zum Beispiel /sensor/temperature. Nicht verwendete Felder leer lassen.
-mqtt-sensors = MQTT-Sensoren
+mqtt-add-device = MQTT-Gerät hinzufügen
+mqtt-device = MQTT-Gerät
+home-assistant-add-device = Home-Assistant-Gerät hinzufügen
+home-assistant-device = Home-Assistant-Gerät
 weather-is-independent-of-device-monitoring = Wetterdaten sind unabhängig von der Geräteüberwachung. Du kannst diesen Schritt überspringen und alles später einrichten.
 enabled-integrations = Aktivierte Integrationen
 generic-http-remove-device = Gerät entfernen
